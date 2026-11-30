@@ -291,6 +291,67 @@ it("draws an answered card where its file says once the next read comes, when th
   expect([cards(), document.querySelector(".t-fail"), made.held.get("b.md")!.text, made.board.send.mock.calls.length]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], null, ASK, 1]);
 });
 
+/** The tab with the mark on `a.md` held until `fail` refuses it, and the reload a press is followed by held at its list until `go`. */
+async function pressedInAReload(): Promise<{ made: Board; fail: () => Promise<void>; go: () => Promise<void> }> {
+  const made = open({ "a.md": TELL, "b.md": ASK });
+  await settle();
+  const list = made.board.list.getMockImplementation()!, write = made.board.write.getMockImplementation()!;
+  let refuse!: () => void, pass!: () => void;
+  made.board.write.mockImplementation(async (file: string, text: string) => {
+    if (file !== "a.md") return write(file, text);
+    await new Promise<void>((done) => { refuse = done; });
+    throw new Error("board_unreadable");
+  });
+  made.board.list.mockImplementationOnce(async () => { await new Promise<void>((done) => { pass = done; }); return list(); });
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
+  await settle();
+  made.tell("files");
+  await settle();
+  return { made, fail: async () => { refuse(); await settle(); }, go: async () => { pass(); await settle(); } };
+}
+const BOTH = ["Restock the blue kettle? asks", "Storage fees rose tells"];
+const listedDone = (made: Board): unknown => JSON.parse(made.held.get("inbox-done.json")?.text ?? "{}");
+
+it("keeps a card whose mark failed while a reload was out, and does not list it as done", async () => {
+  const { made, fail, go } = await pressedInAReload();
+  await fail();
+  expect(cards()).toEqual(BOTH);
+  await go();
+  expect([cards(), listedDone(made), made.held.get("a.md")!.text]).toEqual([BOTH, {}, TELL]);
+  made.tell("files");
+  await settle();
+  expect(cards()).toEqual(BOTH);
+});
+
+it("does not list a card as done while its mark is out as a reload ends, and lists it once the mark is written", async () => {
+  const { made, fail, go } = await pressedInAReload();
+  await go();
+  expect([cards(), listedDone(made)]).toEqual([["Restock the blue kettle? asks"], {}]);
+  await fail();
+  expect([cards(), listedDone(made)]).toEqual([BOTH, {}]);
+  made.board.write.mockImplementation(async (file: string, text: string) => { const modified = 5000; made.held.set(file, { text, modified }); return { modified, size: text.length }; });
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
+  await settle();
+  made.tell("files");
+  await settle();
+  expect([cards(), listedDone(made)]).toEqual([["Restock the blue kettle? asks"], { "a.md": 5000 }]);
+});
+
+it.each(["before", "after"])("draws a card whose mark failed %s the reload ended as waiting on a page opened later", async (when) => {
+  const { made, fail, go } = await pressedInAReload();
+  if (when === "before") { await fail(); await go(); } else { await go(); await fail(); }
+  const files = Object.fromEntries([...made.held].map(([file, one]) => [file, one.text]));
+  document.body.replaceChildren();
+  document.body.innerHTML = BODY;
+  const later = stand(files);
+  for (const [file, one] of made.held) later.held.set(file, { ...one });
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: later.board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  await settle();
+  expect(cards()).toEqual(BOTH);
+});
+
 it("draws every card of a tab longer than the frame's 32 asks out at once, and asks again a second later for a read refused busy", async () => {
   const files = Object.fromEntries(Array.from({ length: 45 }, (_, n) => [`f${String(n).padStart(2, "0")}.md`, `---\ntitle: Card ${n}\n---\nx\n`]));
   document.documentElement.dataset["locale"] = "en";

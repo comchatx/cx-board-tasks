@@ -464,13 +464,14 @@
     if (listed !== undefined) {
       // A card the seller pressed while the read was out keeps the press.
       for (const [file, c] of S.cards) if (S.busy.has(file) && read.has(file)) read.set(file, c);
-      // A file the board handed in while the read was out stands where the read's copy is not newer, or the read has none, as `file` judges.
-      for (const [file, c] of S.cards) { const got = read.get(file); if (got === undefined ? handed.has(file) : !(got.modified >= c.modified)) read.set(file, c); }
+      // The page's own copy stands where the read's is not newer: a card's mark may have failed since. One the board handed in stands where the read has none too.
+      for (const [file, c] of S.cards) { const got = read.get(file); if (got === undefined ? handed.has(file) : !(got.modified > c.modified)) read.set(file, c); }
       for (const file of [...S.cards.keys()]) if (!read.has(file)) { S.fields.delete(file); S.asking.delete(file); }
       S.cards = read;
       S.ready = true;
       known.clear();
-      for (const c of read.values()) if (c.done !== undefined) known.set(c.file, c.modified);
+      // A press still out is not yet what the file says.
+      for (const c of read.values()) if (c.done !== undefined && !S.busy.has(c.file)) known.set(c.file, c.modified);
       for (const [file, at] of unread) known.set(file, at);
       keepDone();
     }
