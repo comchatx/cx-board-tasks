@@ -531,8 +531,13 @@
     S.busy.add(c.file);
     moved(c, "answered", words, answers);
     draw(); focusAfter(at);
-    try { await board.send(words, { card: c.file }); }
-    catch { S.cards.set(c.file, c); S.busy.delete(c.file); S.failed.add(c.file); if (answers !== undefined && c.form !== undefined) S.asking.set(c.file, asking(c, answers, S.view === "card" && S.alone === c.file)); draw(); (S.fields.get(c.file)?.querySelector("textarea") ?? document.getElementById(idOf(c.file)))?.focus(); return false; }
+    /** The card stands as it was before the press, the seller's words or picks with it. */
+    const back = () => { S.cards.set(c.file, c); S.busy.delete(c.file); if (answers !== undefined && c.form !== undefined) S.asking.set(c.file, asking(c, answers, S.view === "card" && S.alone === c.file)); draw(); };
+    let said;
+    try { said = await board.send(words, { card: c.file }); }
+    catch { S.failed.add(c.file); back(); (S.fields.get(c.file)?.querySelector("textarea") ?? document.getElementById(idOf(c.file)))?.focus(); return false; }
+    // Put in the chat's message box and not sent: the app holds the words and the keyboard there, and the card waits.
+    if (said === "drafted") { back(); return false; }
     S.failed.delete(c.file);
     S.fields.delete(c.file);
     S.asking.delete(c.file);

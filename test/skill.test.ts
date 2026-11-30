@@ -64,3 +64,11 @@ it("tells cx how a card asks with options, in the platform's forms, and how its 
 it("says the seller's grouping and ordering is kept in inbox.json and the cards opened in inbox-opened.json, neither of them a card", () => {
   expect(skill).toContain("How the seller groups and orders the cards is kept in `待办/inbox.json`, and which cards they have opened in `待办/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.");
 });
+
+it("shows, as its first card that asks, one only words answer, and a yes or no as a confirm card whose title is not its question", () => {
+  const cards = [...skill.matchAll(/```markdown\n([\s\S]*?)```/g)].map((one) => one[1]!);
+  expect(cards.map((one) => /"form":"([^"]+)"/.exec(one)?.[1])).toEqual([undefined, "comchatx.options/1", "comchatx.confirm/1"]);
+  expect(cards[0]).toContain("title: What holds the lid of the blue kettle closed?\nasks: true\n---\n");
+  expect(/^title: (.*)$/m.exec(cards[2]!)![1]).not.toBe(JSON.parse(/^questions: (.*)$/m.exec(cards[2]!)![1]!).title);
+  expect(skill).toContain("Its title and its question, the form's `title`, are not the same sentence: the card drawn whole prints both.");
+});

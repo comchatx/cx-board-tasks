@@ -15,14 +15,14 @@ A card is a Markdown file anywhere under `待办/`, named as the `cx-board` skil
 
 ```markdown
 ---
-title: Lower the price of the blue kettle to $24.99?
+title: What holds the lid of the blue kettle closed?
 asks: true
 ---
 
-It sells **6 a day** and 40 are left:
+**Six of the last 40 reviews** ask it, and the listing does not say:
 
-- at $24.99, about 7 days of stock
-- at $26.99, about 9 days
+- the photos show a clip, a hinge or both
+- the supplier's sheet names neither
 ```
 
 - `title` is the one line the seller reads first. Without it, the card's first heading is its title.
@@ -42,7 +42,21 @@ Both can ship 500 by the end of the month.
 ```
 
 - Each question has `words` and `options`, each option a `name` and, where it helps, a `line` under it. An answer names the options by their names, so the names in one question differ. `"several": true` lets the seller pick more than one; `"own": false` takes away the last row, where the seller writes their own answer. With several questions the seller may skip one, 跳过 / Skip; a card with every question skipped is dismissed and nothing comes to you.
-- A `comchatx.confirm/1` card has a `title`, the thing proposed, and may have a `message`, what will happen; the seller answers 是 / Yes or 否 / No.
+- A `comchatx.confirm/1` card has a `title`, the thing proposed, and may have a `message`, what will happen; the seller answers 是 / Yes or 否 / No. Its title and its question, the form's `title`, are not the same sentence: the card drawn whole prints both.
+
+```markdown
+---
+title: The blue kettle's price
+asks: true
+questions: {"form":"comchatx.confirm/1","title":"Lower the price of the blue kettle to $24.99?"}
+---
+
+It sells **6 a day** and 40 are left:
+
+- at $24.99, about 7 days of stock
+- at $26.99, about 9 days
+```
+
 - The cards stand as the seller groups and orders them with 分组 / Grouping and 排序 / Ordering, by kind, by urgency, by time or by whether they have opened the card. Until the seller picks, the cards that ask stand before those that tell, the more urgent first in each and then the newest. The seller reads each card on its own.
 - A card does not hold your turn. You go on, and the seller answers when they come to it.
 - When a new card lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.
