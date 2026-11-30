@@ -118,6 +118,45 @@ it("keeps the words and says the answer was not sent when the send is refused, a
   expect([again.querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value, again.querySelector(".t-fail")!.textContent, board.write.mock.calls.length, held.get("b.md")!.text]).toEqual(["Twenty", "Your answer was not sent.", 0, ASK]);
 });
 
+it("leaves a card waiting as it was drawn, its words with it, when the app only put the answer in the message box, and marks it once a later send goes", async () => {
+  const made = open({ "b.md": ASK });
+  await settle();
+  const before = cardOf("b.md").outerHTML;
+  const answer = async (said: string): Promise<void> => {
+    made.board.send.mockResolvedValueOnce(said);
+    cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value = "Twenty";
+    cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+    await settle();
+  };
+  await answer("drafted");
+  await new Promise((done) => setTimeout(done, 60));
+  expect([cards(), made.board.write.mock.calls.length, made.held.get("b.md")!.text, heard()]).toEqual([["Restock the blue kettle? asks"], 0, ASK, ""]);
+  expect([cardOf("b.md").outerHTML, cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value]).toEqual([before, "Twenty"]);
+  await answer("sent");
+  expect([cards(), made.held.get("b.md")!.text.includes("\ndone: answered\n")]).toEqual([[], true]);
+});
+
+it("leaves a card with options waiting, the seller's picks kept and nothing said, when the app only put the answer in the message box, on the list and on its own tab", async () => {
+  for (const alone of [false, true]) {
+    const made = open({ "q.md": FORM(TWO) });
+    await settle();
+    if (alone) { made.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "待办", file: "q.md", modified: made.held.get("q.md")!.modified, text: FORM(TWO) }); await settle(); }
+    const press = (name: string): void => document.querySelector<HTMLElement>(`[data-focus="${name}"]`)!.click();
+    press("o1");
+    press("next");
+    press("other");
+    const own = document.querySelector<HTMLInputElement>('[data-focus="own"]')!;
+    own.value = "Keep these words";
+    own.dispatchEvent(new Event("input"));
+    made.board.send.mockResolvedValueOnce("drafted");
+    press("main");
+    await settle();
+    expect([made.held.get("q.md")!.text, document.querySelector(".t-fail"), document.querySelector<HTMLInputElement>('[data-focus="own"]')?.value], String(alone)).toEqual([FORM(TWO), null, "Keep these words"]);
+    press("previous");
+    expect(document.querySelector<HTMLInputElement>('[data-focus="o1"]')!.checked).toBe(true);
+  }
+});
+
 it("marks a card that tells as done at its tick, and a dismissed one as dismissed with a line that takes it back", async () => {
   const { held } = open({ "a.md": TELL, "b.md": ASK });
   await settle();
@@ -922,6 +961,19 @@ it("draws the skill's own card that asks with options as the questionnaire it de
   open({ "kettle.md": example });
   await settle();
   expect([...cardOf("kettle.md").querySelectorAll(".kit-option-words")].map((one) => one.textContent)).toEqual(["Yiwu A$3.10 a unit, 12 days", "Ningbo B$3.40 a unit, 6 days", "Another answer"]);
+});
+
+it("draws the skill's own yes or no as a confirm, its question with Yes and No, and whole with its title over it", async () => {
+  const skill = readFileSync(join(ROOT, "skills", "cx-board-tasks", "SKILL.md"), "utf8");
+  const example = /```markdown\n(---\n[^`]*comchatx\.confirm[^`]*)```/.exec(skill)![1]!;
+  const made = open({ "kettle.md": example });
+  await settle();
+  const asked = cardOf("kettle.md").textContent;
+  for (const word of ["Lower the price of the blue kettle to $24.99?", "Yes", "No"]) expect(asked).toContain(word);
+  made.tell("file", { path: "board/acct/inbox/kettle.md", name: "kettle.md", tab: "待办", file: "kettle.md", modified: made.held.get("kettle.md")!.modified, text: example });
+  await settle();
+  const whole = document.querySelector(".t-page")!.textContent;
+  for (const word of ["The blue kettle's price", "Lower the price of the blue kettle to $24.99?", "It sells"]) expect(whole).toContain(word);
 });
 
 it("takes out at a press that card's element alone: every other card stays the element it was", async () => {
