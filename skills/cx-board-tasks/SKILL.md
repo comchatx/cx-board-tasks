@@ -15,14 +15,14 @@ A card is a Markdown file anywhere under `待办/`, named as the `cx-board` skil
 
 ```markdown
 ---
-title: What holds the lid of the blue kettle closed?
+title: What did you pay for each blue kettle in the last order?
 asks: true
 ---
 
-**Six of the last 40 reviews** ask it, and the listing does not say:
+The margin stands on that number, and **no file here holds it**:
 
-- the photos show a clip, a hinge or both
-- the supplier's sheet names neither
+- the order of 500 units has no invoice in the folder
+- the sheet of costs stops a month before it
 ```
 
 - `title` is the one line the seller reads first. Without it, the card's first heading is its title.
