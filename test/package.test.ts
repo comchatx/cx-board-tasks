@@ -28,6 +28,8 @@ it("the pinned pi lists the package's skills as its manifest names them, with no
   // The Plugins page names a package's skills from its `comchatx` field alone.
   expect(skills.map((skill) => skill.name).sort()).toEqual(Object.keys(manifest.comchatx.skills).sort());
   for (const skill of skills) expect(skill.description.trim(), skill.name).not.toBe("");
+  // The description as pi holds it at every turn: its last sentence names the file that says how a card is written.
+  expect(skills[0]!.description.endsWith(" with no copy of its words. How a card is written is in this file, and nowhere else in your prompt.")).toBe(true);
 });
 
 it("ships its skills, its page, its README in English and in Chinese and its license, and nothing else", () => {
