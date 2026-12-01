@@ -1,6 +1,6 @@
 ---
 name: cx-board-tasks
-description: The seller's Inbox on the board, where you leave what you found, changed, propose and ask, as cards the seller marks as done or answers. With this plugin the seller reads what you have for them in the Inbox; your answer to what they asked, a small one too, a finding, a change you made, a proposal or a question is a card there, and the chat shows the card by its title and where it stands, with no copy of its words.
+description: The seller's Inbox on the board, where you leave what you found, changed, propose and ask, as cards the seller marks as done or answers. With this plugin the seller reads what you have for them in the Inbox; your answer to what they asked, a small one too, a finding, a change you made, a proposal or a question is a card there, and the chat shows the card by its title and where it stands, with no copy of its words. How a card is written is in this file, and nowhere else in your prompt.
 ---
 
 The Inbox is a tab of the board the `cx-board` skill describes: the directory `待办` under the board, which the seller sees named 收件箱 / Inbox.
