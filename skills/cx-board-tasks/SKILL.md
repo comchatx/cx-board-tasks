@@ -35,12 +35,13 @@ The margin stands on that number, and **no file here holds it**:
 ---
 title: Which supplier for the blue kettle?
 asks: true
-questions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier?","options":[{"name":"Yiwu A","line":"$3.10 a unit, 12 days"},{"name":"Ningbo B","line":"$3.40 a unit, 6 days"}]}]}
+questions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier for the blue kettle?","options":[{"name":"Yiwu A","line":"$3.10 a unit, 12 days"},{"name":"Ningbo B","line":"$3.40 a unit, 6 days"}]}]}
 ---
 
 Both can ship 500 by the end of the month.
 ```
 
+- A card with one question asks it in one sentence: its `title` is that question's `words`, word for word, since the chat's row shows the title and the card on the board the words.
 - Each question has `words` and `options`, each option a `name` and, where it helps, a `line` under it. An answer names the options by their names, so the names in one question differ. `"several": true` lets the seller pick more than one; `"own": false` takes away the last row, where the seller writes their own answer. With several questions the seller may skip one, 跳过 / Skip; a card with every question skipped is dismissed and nothing comes to you.
 - A `comchatx.confirm/1` card has a `title`, the thing proposed, and may have a `message`, what will happen; the seller answers 是 / Yes or 否 / No. Its title and its question, the form's `title`, are not the same sentence: the card drawn whole prints both.
 

@@ -72,3 +72,8 @@ it("shows, as its first card that asks, one only words answer, and a yes or no a
   expect(/^title: (.*)$/m.exec(cards[2]!)![1]).not.toBe(JSON.parse(/^questions: (.*)$/m.exec(cards[2]!)![1]!).title);
   expect(skill).toContain("Its title and its question, the form's `title`, are not the same sentence: the card drawn whole prints both.");
 });
+
+it("asks for one sentence where a card asks one question: its title is that question's words, as the example's are", () => {
+  expect(skill).toContain("A card with one question asks it in one sentence: its `title` is that question's `words`, word for word");
+  expect(skill).toContain('title: Which supplier for the blue kettle?\nasks: true\nquestions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier for the blue kettle?",');
+});
