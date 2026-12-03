@@ -35,12 +35,13 @@ The margin stands on that number, and **no file here holds it**:
 ---
 title: Which supplier for the blue kettle?
 asks: true
-questions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier?","options":[{"name":"Yiwu A","line":"$3.10 a unit, 12 days"},{"name":"Ningbo B","line":"$3.40 a unit, 6 days"}]}]}
+questions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier for the blue kettle?","options":[{"name":"Yiwu A","line":"$3.10 a unit, 12 days"},{"name":"Ningbo B","line":"$3.40 a unit, 6 days"}]}]}
 ---
 
 Both can ship 500 by the end of the month.
 ```
 
+- A card with one question asks it in one sentence: its `title` is that question's `words`, word for word, since the chat's row shows the title and the card on the board the words.
 - Each question has `words` and `options`, each option a `name` and, where it helps, a `line` under it. An answer names the options by their names, so the names in one question differ. `"several": true` lets the seller pick more than one; `"own": false` takes away the last row, where the seller writes their own answer. With several questions the seller may skip one, 跳过 / Skip; a card with every question skipped is dismissed and nothing comes to you.
 - A `comchatx.confirm/1` card has a `title`, the thing proposed, and may have a `message`, what will happen; the seller answers 是 / Yes or 否 / No. Its title and its question, the form's `title`, are not the same sentence: the card drawn whole prints both.
 
@@ -59,7 +60,7 @@ It sells **6 a day** and 40 are left:
 
 - The cards stand as the seller groups and orders them with 分组 / Grouping and 排序 / Ordering, by kind, by urgency, by time or by whether they have opened the card. Until the seller picks, the cards that ask stand before those that tell, the more urgent first in each and then the newest. The seller reads each card on its own.
 - A card does not hold your turn. You go on, and the seller answers when they come to it.
-- When a new card lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.
+- When a new card that asks lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.
 
 ## The page's names
 

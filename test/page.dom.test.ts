@@ -414,7 +414,7 @@ it("draws every card of a tab longer than the frame's 32 asks out at once, and a
   expect([busy, most <= 32, cardReads(), asked]).toEqual([2, true, 47, 47]);
 });
 
-it("asks for the board by a card's own name when a read brings a waiting card it did not hold, and never on its first read", async () => {
+it("asks for the board by a card's own name when a read brings a waiting card that asks it did not hold, and never on its first read", async () => {
   const made = open({ "a.md": TELL });
   await settle();
   made.tell("files");
@@ -426,10 +426,15 @@ it("asks for the board by a card's own name when a read brings a waiting card it
   await settle();
   expect(made.board.show).not.toHaveBeenCalled();
   made.add("x/new.md", "---\ntitle: New\n---\nWords.");
-  made.add("x/newer.md", "---\ntitle: Newer\n---\nWords.");
   made.tell("files");
   await settle();
-  expect(made.board.show.mock.calls).toEqual([["x/newer.md"]]);
+  expect(made.board.show).not.toHaveBeenCalled();
+  made.add("x/ask.md", "---\ntitle: Ask\nasks: true\n---\nWords.");
+  made.add("x/asker.md", "---\ntitle: Asker\nasks: true\n---\nWords.");
+  made.add("x/told.md", "---\ntitle: Told\n---\nWords.");
+  made.tell("files");
+  await settle();
+  expect(made.board.show.mock.calls).toEqual([["x/asker.md"]]);
 });
 
 it("answers in the board's own message box, one a card for as long as the page lives, and draws no field or Send of its own", async () => {

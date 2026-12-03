@@ -48,8 +48,8 @@ it("tells cx the Inbox draws a card's words as the chat draws its answers, and a
   expect(skill).toContain("It sells **6 a day** and 40 are left:\n\n- at $24.99");
 });
 
-it("tells cx that the Inbox asks for the board when a card lands, and what bounds the ask", () => {
-  expect(skill).toContain("When a new card lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.");
+it("tells cx that the Inbox asks for the board when a card that asks lands, and what bounds the ask", () => {
+  expect(skill).toContain("When a new card that asks lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.");
 });
 
 it("points to the board's skill for a card's level, says a card without it is routine, and that the seller may change it and the Inbox writes it with the card's time", () => {
@@ -71,4 +71,9 @@ it("shows, as its first card that asks, one only words answer, and a yes or no a
   expect(cards[0]).toContain("title: What did you pay for each blue kettle in the last order?\nasks: true\n---\n");
   expect(/^title: (.*)$/m.exec(cards[2]!)![1]).not.toBe(JSON.parse(/^questions: (.*)$/m.exec(cards[2]!)![1]!).title);
   expect(skill).toContain("Its title and its question, the form's `title`, are not the same sentence: the card drawn whole prints both.");
+});
+
+it("asks for one sentence where a card asks one question: its title is that question's words, as the example's are", () => {
+  expect(skill).toContain("A card with one question asks it in one sentence: its `title` is that question's `words`, word for word");
+  expect(skill).toContain('title: Which supplier for the blue kettle?\nasks: true\nquestions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier for the blue kettle?",');
 });
