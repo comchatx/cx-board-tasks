@@ -50,14 +50,32 @@ export function answerOf(messages: readonly Message[]): string | undefined {
 }
 
 /**
- * The card's file: the answer's own first heading is its title, as the Inbox reads one; else its first line is the `title`, and the
- * rest its words. Nothing of the package's own is said.
+ * A line's words as the Inbox draws a title, as plain text: its leading heading, quote and list marks, its emphasis and code marks
+ * and a link's address dropped, a link kept as its words; a line of marks alone is empty.
+ */
+export function plain(line: string): string {
+  const words = line
+    .replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|~~|`/g, "")
+    .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1$2")
+    .replace(/[ \t]+#+[ \t]*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^[-*_=#>~\s]*$/.test(words) ? "" : words;
+}
+
+/**
+ * The card's file: the answer's first heading is its title, else its first line with words, each as plain words; the rest is its
+ * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Nothing of the package's own is said.
  */
 export function cardOf(answer: string): { readonly title: string; readonly text: string } {
-  const heading = /^[ \t]*#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(answer);
-  if (heading !== null) return { title: heading[1]!.replace(/\s+/g, " ").trim(), text: `${answer}\n` };
-  const [first = "", ...rest] = answer.split(/\r?\n/);
-  const title = first.replace(/\s+/g, " ").trim();
+  const lines = answer.split(/\r?\n/);
+  const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
+  const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
+  if (at < 0) return { title: "", text: `${answer}\n` };
+  const title = plain(lines[at]!);
+  const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
   const words = rest.join("\n").trim();
   return { title, text: `---\ntitle: ${JSON.stringify(title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
 }
