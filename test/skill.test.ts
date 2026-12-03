@@ -22,8 +22,14 @@ it("gives the page's names as signed, and the skill's row as signed, its first s
 
 it("says in the description, which cx holds at every turn, that what cx has for the seller is a card and the chat shows the card, not its words", () => {
   const description = /^description: (.*)$/m.exec(skill)?.[1] ?? "";
-  for (const said of ["the seller reads what you have for them in the Inbox", "your answer to what they asked, a small one too", "the chat shows the card by its title and where it stands, with no copy of its words"]) expect(description, said).toContain(said);
+  for (const said of ["the seller reads what you have for them in the Inbox; a finding, a change you made, a proposal or a question is a card there", "the chat shows the card by its title and where it stands, with no copy of its words"]) expect(description, said).toContain(said);
   expect(description).not.toContain("Use when you leave the seller something to decide");
+  // The Inbox leaves the card of each finished answer itself; the description no longer asks cx to.
+  expect(description).not.toContain("your answer to what they asked");
+});
+
+it("says, as a fact, that the Inbox itself keeps each answer cx ends a turn with as a card", () => {
+  expect(skill).toContain("and your turn does not wait on it. The Inbox itself keeps each answer you end a turn with as a card.\n");
 });
 
 it("says where the seller reads, that cx's steps are the chat's, and that a question can be a card the turn does not wait on", () => {

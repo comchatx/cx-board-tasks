@@ -9,3 +9,16 @@ pi install npm:@comchatx/cx-board-tasks
 ## The page
 
 What the Inbox page does, in what order it draws cards and how it reads and writes them, is in [`docs/page.md`](docs/page.md).
+
+## The answer's card
+
+`extensions/answer-card.ts` leaves each finished answer of cx's own conversation in the Inbox as a card that tells, with no model call:
+
+- It gathers the messages of each low-level run at `agent_end` and decides once at `agent_settled`, when pi will not continue by itself (no retry, compaction retry, queued message or continuation). `agent_end` alone fires before those, and `agent_settled` carries no messages.
+- The answer is the text of the last assistant message, where that message stopped as finished (`stopReason` `stop`). An aborted run, one that ended in an error or at its length, and one that ended with no text leave no card.
+- A run in which a tool call's arguments name `待办` (a `write` or `edit` there, a `bash` command naming it, a question card's `place`), or that called `ask_user_question` or `propose`, leaves no card: cx carded or asked itself. A `bash` that only lists the folder counts too, and then the answer stands in the chat alone.
+- In the process that hosts a helper's sessions, which pi-subagents marks `PI_SUBAGENT_CHILD=1`, it registers nothing, as pi-subagents itself does there.
+- The board is the one `CX_PERSON_FACTS` names, else the one person's directory under `board/`, as cx-subagents finds it; with neither, no card.
+- The card is named by the cx-board skill's rule, `<YYYYMMDD-HHMMSS>-<slug>.md` in UTC, the slug up to four lowercase ASCII words of the title or `answer`, `-2` and on for a name taken in the same second. Where the answer has a heading, the card is the answer as written and the Inbox takes its first heading as the title; else the first line is `title` and the rest the words. Nothing of the package's own is said.
+
+What it cannot know, each a reading of the text: whether the seller must answer (`asks`), how urgent it is (`level`), whether the last text is an answer or a note on work under way, and whether a card cx wrote in the run covers the answer. Messages queued while cx works settle once, so they leave one card, the last run's answer. Every settled run that ends with text leaves one, a one-line reply too. An answer over 32 KiB is drawn by its title alone, as the board draws any larger file.

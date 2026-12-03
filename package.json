@@ -1,6 +1,6 @@
 {
   "name": "@comchatx/cx-board-tasks",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "description": "Puts what cx found and what needs your answer in your Inbox.",
   "license": "MIT",
   "author": "ComChatX",
@@ -17,10 +17,14 @@
   "pi": {
     "skills": [
       "./skills"
+    ],
+    "extensions": [
+      "./extensions/answer-card.ts"
     ]
   },
   "files": [
     "skills",
+    "extensions",
     "page",
     "README.zh-CN.md"
   ],
@@ -70,7 +74,7 @@
   },
   "devDependencies": {
     "@comchatx/cx-board": "0.3.8",
-    "@earendil-works/pi-coding-agent": "1.4.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@types/node": "26.2.0",
     "happy-dom": "20.14.5",
     "typescript": "7.0.2",
