@@ -1,6 +1,6 @@
 # Changelog
 
-- 0.5.4: the skill asks for one sentence where a card asks one question: its `title` is that question's `words`, word for word, as its example's now are, since the chat's row shows the title and the card on the board the words.
+- 0.5.4: the Inbox asks for the board to be shown only for a new card that asks; a card that tells gets the tab's dot, so a page cx made in the same turn can stand in front. The skill says so, and asks for one sentence where a card asks one question: its `title` is that question's `words`, word for word, as its example's now are, since the chat's row shows the title and the card on the board the words.
 - 0.5.3: the skill's description, which cx holds at every turn, ends on the sentence that how a card is written is in its file. The skill's line on the Plugins page is unchanged.
 - 0.5.2: a card whose answer the app only put in the chat's message box stays waiting as it was drawn, its words or picks with it; it was shown as answered. The skill's first example of a card that asks is one only words answer, a yes or no is shown as a `comchatx.confirm/1` card, and the skill says that card's title and its question are not the same sentence.
 - 0.5.1: a card whose 已读, 忽略 or answer could not be written while the page read the tab again comes back and stays until it is pressed again; it went again unwritten. A card whose mark is still being written, or was not written, is not put in `inbox-done.json`, which kept it from a page opened later.

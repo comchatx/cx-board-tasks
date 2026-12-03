@@ -475,8 +475,8 @@
       for (const [file, at] of unread) known.set(file, at);
       keepDone();
     }
-    // A card this read brought that the page did not hold asks for the board, by the card's own name; the first read asks for none.
-    const fresh = first ? [] : [...S.cards.values()].filter((c) => c.done === undefined && !held.has(c.file)).sort((a, b) => b.at - a.at);
+    // A card that asks, which this read brought and the page did not hold, asks for the board by its own name; the first read asks for none.
+    const fresh = first ? [] : [...S.cards.values()].filter((c) => c.asks && c.done === undefined && !held.has(c.file)).sort((a, b) => b.at - a.at);
     if (listed !== undefined) first = false;
     if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
     draw();

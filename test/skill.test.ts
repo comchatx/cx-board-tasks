@@ -48,8 +48,8 @@ it("tells cx the Inbox draws a card's words as the chat draws its answers, and a
   expect(skill).toContain("It sells **6 a day** and 40 are left:\n\n- at $24.99");
 });
 
-it("tells cx that the Inbox asks for the board when a card lands, and what bounds the ask", () => {
-  expect(skill).toContain("When a new card lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.");
+it("tells cx that the Inbox asks for the board when a card that asks lands, and what bounds the ask", () => {
+  expect(skill).toContain("When a new card that asks lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.");
 });
 
 it("points to the board's skill for a card's level, says a card without it is routine, and that the seller may change it and the Inbox writes it with the card's time", () => {
