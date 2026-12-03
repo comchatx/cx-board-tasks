@@ -45,7 +45,7 @@ it("leaves one card for each answer cx finishes in its own conversation, none wh
       fauxAssistantMessage([fauxText("It is in your Inbox.")]),
     ]);
     await pi.prompt("put it on a card");
-    expect(cards()).toEqual(["---\ntitle: \"Hello.\"\n---\n", "## Blue kettle\n\n40 are left.\n", "---\ntitle: Mine\n---\n"].sort());
+    expect(cards()).toEqual(["---\ntitle: \"Hello.\"\n---\n", "---\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n", "---\ntitle: Mine\n---\n"].sort());
   } finally {
     pi.dispose();
   }
