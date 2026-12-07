@@ -1,6 +1,6 @@
 {
   "name": "@comchatx/cx-board-tasks",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Puts what cx found and what needs your answer in your Inbox.",
   "license": "MIT",
   "author": "ComChatX",
@@ -20,12 +20,16 @@
     ],
     "extensions": [
       "./extensions/answer-card.ts"
+    ],
+    "prompts": [
+      "./prompts"
     ]
   },
   "files": [
     "skills",
     "extensions",
     "page",
+    "prompts",
     "README.zh-CN.md"
   ],
   "scripts": {
@@ -59,6 +63,14 @@
       "cx-board-tasks": {
         "zh": "告诉 cx 收件箱写什么、你的回答如何传回。",
         "en": "Tells cx what goes in your Inbox and how your answers come back."
+      }
+    },
+    "prompts": {
+      "listing-proposals": {
+        "zh": "看一遍我的 listing，把每条修改建议放进收件箱，让我逐条选是或否。"
+      },
+      "open-items": {
+        "zh": "把这次对话里还没定下来的事都做成收件箱卡片，标好紧急程度，每张写清要我定什么。"
       }
     },
     "builds": [

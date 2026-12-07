@@ -7,13 +7,13 @@ import { DefaultResourceLoader, SettingsManager } from "@earendil-works/pi-codin
 import { afterEach, expect, it } from "vitest";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { pi: unknown; files: unknown; comchatx: { skills: Record<string, unknown> } };
+const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { pi: unknown; files: unknown; comchatx: { skills: Record<string, unknown>; prompts: Record<string, { zh: string }> } };
 const scratches: string[] = [];
 afterEach(() => { for (const scratch of scratches.splice(0)) rmSync(scratch, { recursive: true, force: true }); });
 
 const walk = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(directory, entry.name)) : [join(directory, entry.name)]));
 
-it("the pinned pi lists the package's skills and loads its extension as its manifest names them, with nothing it could not read", async () => {
+it("the pinned pi lists the package's skills and templates and loads its extension as its manifest names them, with nothing it could not read", async () => {
   const home = mkdtempSync(join(tmpdir(), "pi-package-"));
   scratches.push(home);
   const agentDir = join(home, "agent");
@@ -24,7 +24,7 @@ it("the pinned pi lists the package's skills and loads its extension as its mani
   await loader.reload();
   const { skills, diagnostics } = loader.getSkills();
   expect(diagnostics).toEqual([]);
-  expect(manifest.pi).toEqual({ skills: ["./skills"], extensions: ["./extensions/answer-card.ts"] });
+  expect(manifest.pi).toEqual({ skills: ["./skills"], extensions: ["./extensions/answer-card.ts"], prompts: ["./prompts"] });
   // The extension that leaves each finished answer's card loads from the installed package, with nothing it could not read.
   const { extensions, errors } = loader.getExtensions();
   expect([extensions.map((one) => relative(ROOT, one.path)), errors]).toEqual([["extensions/answer-card.ts"], []]);
@@ -33,15 +33,23 @@ it("the pinned pi lists the package's skills and loads its extension as its mani
   for (const skill of skills) expect(skill.description.trim(), skill.name).not.toBe("");
   // The description as pi holds it at every turn: its last sentence names the file that says how a card is written.
   expect(skills[0]!.description.endsWith(" with no copy of its words. How a card is written is in this file, and nowhere else in your prompt.")).toBe(true);
+  // Try it puts a template's description in the box, in Chinese from the `comchatx` field: it is the template's own sentence, which `/<name>` sends.
+  const { prompts, diagnostics: unread } = loader.getPrompts();
+  expect(unread).toEqual([]);
+  expect(prompts.map((prompt) => prompt.name).sort()).toEqual(Object.keys(manifest.comchatx.prompts).sort());
+  for (const prompt of prompts) {
+    expect(prompt.content.trim(), prompt.name).toBe(`${prompt.description} $@`);
+    expect(manifest.comchatx.prompts[prompt.name]?.zh, prompt.name).toMatch(/[一-鿿]/);
+  }
 });
 
-it("ships its skills, its extension, its page, its README in English and in Chinese and its license, and nothing else", () => {
+it("ships its skills, its extension, its page, its templates, its README in English and in Chinese and its license, and nothing else", () => {
   // npm 12 keys its answer by the package's name; earlier ones answer a list.
   const answer = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: ROOT, encoding: "utf8" })) as { files: { path: string }[] }[] | Record<string, { files: { path: string }[] }>;
   const packed = Array.isArray(answer) ? answer : Object.values(answer);
-  const shipped = [...walk(join(ROOT, "skills")), ...walk(join(ROOT, "extensions")), ...walk(join(ROOT, "page"))].map((path) => relative(ROOT, path));
+  const shipped = [...walk(join(ROOT, "skills")), ...walk(join(ROOT, "extensions")), ...walk(join(ROOT, "page")), ...walk(join(ROOT, "prompts"))].map((path) => relative(ROOT, path));
   expect(packed[0]!.files.map((file) => file.path).sort()).toEqual(["LICENSE", "README.md", "README.zh-CN.md", "package.json", ...shipped].sort());
-  expect(manifest.files).toEqual(["skills", "extensions", "page", "README.zh-CN.md"]);
+  expect(manifest.files).toEqual(["skills", "extensions", "page", "prompts", "README.zh-CN.md"]);
 });
 
 it("names cx-board in builds as required, with the signed sentence why, so the Plugins page installs the board with the Inbox", () => {
