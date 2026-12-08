@@ -143,8 +143,10 @@
   .entry.t-card > .t-fail:not([hidden]) { margin-top: var(--space-2); }
   /* A card that asks with options is as tall as every card that asks: its title a press as every title is, its options scrolling in
      their own frame, its foot with 提交 at the card's foot; each option keeps its line, where the cost of a choice is said. The whole
-     form is on the card's tab. */
+     form is on the card's tab. As on every card, only one part gives up height: the options; the title keeps each line it takes, and
+     the level and the time stand under it. */
   .entry.t-card.t-form > .kit-asked { flex: 1 1 0; min-height: 0; }
+  .entry.t-card.t-form > .kit-asked > * { flex: none; }
   .entry.t-card.t-form > .kit-asked > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }
   .entry.t-card.t-form > .kit-asked > .kit-options { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .entry.t-card.t-form > .kit-asked > .kit-asked-message, .t-page.t-form > .kit-asked > .kit-asked-message { font-size: var(--size-body); line-height: var(--leading-body); }

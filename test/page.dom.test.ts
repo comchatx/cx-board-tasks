@@ -1284,3 +1284,21 @@ it("draws the whole card the board hands it on a tab of its own, titled by the c
   await settle();
   expect([made.board.send.mock.calls[0], made.held.get("b.md")!.text]).toEqual([["Twenty", { card: "b.md" }], expect.stringContaining("\ndone: answered\n")]);
 });
+
+// The card is one height, so in the questionnaire's column a part that may shrink gives up height its words still take: the title, held
+// at its least height, drew its second line under the level and the time. Only the options shrink and scroll, as on every card only
+// the words do.
+it("keeps a card that asks with options from shrinking any part of its questionnaire but the options", async () => {
+  const style = document.createElement("style");
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  document.head.append(style);
+  try {
+    open({ "q.md": FORM(ONE).replace("title: Pick a supplier", "title: Which of these should I turn into a change proposal for the blue kettle's listing?") });
+    await settle();
+    const parts = [...cardOf("q.md").querySelectorAll<HTMLElement>(".kit-asked > *")];
+    expect(parts.map((one) => one.className)).toEqual(expect.arrayContaining(["entry-title", "t-meta", "kit-options"]));
+    expect(parts.map((one) => [one.className, getComputedStyle(one).flexShrink])).toEqual(parts.map((one) => [one.className, one.classList.contains("kit-options") ? "1" : "0"]));
+  } finally {
+    style.remove();
+  }
+});
