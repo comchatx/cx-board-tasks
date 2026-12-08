@@ -1498,3 +1498,23 @@ it("sends nothing and writes nothing where a stale page answers a card a colleag
   await settle();
   expect(document.querySelector(".t-done .t-yours")!.textContent).toBe("Ada Lovelace: Twenty units");
 });
+
+it("names by their letter a member the board gives no name, in both languages: the added mark, the done mark and the answer, never undefined", async () => {
+  const files = {
+    "moved.md": "---\ntitle: Three new reviews say it runs small\naddedBy: \"acct-sam\"\n---\n",
+    "x.md": `---\ntitle: Match the price?\nasks: true\ndone: answered\ndoneAt: ${ago(2)}\nanswer: "Yes"\nby: "acct-sam"\n---\n`,
+  };
+  const people = [...PEOPLE, { person: "acct-sam", letter: "S" }];
+  const mark = (place: Element) => { const one = place.querySelector<HTMLElement>(".t-who")!; return [one.textContent, one.title, one.getAttribute("aria-label")]; };
+  for (const [locale, added, colon] of [["en", "Added by S", ": "], ["zh", "由 S 添加", "："]] as const) {
+    open(files, locale, { context: { ...org, locale, people } });
+    await settle();
+    expect(mark(cardOf("moved.md"))).toEqual(["S", added, added]);
+    document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+    await settle();
+    expect(mark(document.querySelector(".t-done")!)).toEqual(["S", "S", "S"]);
+    document.querySelector<HTMLButtonElement>(".t-done .t-open")!.click();
+    await settle();
+    expect(document.querySelector(".t-yours")!.textContent).toBe(`S${colon}Yes`);
+  }
+});

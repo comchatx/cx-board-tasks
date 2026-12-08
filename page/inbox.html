@@ -282,14 +282,16 @@
   // Who looks and who shares the board, as the board says (`cxBoard.context`): a person's mark shows on the organisation's board only.
   const onOrg = () => board.context?.board === "organization";
   const personOf = (id) => (board.context?.people ?? []).find((one) => one.person === id);
-  function who(id, words = (one) => one.name) {
+  /** A person as the board names them: their name, or their letter where the board gives none. */
+  const personName = (one) => one.name ?? one.letter;
+  function who(id, words = personName) {
     const one = typeof id === "string" ? personOf(id) : undefined;
     if (!onOrg() || one === undefined) return undefined;
     return h("span", { class: "t-who", role: "img", title: words(one), "aria-label": words(one) }, one.letter);
   }
   /** Who answered, as a done card names them: 你 on one's own board and for the looker's own answer; on the organisation's board another
    *  member by their name, and no one where the board does not name them (one who left, or the people not read yet). */
-  const yours = (c) => (!onOrg() || (c.by !== undefined && c.by === board.context?.person) ? W.you() : personOf(c.by)?.name);
+  const yours = (c) => (!onOrg() || (c.by !== undefined && c.by === board.context?.person) ? W.you() : personOf(c.by) && personName(personOf(c.by)));
   const answerLine = (c) => { const who = yours(c); return who === undefined ? c.answer : `${who}${w(": ", "：")}${c.answer}`; };
   /** What of the board's word on who looks a card's drawing turns on, so a card is built again when it changes. */
   const whoKey = () => JSON.stringify([board.context?.board, board.context?.organization?.letter, board.context?.people, typeof board.command]);
@@ -742,7 +744,7 @@
       onmouseenter: () => { if (S.levels !== c.file) showTip(c, true); }, onmouseleave: () => showTip(c, false), onfocus: () => { if (mark.matches(":focus-visible") && S.levels !== c.file) showTip(c, true); }, onblur: () => showTip(c, false),
       onclick: () => { showTip(c, false); if (open) shutLevels(c); else openLevels(c); },
       onkeydown: (event) => { if (event.key === "Escape") showTip(c, false); if (event.key === "ArrowDown" && !open) { event.preventDefault(); openLevels(c); } } }, bars(c.level));
-    return h("div", { class: "t-meta" }, mark, who(c.addedBy, (one) => W.added(one.name)), when, acts, open && levelMenu(c));
+    return h("div", { class: "t-meta" }, mark, who(c.addedBy, (one) => W.added(personName(one))), when, acts, open && levelMenu(c));
   }
   function openLevels(c) { S.levels = c.file; showTip(c, false); draw(); document.querySelector(`#${idOf(c.file)}-levels [aria-checked="true"]`)?.focus(); }
   function shutLevels(c) { S.levels = undefined; draw(); document.getElementById(idOf(c.file))?.querySelector(".t-level")?.focus(); }
