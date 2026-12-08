@@ -290,6 +290,7 @@ it("takes an answered card from the list at the press, before its answer is sent
   cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
   expect(cards()).toEqual([]);
   field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  await vi.waitFor(() => expect(made.board.send).toHaveBeenCalled());
   accept("sent");
   await settle();
   expect([made.board.send.mock.calls.length, made.board.write.mock.calls.length, cards()]).toEqual([1, 1, []]);
@@ -1479,4 +1480,21 @@ it("writes nothing onto a card another member marked first, and draws it as that
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
   await settle();
   expect([...document.querySelectorAll(".t-done .t-when")].map((one) => one.textContent!.replace(/ · .*/, "")).sort()).toEqual(["李Dismissed", "王Done"]);
+});
+
+it("sends nothing and writes nothing where a stale page answers a card a colleague already answered, and shows that answer", async () => {
+  const made = open({ "b.md": ASK }, "en", { context: { ...org, person: "acct-li" } });
+  await settle();
+  // Ada answered on her page a while ago; Li's page has not read the tab since.
+  made.add("b.md", ASK.replace("---\n", `---\ndone: answered\ndoneAt: ${ago(5)}\nanswer: "Twenty units"\nby: "acct-ada"\n`));
+  const field = cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!;
+  field.value = "Sixty units";
+  cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+  await settle();
+  expect([made.board.send.mock.calls.length, made.board.write.mock.calls.length, heard()]).toEqual([0, 0, ""]);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  document.querySelector<HTMLButtonElement>(".t-done .t-open")!.click();
+  await settle();
+  expect(document.querySelector(".t-done .t-yours")!.textContent).toBe("Ada Lovelace: Twenty units");
 });
