@@ -64,7 +64,7 @@ it("the card's name, its lines and the skill's row are the ones signed on 2026-1
 
 it("declares its page for the module's tab, 待办, named 收件箱 / Inbox, a file it ships", () => {
   const board = (manifest.comchatx as Record<string, unknown>)["board"] as { tab: string; page: string; name: unknown };
-  expect(board).toEqual({ tab: "待办", page: "page/inbox.html", name: { zh: "收件箱", en: "Inbox" } });
+  expect(board).toEqual({ tab: "待办", page: "page/inbox.html", name: { zh: "收件箱", en: "Inbox" }, commands: ["move"] });
   expect(readFileSync(join(ROOT, board.page), "utf8")).toContain("window.cxBoard");
 });
 

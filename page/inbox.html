@@ -92,6 +92,18 @@
   .t-card.t-asks > .t-mark { position: absolute; top: calc(var(--space-4) - var(--space-1)); right: calc(var(--space-5) - var(--space-2)); margin: 0; }
   /* A card that asks with options: the kit's questionnaire, its heading the question in front, clear of the × at the corner. */
   .t-form > .kit-asked > .entry-title { min-height: calc(var(--space-7) - var(--space-1)); padding-right: calc(var(--space-7) - var(--space-2) + var(--space-4)); font-weight: var(--weight-strong); }
+  /* A person who shares the board: the round account mark, the line's size, their name on hover. On the organisation's board it marks
+     who moved a card there, in the line under its title before its time, and who answered, finished or dismissed one, before the day. */
+  .t-who { flex: none; display: inline-grid; place-items: center; width: calc(var(--size-small) + var(--space-3)); height: calc(var(--size-small) + var(--space-3)); border-radius: var(--radius-round); background: var(--ink); color: var(--raised); font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; vertical-align: middle; }
+  .t-when > .t-who { margin-inline-end: var(--space-2); }
+  .t-meta > .t-who { margin-inline: var(--space-2); }
+  /* The move key, on one's own board when one is in an organisation: the organisation's square, as on a task's row, in the key's ink. */
+  .t-org { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-small); background: currentColor; font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; }
+  .t-org > span { color: var(--raised); }
+  /* On a card that asks with options the move key stands before 引用 and 复制, a key's width further in, and the question makes room. */
+  .t-card.t-form > .t-move { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 3 * (var(--space-7) + var(--space-2))); margin: 0; }
+  .t-card.t-form:not(:has(> .t-quote)) > .t-move { right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); }
+  .t-card.t-form:has(> .t-move) > .kit-asked > .entry-title { padding-right: calc(4 * var(--space-7) + 3 * var(--space-2) - var(--space-2) + var(--space-4)); }
   .t-form > .kit-asked > .entry-title + .t-meta { margin-top: calc(var(--space-1) - var(--space-4)); }
   .t-gone { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: 0 var(--space-5); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
   .t-gone > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -262,8 +274,23 @@
     noneYetTitle: () => w("Nothing needs your review yet", "还没有要你处理的事"),
     noneYet: () => w("Ask cx to put what it finds and what needs your decision here.", "让 cx 把发现和要你决定的事放在这里。"),
     // A card not yet opened, and the two groups of the fourth way.
+    // Who moved a card and where: the sheet's lines (designer 1640 c5, signed 2026-12-07), Claude's "Added by {name}" (「由 {name} 添加」).
+    move: () => w("Move to organisation board", "移到组织看板"), moved: () => w("Moved to organisation board", "已移到组织看板"),
+    added: (name) => w(`Added by ${name}`, /^[\u4e00-\u9fff]/.test(name) ? `由${name}添加` : `由 ${name} 添加`),
     unread: () => w("Unread", "未读"), unreadName: (title) => w(`${title}, unread`, `${title}，未读`), reads: { new: () => w("Unread", "未读"), seen: () => w("Read", "已读") },
   };
+  // Who looks and who shares the board, as the board says (`cxBoard.context`): a person's mark shows on the organisation's board only.
+  const onOrg = () => board.context?.board === "organization";
+  const personOf = (id) => (board.context?.people ?? []).find((one) => one.person === id);
+  function who(id, words = (one) => one.name) {
+    const one = typeof id === "string" ? personOf(id) : undefined;
+    if (!onOrg() || one === undefined) return undefined;
+    return h("span", { class: "t-who", role: "img", title: words(one), "aria-label": words(one) }, one.letter);
+  }
+  /** Who answered, as a done card names them: on the organisation's board the person, elsewhere 你. */
+  const yours = (c) => (onOrg() && personOf(c.by) !== undefined ? personOf(c.by).name : W.you());
+  /** What of the board's word on who looks a card's drawing turns on, so a card is built again when it changes. */
+  const whoKey = () => JSON.stringify([board.context?.board, board.context?.organization?.letter, board.context?.people, typeof board.command]);
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const two = (n) => String(n).padStart(2, "0");
   const day = (at) => { const d = new Date(at); return zh() ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
@@ -319,7 +346,7 @@
       file, modified, at: Number.isFinite(written) ? written : modified, text, title, words, body: rest, form, answers: answersOf(answers, form),
       asks: form !== undefined || keys.get("asks") === "true" || ASKING.has(keys.get("kind")),
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
-      done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"),
+      done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
     };
   }
   /**
@@ -330,11 +357,11 @@
     const { lines, keys, body } = front(text);
     return keys.has("written") ? text : `---\n${[...(lines ?? []), `written: ${new Date(at).toISOString()}`].join("\n")}\n---\n${body}`;
   }
-  /** The file with its marks set, every other line and byte as it was; `undefined` takes them out. */
+  /** The file with its marks set, and who set them where the board says who looks, every other line and byte as it was; `undefined` takes them out. */
   function marked(text, mark) {
     const { lines, body } = front(text);
-    const kept = (lines ?? []).filter((line) => !/^(done|doneAt|answer|answers):/.test(line));
-    const added = mark === undefined ? [] : [`done: ${mark.done}`, `doneAt: ${new Date(mark.at).toISOString()}`, ...(mark.answer === undefined ? [] : [`answer: ${JSON.stringify(mark.answer)}`]), ...(mark.answers === undefined ? [] : [`answers: ${JSON.stringify(JSON.stringify(mark.answers))}`])];
+    const kept = (lines ?? []).filter((line) => !/^(done|doneAt|answer|answers|by):/.test(line));
+    const added = mark === undefined ? [] : [`done: ${mark.done}`, `doneAt: ${new Date(mark.at).toISOString()}`, ...(mark.answer === undefined ? [] : [`answer: ${JSON.stringify(mark.answer)}`]), ...(mark.answers === undefined ? [] : [`answers: ${JSON.stringify(JSON.stringify(mark.answers))}`]), ...(typeof board.context?.person === "string" ? [`by: ${JSON.stringify(board.context.person)}`] : [])];
     const all = [...kept, ...added];
     return all.length === 0 ? body : `---\n${all.join("\n")}\n---\n${body}`;
   }
@@ -702,7 +729,7 @@
       onmouseenter: () => { if (S.levels !== c.file) showTip(c, true); }, onmouseleave: () => showTip(c, false), onfocus: () => { if (mark.matches(":focus-visible") && S.levels !== c.file) showTip(c, true); }, onblur: () => showTip(c, false),
       onclick: () => { showTip(c, false); if (open) shutLevels(c); else openLevels(c); },
       onkeydown: (event) => { if (event.key === "Escape") showTip(c, false); if (event.key === "ArrowDown" && !open) { event.preventDefault(); openLevels(c); } } }, bars(c.level));
-    return h("div", { class: "t-meta" }, mark, when, acts, open && levelMenu(c));
+    return h("div", { class: "t-meta" }, mark, who(c.addedBy, (one) => W.added(one.name)), when, acts, open && levelMenu(c));
   }
   function openLevels(c) { S.levels = c.file; showTip(c, false); draw(); document.querySelector(`#${idOf(c.file)}-levels [aria-checked="true"]`)?.focus(); }
   function shutLevels(c) { S.levels = undefined; draw(); document.getElementById(idOf(c.file))?.querySelector(".t-level")?.focus(); }
@@ -734,7 +761,28 @@
       onclick: () => void board.quote({ text, card: c.file, title: c.title, whole: true }).catch(() => {}) }, icon(...GLYPH.quote));
   }
   /** The acts at a card's corner: 引用 and 复制, then the card's own ✓ where it tells (a card that asks has its × at the corner after its box). */
-  const acts = (c) => h("span", { class: "t-acts" }, quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file)));
+  /** The move key, on one's own board when one is in an organisation and the board can call the package's command: the organisation's mark. */
+  const moves = () => board.context?.board === "own" && typeof board.context?.organization?.letter === "string" && typeof board.command === "function";
+  function moveMark(c) {
+    if (!moves()) return undefined;
+    return h("button", { type: "button", class: "t-mark t-move", title: W.move(), "aria-label": named(W.move(), c.title), disabled: S.busy.has(c.file), onclick: () => void moveOut(c) },
+      h("span", { class: "t-org", "aria-hidden": "true" }, h("span", {}, board.context.organization.letter)));
+  }
+  /** One press: the presser's pi moves the card to the organisation's Inbox, and the keyboard goes on to the next card's move key. */
+  async function moveOut(c) {
+    if (S.busy.has(c.file)) return;
+    const at = waiting().indexOf(c);
+    S.busy.add(c.file);
+    draw();
+    try { await board.command("move", c.file); } catch { S.busy.delete(c.file); draw(); return; }
+    S.busy.delete(c.file);
+    S.cards.delete(c.file);
+    draw(); sayIt(W.moved());
+    const next = waiting()[Math.min(at, waiting().length - 1)];
+    const to = next && document.getElementById(idOf(next.file));
+    (to?.querySelector(".t-move") ?? to ?? document.querySelector(".t-top > .t-quiet"))?.focus({ preventScroll: true });
+  }
+  const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file)));
   /** The card's title, the press that opens the whole card on a tab of its own, by the road a file's tab is; it opens the card, so its dot goes.
    *  A card not opened is named as main names a tab with something not seen (「{name}，有新内容」, "{name}, new"): its title, then the state. */
   const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { see(c); void board.open({ file: c.file }).catch(() => {}); } },
@@ -745,10 +793,10 @@
     if (c.form !== undefined) {
       let asked = S.asking.get(c.file);
       if (asked === undefined || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
-      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes()].join("|"), () => askingCard(c));
+      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
     }
     askWords(c);
-    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes()].join("|"), () => cardOf(c));
+    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => cardOf(c));
   }
   function cardOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file);
@@ -821,7 +869,7 @@
     else { asked.under.replaceChildren(...meta(c).childNodes); asked.modified = c.modified; }
     asked.titled();
     return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file },
-      asked.element, quoteMark(c), copyMark(c),
+      asked.element, moveMark(c), quoteMark(c), copyMark(c),
       failed && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, W.unsent()),
       markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy)));
   }
@@ -916,19 +964,19 @@
   /** A card of 已处理: its title the press that opens it; a question said once, its answer under it; the day, what was done and the mark at its foot. */
   /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), drawn (m). */
   const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : "m"; };
-  const pastCard = (c) => (S.shown.has(c.file) && c.form === undefined && askWords(c), keep(`past:${c.file}`, [c.modified, S.shown.has(c.file), S.shown.has(c.file) ? drawnOf(c) : "", Kit.lang].join("|"), () => pastOf(c)));
+  const pastCard = (c) => (S.shown.has(c.file) && c.form === undefined && askWords(c), keep(`past:${c.file}`, [c.modified, S.shown.has(c.file), S.shown.has(c.file) ? drawnOf(c) : "", Kit.lang, whoKey()].join("|"), () => pastOf(c)));
   function pastOf(c) {
     const open = S.shown.has(c.file), id = idOf(c.file);
     // An answer kept in no shape of its form is no answer of the form's: the card is drawn from its words, as one without `answers` is.
     const asForm = c.form !== undefined && !(c.done === "answered" && c.answers === undefined);
     const questions = !asForm ? [] : c.form.form === "comchatx.confirm/1" ? [{ words: c.form.title }] : c.form.questions;
     const said = (at) => (c.done !== "answered" ? W.unanswered() : c.answers?.form === "comchatx.confirm/1" ? (c.answers.confirmed ? W.asked().yes : W.asked().no) : told(c.answers?.answers?.[at]));
-    const when = h("span", { class: "t-when" }, W.at(W.how[c.done](), day(c.doneAt)));
+    const when = h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt)));
     return h("li", { id, class: "entry t-done" },
       h("button", { type: "button", class: "t-open", "aria-expanded": String(open), onclick: () => { if (open) S.shown.delete(c.file); else S.shown.add(c.file); draw(); document.getElementById(id)?.querySelector("button")?.focus(); } },
         h("span", { class: "entry-title", dir: "auto" }, c.title)),
       open && !asForm && wordsOf(c, { class: "t-past-words", dir: "auto" }),
-      open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, `${W.you()}${w(": ", "：")}${c.answer}`),
+      open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, `${yours(c)}${w(": ", "：")}${c.answer}`),
       open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.title) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
       h("span", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), when));
   }
@@ -981,7 +1029,7 @@
     askWords(c);
     // The card is open on its tab, so its dot goes, wherever the tab was opened from.
     if (!seen(c)) setTimeout(() => see(c), 0);
-    return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n].join("|"), () => aloneOf(c))];
+    return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey()].join("|"), () => aloneOf(c))];
   }
   function aloneOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
@@ -1000,14 +1048,14 @@
     }
     const box = open && c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); }
-    const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, W.at(W.how[c.done](), day(c.doneAt))));
+    const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt))));
     return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
       h("div", { class: "t-page-head" },
         h("h1", { class: "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
         open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
       wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
-      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, `${W.you()}${w(": ", "：")}${c.answer}`),
+      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, `${yours(c)}${w(": ", "：")}${c.answer}`),
       box, fail,
       !open && c.done === "dismissed" && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
   }

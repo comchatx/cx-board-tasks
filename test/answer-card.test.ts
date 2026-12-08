@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { answerCards, answerOf, cardOf, CHILD, PERSON_FACTS, slugOf, stamp } from "../extensions/answer-card.js";
+import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp } from "../extensions/answer-card.js";
 
 type Handler = (event: Record<string, unknown>, ctx: { readonly cwd: string }) => void;
 
@@ -126,4 +126,36 @@ it("takes the first heading's words as the title, its marks dropped, and leaves 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
   expect(cardOf("---\n**Done.**\n\nThe rest.")).toEqual({ title: "Done.", text: "---\ntitle: \"Done.\"\n---\n\nThe rest.\n" });
   expect(cardOf("***\n---").title).toBe("");
+});
+
+// The facts line as the computer writes it for a member of an organisation: the person's own board, then the organisation's on a line of its own.
+const factsOf = (tree: string): string => `The person in this session asks to be called "Ann". Their board directory is ${join(tree, "board", "acct-1")}/.\nThey are a member of an organization, whose board every member sees and changes alike; its directory is ${join(tree, "board", "acct-org")}/.`;
+
+it("reads the organisation's board from its own line of the facts, the person's still from theirs, and none for a person on their own", () => {
+  expect([personDir(cwd, factsOf("/t")), organizationDir(factsOf("/t"))]).toEqual(["/t/board/acct-1", "/t/board/acct-org"]);
+  expect(organizationDir(`The person in this session has saved no name to be called by: address them without one, never by an id. Their board directory is /t/board/acct-1/.`)).toBeUndefined();
+  expect(organizationDir(undefined)).toBeUndefined();
+});
+
+it("writes who moved a card into its head, its own time taken out so the card is dated when it came, and every other line as it was", () => {
+  expect(addedBy("---\ntitle: \"A\"\nlevel: 3\nwritten: 2026-12-01T00:00:00.000Z\n---\n\nWords.\n", "acct-1")).toBe("---\ntitle: \"A\"\nlevel: 3\naddedBy: \"acct-1\"\n---\n\nWords.\n");
+  expect(addedBy("---\ntitle: A\naddedBy: \"acct-2\"\n---\n", "acct-1")).toBe("---\ntitle: A\naddedBy: \"acct-1\"\n---\n");
+  expect(addedBy("# A heading\n\nWords.", "acct-1")).toBe("---\naddedBy: \"acct-1\"\n---\n# A heading\n\nWords.");
+});
+
+it("moves a card from the person's Inbox to the organisation's, by another number where its name is taken there, and nothing out of the Inbox", () => {
+  const org = join(cwd, "board", "acct-org");
+  mkdirSync(join(person, "待办", "notes"), { recursive: true });
+  mkdirSync(join(org, "待办"), { recursive: true });
+  const card = "---\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n";
+  for (const [file, text] of [["待办/a.md", card], ["待办/notes/b.md", card], ["待办/inbox.json", "{}"], ["secret.md", card]] as const) writeFileSync(join(person, file), text);
+  writeFileSync(join(org, "待办", "a.md"), "theirs");
+  expect(moveCard(person, org, "a.md")).toBe(join("待办", "a-2.md"));
+  expect(moveCard(person, org, "notes/b.md")).toBe(join("待办", "b.md"));
+  expect(readFileSync(join(org, "待办", "a-2.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n\n40 are left.\n");
+  expect(readFileSync(join(org, "待办", "a.md"), "utf8")).toBe("theirs");
+  expect([readdirSync(join(person, "待办")).sort(), readdirSync(join(person, "待办", "notes"))]).toEqual([["inbox.json", "notes"], []]);
+  for (const file of ["../secret.md", "inbox.json", "gone.md"]) expect(() => moveCard(person, org, file)).toThrow();
+  expect(readFileSync(join(person, "secret.md"), "utf8")).toBe(card);
+  expect(readdirSync(join(org, "待办")).sort()).toEqual(["a-2.md", "a.md", "b.md"]);
 });

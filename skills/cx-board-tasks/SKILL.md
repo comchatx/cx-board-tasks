@@ -68,16 +68,19 @@ Call the Inbox's parts by the names the seller sees, in the seller's language: �
 
 ## Where a card stands
 
-The Inbox writes into the card's own front matter where it stands, and moves nothing:
+The Inbox writes into the card's own front matter where it stands:
 
 - `done: read`, `done: answered` or `done: dismissed`;
 - `doneAt`, when;
+- `by`, the id of the person who did it, on a board that says who looks;
 - `answer`, the seller's words, on a card answered;
 - `level`, where the seller changed it;
 - `written`, the time the card had before the Inbox first wrote it, so it keeps its place and its time;
 - `answers`, on a card that asks with options, what the seller chose, in the platform's form: `{"form":"comchatx.options/1","answers":[...]}`, an answer a question in order, `{"chosen":[names],"own":"their words"}`, or `null` for one skipped; `{"form":"comchatx.confirm/1","confirmed":true}` for a yes or a no.
 
-A card with none of these waits for the seller. Nothing in the Inbox is deleted. A card done or dismissed is not told to you; it is in the file when you next read it.
+A card with none of these waits for the seller. Nothing in the Inbox is deleted.
+
+A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `待办/` for the organisation board's `待办/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `待办/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
 
 How the seller groups and orders the cards is kept in `待办/inbox.json`, and which cards they have opened in `待办/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.
 

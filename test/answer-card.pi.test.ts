@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { answerCards } from "../extensions/answer-card.js";
+import { answerCards, moveCommand, PERSON_FACTS } from "../extensions/answer-card.js";
 
 // pi itself, in-process, on a scripted model: no vendor is called. Its own events drive the extension, a settle at a time.
 let cwd: string;
@@ -20,7 +20,7 @@ afterEach(() => { rmSync(cwd, { recursive: true, force: true }); });
 
 async function session() {
   const agentDir = join(cwd, ".agent");
-  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => answerCards(pi)] } as never);
+  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); }] } as never);
   await resourceLoader.reload();
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
@@ -48,5 +48,23 @@ it("leaves one card for each answer cx finishes in its own conversation, none wh
     expect(cards()).toEqual(["---\ntitle: \"Hello.\"\n---\n", "---\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n", "---\ntitle: Mine\n---\n"].sort());
   } finally {
     pi.dispose();
+  }
+});
+
+it("runs `move <file>` on pi as a command of the package's, with no turn and no model, moving the card to the organisation's Inbox", async () => {
+  const org = join(cwd, "board", "acct-org");
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(join(inbox, "20261207-091500-blue kettle.md"), "---\ntitle: \"Blue kettle\"\n---\n");
+  process.env[PERSON_FACTS] = `The person in this session asks to be called "Ann". Their board directory is ${join(cwd, "board", "acct-1")}/.\nThey are a member of an organization, whose board every member sees and changes alike; its directory is ${org}/.`;
+  const pi = await session();
+  try {
+    expect(pi.extensionRunner.getCommand("move")?.description).toBe("Moves a card of your Inbox to your organisation's Inbox.");
+    await pi.prompt("/move 20261207-091500-blue kettle.md");
+    expect(cards()).toEqual([]);
+    expect(readFileSync(join(org, "待办", "20261207-091500-blue kettle.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n");
+    expect(faux.state.callCount).toBe(0);
+  } finally {
+    pi.dispose();
+    delete process.env[PERSON_FACTS];
   }
 });
