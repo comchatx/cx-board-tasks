@@ -1412,3 +1412,22 @@ it("marks on the organisation's board who moved a card there and who answered, f
   await settle();
   expect(document.querySelector(".t-yours")?.textContent).toBe("You: Yes");
 });
+
+it("stands the move key on a card that asks with options a key's width in from 引用, apart from ×, and gives the question the room of four keys", async () => {
+  const style = document.createElement("style");
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  document.head.append(style);
+  try {
+    open({ "q.md": FORM(ONE) }, "en", { context: { ...own, quote: true }, command: vi.fn(), quote: vi.fn() });
+    await settle();
+    const card = cardOf("q.md");
+    const right = (one: string) => getComputedStyle(card.querySelector<HTMLElement>(one)!).right;
+    const x = [...card.querySelectorAll<HTMLElement>(":scope > .t-mark")].find((one) => !/t-(move|quote|copy)/.test(one.className))!;
+    // The theme's values are not loaded here, so each place is read by its calc: the keys a place stands in from the corner.
+    const keys = (value: string) => /(\d) \*/.exec(value)?.[1] ?? "0";
+    expect([right(".t-move"), right(".t-quote"), getComputedStyle(x).right].map(keys)).toEqual(["3", "2", "0"]);
+    expect(keys(getComputedStyle(card.querySelector<HTMLElement>(".kit-asked > .entry-title")!).paddingRight)).toBe("4");
+  } finally {
+    style.remove();
+  }
+});

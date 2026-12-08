@@ -100,10 +100,6 @@
   /* The move key, on one's own board when one is in an organisation: the organisation's square, as on a task's row, in the key's ink. */
   .t-org { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-small); background: currentColor; font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; }
   .t-org > span { color: var(--raised); }
-  /* On a card that asks with options the move key stands before 引用 and 复制, a key's width further in, and the question makes room. */
-  .t-card.t-form > .t-move { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 3 * (var(--space-7) + var(--space-2))); margin: 0; }
-  .t-card.t-form:not(:has(> .t-quote)) > .t-move { right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); }
-  .t-card.t-form:has(> .t-move) > .kit-asked > .entry-title { padding-right: calc(4 * var(--space-7) + 3 * var(--space-2) - var(--space-2) + var(--space-4)); }
   .t-form > .kit-asked > .entry-title + .t-meta { margin-top: calc(var(--space-1) - var(--space-4)); }
   .t-gone { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: 0 var(--space-5); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
   .t-gone > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -182,6 +178,10 @@
   .t-card.t-form > .t-quote { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); margin: 0; }
   .t-card.t-form > .t-copy { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + var(--space-7) + var(--space-2)); margin: 0; }
   .t-form > .kit-asked > .entry-title { padding-right: calc(3 * var(--space-7) + 2 * var(--space-2) - var(--space-2) + var(--space-4)); }
+  /* On a card that asks with options the move key stands before 引用 and 复制, a key's width further in, and the question makes room. */
+  .t-card.t-form > .t-move { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 3 * (var(--space-7) + var(--space-2))); margin: 0; }
+  .t-card.t-form:not(:has(> .t-quote)) > .t-move { right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); }
+  .t-card.t-form:has(> .t-move) > .kit-asked > .entry-title { padding-right: calc(4 * var(--space-7) + 3 * var(--space-2) - var(--space-2) + var(--space-4)); }
   .t-meta { position: relative; }
   .t-levels { min-width: 9rem; }
   /* A card not yet opened carries the board's own dot, the one a tab carries while it holds something not seen, in the
