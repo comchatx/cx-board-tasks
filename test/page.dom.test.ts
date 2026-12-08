@@ -1336,8 +1336,16 @@ it("keeps a card where the command is refused, and draws no move key on the orga
   await settle();
   cardOf("a.md").querySelector<HTMLButtonElement>(".t-move")!.click();
   await settle();
+  await new Promise((done) => setTimeout(done, 100));
+  // Refused, the card stays with its key at rest and the keyboard on it, and nothing is said, as a refused ✓ or dismiss leaves its card.
   expect(cardOf("a.md")).not.toBeNull();
   expect(cardOf("a.md").querySelector<HTMLButtonElement>(".t-move")!.disabled).toBe(false);
+  expect(document.activeElement).toBe(cardOf("a.md").querySelector(".t-move"));
+  expect(heard()).toBe("");
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-move")!.click();
+  await settle();
+  expect(command.mock.calls).toEqual([["move", "a.md"], ["move", "a.md"]]);
   for (const [context, asks] of [[org, { command }], [{ ...own, organization: undefined }, { command }], [own, {}]] as const) {
     open({ "a.md": TELL, "c.md": FORM(ONE) }, "en", { context, ...asks });
     await settle();
@@ -1430,4 +1438,45 @@ it("stands the move key on a card that asks with options a key's width in from �
   } finally {
     style.remove();
   }
+});
+
+it("names on the organisation's board only who it knows gave an answer: 你 for the looker's own, a member by name, and no one for one it does not know", async () => {
+  const done = (file: string, by: string) => `---\ntitle: ${file}\nasks: true\ndone: answered\ndoneAt: ${ago(2)}\nanswer: "No"\nby: "${by}"\n---\n`;
+  const files = { "mine.md": done("mine.md", "acct-ada"), "theirs.md": done("theirs.md", "acct-wang"), "left.md": done("left.md", "acct-left") };
+  const answers = async (): Promise<Record<string, string | null>> => {
+    document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+    await settle();
+    for (const one of document.querySelectorAll<HTMLButtonElement>(".t-done .t-open")) { one.click(); await settle(); }
+    return Object.fromEntries([...document.querySelectorAll(".t-done")].map((row) => [row.querySelector(".entry-title")!.textContent!, row.querySelector(".t-yours")?.textContent ?? null]));
+  };
+  open(files, "en", { context: org });
+  await settle();
+  expect(await answers()).toEqual({ "mine.md": "You: No", "theirs.md": "王伟: No", "left.md": "No" });
+  // The people not read yet: no one is named but the looker.
+  open(files, "en", { context: { ...org, people: [] } });
+  await settle();
+  expect(await answers()).toEqual({ "mine.md": "You: No", "theirs.md": "No", "left.md": "No" });
+  // One's own board says 你 as it always has.
+  open(files, "en", { context: own, command: vi.fn() });
+  await settle();
+  expect(await answers()).toEqual({ "mine.md": "You: No", "theirs.md": "You: No", "left.md": "You: No" });
+});
+
+it("writes nothing onto a card another member marked first, and draws it as that member left it", async () => {
+  const made = open({ "a.md": TELL, "b.md": ASK }, "en", { context: org });
+  await settle();
+  const at = ago(0.1);
+  const first = (by: string, how: string, text: string) => text.replace("---\n", `---\ndone: ${how}\ndoneAt: ${at}\nby: "${by}"\n`);
+  // Wang marks the card that tells done, and Li dismisses the one that asks, between this page's read and its presses.
+  made.add("a.md", first("acct-wang", "read", TELL));
+  made.add("b.md", first("acct-li", "dismissed", ASK));
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-acts .t-mark:last-child")!.click();
+  await settle();
+  cardOf("b.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
+  await settle();
+  expect(made.asked.filter(([verb]) => verb === "write").map(([, file]) => file)).toEqual([]);
+  expect([made.held.get("a.md")!.text, made.held.get("b.md")!.text]).toEqual([first("acct-wang", "read", TELL), first("acct-li", "dismissed", ASK)]);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect([...document.querySelectorAll(".t-done .t-when")].map((one) => one.textContent!.replace(/ · .*/, "")).sort()).toEqual(["李Dismissed", "王Done"]);
 });

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
+import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -109,15 +109,18 @@ export function writeCard(person: string, answer: string, at: number): string {
 
 /** The card's text with `addedBy` set to who moved it, and no `written`: on the organisation's board its time is when it came. */
 export function addedBy(text: string, person: string): string {
-  const head = /^---\r?\n([\s\S]*?)\r?\n---[^\S\r\n]*(?:\r?\n|$)/.exec(text);
+  // The head as the Inbox page reads it: one leading byte-order mark allowed, a closing fence with trailing blanks.
+  const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   const lines = head === null ? [] : head[1]!.split(/\r?\n/).filter((line) => !/^(addedBy|written):/.test(line));
-  const rest = head === null ? text : text.slice(head[0].length);
+  const rest = head === null ? text.replace(/^\uFEFF/, "") : text.slice(head[0].length);
   return `---\n${[...lines, `addedBy: ${JSON.stringify(person)}`].join("\n")}\n---\n${rest}`;
 }
 
 /**
- * Moves a card of the person's Inbox to the organisation's, whole or not at all: written there under its own name (another number
- * where that name is taken) with `addedBy`, then taken from the person's. `file` is its path in the Inbox's tab, as the page lists it.
+ * Moves a card of the person's Inbox to the organisation's, whole or not at all. The card is written beside the organisation's Inbox,
+ * then linked in under its own name, a link that fails where the name is taken, so the next number is tried at the moment of the write;
+ * the person's card is removed only once its copy stands. `file` is its path in the Inbox's tab, as the page lists it; that it stays in
+ * the tab is checked on the path's text.
  */
 export function moveCard(person: string, organization: string, file: string): string {
   const mine = resolve(person, TAB);
@@ -127,14 +130,23 @@ export function moveCard(person: string, organization: string, file: string): st
   const dir = join(organization, TAB);
   mkdirSync(dir, { recursive: true });
   const base = basename(from).replace(/\.md$/i, "");
-  const taken = new Set(readdirSync(dir));
-  let name = `${base}.md`;
-  for (let n = 2; taken.has(name); n++) name = `${base}-${n}.md`;
-  const part = join(dir, `.${name}.${process.pid}.part`);
+  const part = join(dir, `.${base}.${process.pid}.${Date.now()}.part`);
   writeFileSync(part, text);
-  renameSync(part, join(dir, name));
-  unlinkSync(from);
-  return relative(organization, join(dir, name));
+  try {
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? `${base}.md` : `${base}-${n}.md`;
+      try {
+        linkSync(part, join(dir, name));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+        throw error;
+      }
+      unlinkSync(from);
+      return relative(organization, join(dir, name));
+    }
+  } finally {
+    unlinkSync(part);
+  }
 }
 
 /** `move <file>`, which the Inbox's move key calls on the presser's own pi: the card goes to the organisation's Inbox. */

@@ -287,8 +287,10 @@
     if (!onOrg() || one === undefined) return undefined;
     return h("span", { class: "t-who", role: "img", title: words(one), "aria-label": words(one) }, one.letter);
   }
-  /** Who answered, as a done card names them: on the organisation's board the person, elsewhere 你. */
-  const yours = (c) => (onOrg() && personOf(c.by) !== undefined ? personOf(c.by).name : W.you());
+  /** Who answered, as a done card names them: 你 on one's own board and for the looker's own answer; on the organisation's board another
+   *  member by their name, and no one where the board does not name them (one who left, or the people not read yet). */
+  const yours = (c) => (!onOrg() || (c.by !== undefined && c.by === board.context?.person) ? W.you() : personOf(c.by)?.name);
+  const answerLine = (c) => { const who = yours(c); return who === undefined ? c.answer : `${who}${w(": ", "：")}${c.answer}`; };
   /** What of the board's word on who looks a card's drawing turns on, so a card is built again when it changes. */
   const whoKey = () => JSON.stringify([board.context?.board, board.context?.organization?.letter, board.context?.people, typeof board.command]);
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -531,6 +533,8 @@
   /** The file as it is now, its marks set: what cx wrote to it since it was drawn stays. */
   async function mark(c, how, answer, answers) {
     const now = await board.read(c.file);
+    // A card another hand answered, finished or dismissed first stands as that hand left it: the first mark holds, and this one writes nothing.
+    if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
     // An answer is written only onto the questions it answers: a file whose questions are others by now stands as the disk has it.
     if (answers !== undefined && JSON.stringify(readCard(c.file, c.modified, now).form) !== JSON.stringify(c.form)) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
     const text = stamped(marked(now, { done: how, at: Date.now(), answer, answers }), c.at);
@@ -774,7 +778,8 @@
     const at = waiting().indexOf(c);
     S.busy.add(c.file);
     draw();
-    try { await board.command("move", c.file); } catch { S.busy.delete(c.file); draw(); return; }
+    // Refused, the card stays where it was with its key at rest, the keyboard on it, as a refused ✓ or dismiss leaves its card: nothing is said.
+    try { await board.command("move", c.file); } catch { S.busy.delete(c.file); draw(); document.getElementById(idOf(c.file))?.querySelector(".t-move")?.focus({ preventScroll: true }); return; }
     S.busy.delete(c.file);
     S.cards.delete(c.file);
     draw(); sayIt(W.moved());
@@ -976,7 +981,7 @@
       h("button", { type: "button", class: "t-open", "aria-expanded": String(open), onclick: () => { if (open) S.shown.delete(c.file); else S.shown.add(c.file); draw(); document.getElementById(id)?.querySelector("button")?.focus(); } },
         h("span", { class: "entry-title", dir: "auto" }, c.title)),
       open && !asForm && wordsOf(c, { class: "t-past-words", dir: "auto" }),
-      open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, `${yours(c)}${w(": ", "：")}${c.answer}`),
+      open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
       open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.title) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
       h("span", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), when));
   }
@@ -1055,7 +1060,7 @@
         open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
       wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
-      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, `${yours(c)}${w(": ", "：")}${c.answer}`),
+      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
       box, fail,
       !open && c.done === "dismissed" && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
   }
