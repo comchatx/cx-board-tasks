@@ -77,6 +77,17 @@ it("leaves no card where cx wrote or changed a card itself in the run, by any to
   ]) expect(settle([[user("a"), call, result("x"), said("Done; the card is in your Inbox.")]])).toEqual([]);
 });
 
+it("leaves the card where a tool call holds the word inbox but names no board's Inbox folder", () => {
+  for (const call of [
+    called("bash", { command: "grep -ri inbox /tenant/notes.md" }),
+    called("write", { path: "/tenant/notes/inbox-zero.md", content: "Clear the inbox weekly." }),
+    called("read", { path: "/tenant/board/acct-1/inboxes.md" }),
+  ]) {
+    const before = settle([]).length;
+    expect(settle([[user("a"), call, result("x"), said("Noted.")]]).length - before, JSON.stringify(call)).toBe(1);
+  }
+});
+
 it("leaves no card where cx asked the seller through the question or proposal tool", () => {
   for (const name of ["ask_user_question", "propose"]) expect(settle([[user("a"), called(name, { title: "Go?" }), result(name), said("I asked you on a card.")]])).toEqual([]);
 });
