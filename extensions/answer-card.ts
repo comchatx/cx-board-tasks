@@ -3,7 +3,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
-export const TAB = "待办";
+export const TAB = "inbox";
 /** The environment the computer hands each person's pi, naming that person's board. */
 export const PERSON_FACTS = "CX_PERSON_FACTS";
 /** pi-subagents' mark of the process that hosts helpers' sessions; pi-subagents itself registers nothing there. */

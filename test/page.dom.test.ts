@@ -140,7 +140,7 @@ it("leaves a card with options waiting, the seller's picks kept and nothing said
   for (const alone of [false, true]) {
     const made = open({ "q.md": FORM(TWO) });
     await settle();
-    if (alone) { made.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "待办", file: "q.md", modified: made.held.get("q.md")!.modified, text: FORM(TWO) }); await settle(); }
+    if (alone) { made.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "inbox", file: "q.md", modified: made.held.get("q.md")!.modified, text: FORM(TWO) }); await settle(); }
     const press = (name: string): void => document.querySelector<HTMLElement>(`[data-focus="${name}"]`)!.click();
     press("o1");
     press("next");
@@ -889,7 +889,7 @@ it("keeps the seller's picks, own words and place when the board refuses the sen
 it("keeps the seller's picks, own words and place on a card's own tab when the board refuses the send", async () => {
   const made = open({ "q.md": FORM(TWO) });
   await settle();
-  made.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "待办", file: "q.md", modified: made.held.get("q.md")!.modified, text: FORM(TWO) });
+  made.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "inbox", file: "q.md", modified: made.held.get("q.md")!.modified, text: FORM(TWO) });
   await settle();
   const tab = () => document.querySelector<HTMLElement>(".t-page")!;
   const press = (name: string): void => tab().querySelector<HTMLElement>(`[data-focus="${name}"]`)!.click();
@@ -915,7 +915,7 @@ it("keeps the newer copy the board handed in while a read was out over the read'
   made.board.list.mockImplementationOnce(async () => { const rows = await list(); await held.promise; return rows; });
   made.tell("files");
   await settle();
-  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "待办", file: "a.md", modified: at + 60_000, text: "---\ntitle: Storage fees rose again\n---\nUp $52.10 on September.\n" });
+  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "inbox", file: "a.md", modified: at + 60_000, text: "---\ntitle: Storage fees rose again\n---\nUp $52.10 on September.\n" });
   await settle();
   held.release();
   await settle();
@@ -927,7 +927,7 @@ it("draws a done card the board hands in on a cold open, its entry in the done l
   const first = open({ "d.md": DONE });
   await settle();
   const cold = open({ "d.md": DONE, "inbox-done.json": first.held.get("inbox-done.json")!.text });
-  cold.tell("file", { path: "board/acct/inbox/d.md", name: "d.md", tab: "待办", file: "d.md", modified: cold.held.get("d.md")!.modified, text: DONE });
+  cold.tell("file", { path: "board/acct/inbox/d.md", name: "d.md", tab: "inbox", file: "d.md", modified: cold.held.get("d.md")!.modified, text: DONE });
   await settle();
   expect([document.querySelector(".t-page h1")?.textContent, document.querySelector(".t-page .t-page-words")?.textContent]).toEqual(["Old", "Gone."]);
 });
@@ -976,7 +976,7 @@ it("draws the skill's own yes or no as a confirm, its question with Yes and No, 
   await settle();
   const asked = cardOf("kettle.md").textContent;
   for (const word of ["Lower the price of the blue kettle to $24.99?", "Yes", "No"]) expect(asked).toContain(word);
-  made.tell("file", { path: "board/acct/inbox/kettle.md", name: "kettle.md", tab: "待办", file: "kettle.md", modified: made.held.get("kettle.md")!.modified, text: example });
+  made.tell("file", { path: "board/acct/inbox/kettle.md", name: "kettle.md", tab: "inbox", file: "kettle.md", modified: made.held.get("kettle.md")!.modified, text: example });
   await settle();
   const whole = document.querySelector(".t-page")!.textContent;
   for (const word of ["The blue kettle's price", "Lower the price of the blue kettle to $24.99?", "It sells"]) expect(whole).toContain(word);
@@ -1252,7 +1252,7 @@ it("draws a card that asks with options or a confirmation whole on a tab of its 
   for (const [file, text, question] of [["q.md", FORM(ONE), "Which supplier?"], ["c.md", CONFIRM("Order 400 more?"), "Order 400 more?"]] as const) {
     const made = open({ [file]: text }, "en", { markdown: async (words: string) => `<p>${words.trim()}</p>` });
     await settle();
-    made.tell("file", { path: `board/acct/inbox/${file}`, name: file, tab: "待办", file, modified: made.held.get(file)!.modified, text });
+    made.tell("file", { path: `board/acct/inbox/${file}`, name: file, tab: "inbox", file, modified: made.held.get(file)!.modified, text });
     await settle();
     const page = document.querySelector<HTMLElement>(".t-page")!;
     expect([page.querySelector("h1")?.textContent, page.querySelector(".t-page-words")?.textContent, page.querySelector(".kit-asked .entry-title")?.textContent, page.querySelector(".kit-asked") !== null])
@@ -1264,9 +1264,9 @@ it("draws the newer file the board hands it for a card it already holds", async 
   const made = open({ "a.md": TELL });
   await settle();
   const at = made.held.get("a.md")!.modified;
-  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "待办", file: "a.md", modified: at, text: TELL });
+  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "inbox", file: "a.md", modified: at, text: TELL });
   await settle();
-  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "待办", file: "a.md", modified: at + 60_000, text: "---\ntitle: Storage fees rose again\n---\nUp $52.10 on September.\n" });
+  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "inbox", file: "a.md", modified: at + 60_000, text: "---\ntitle: Storage fees rose again\n---\nUp $52.10 on September.\n" });
   await settle();
   expect(document.querySelector(".t-page h1")?.textContent).toBe("Storage fees rose again");
 });
@@ -1274,7 +1274,7 @@ it("draws the newer file the board hands it for a card it already holds", async 
 it("draws the whole card the board hands it on a tab of its own, titled by the card's head, its words under the board's rules for a read whole, and answers it there", async () => {
   const made = open({ "b.md": ASK }, "en", { markdown: async (text: string) => `<p>${text.trim()}</p>` });
   await settle();
-  made.tell("file", { path: "board/acct/inbox/b.md", name: "b.md", tab: "待办", file: "b.md", modified: made.held.get("b.md")!.modified, text: ASK });
+  made.tell("file", { path: "board/acct/inbox/b.md", name: "b.md", tab: "inbox", file: "b.md", modified: made.held.get("b.md")!.modified, text: ASK });
   await settle();
   const page = document.querySelector<HTMLElement>(".t-page")!;
   expect([page.querySelector("h1")!.textContent, page.querySelector(".t-page-words")!.classList.contains("markdown-body"), document.querySelectorAll(".t-card:not(.t-page)").length]).toEqual(["Restock the blue kettle?", true, 0]);

@@ -12,7 +12,7 @@ let inbox: string;
 let faux: ReturnType<typeof fauxProvider>;
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), "answer-card-pi-"));
-  inbox = join(cwd, "board", "acct-1", "待办");
+  inbox = join(cwd, "board", "acct-1", "inbox");
   mkdirSync(join(cwd, "board", "acct-1"), { recursive: true });
   faux = fauxProvider();
 });
@@ -61,7 +61,7 @@ it("runs `move <file>` on pi as a command of the package's, with no turn and no 
     expect(pi.extensionRunner.getCommand("move")?.description).toBe("Moves a card of your Inbox to your organisation's Inbox.");
     await pi.prompt("/move 20261207-091500-blue kettle.md");
     expect(cards()).toEqual([]);
-    expect(readFileSync(join(org, "待办", "20261207-091500-blue kettle.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n");
+    expect(readFileSync(join(org, "inbox", "20261207-091500-blue kettle.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n");
     expect(faux.state.callCount).toBe(0);
   } finally {
     pi.dispose();

@@ -6,6 +6,10 @@
 pi install npm:@comchatx/cx-board-tasks
 ```
 
+
+## The folder
+
+The Inbox's folder is `inbox` from 0.8.0, and was `待办` before. The platform moves a board's `待办/` into `inbox/` (the steward's board job), not this package; until it has, a card written there by a package that still names `待办` shows in a tab of that name.
 ## The page
 
 What the Inbox page does, in what order it draws cards and how it reads and writes them, is in [`docs/page.md`](docs/page.md).
@@ -16,7 +20,7 @@ What the Inbox page does, in what order it draws cards and how it reads and writ
 
 - It gathers the messages of each low-level run at `agent_end` and decides once at `agent_settled`, when pi will not continue by itself (no retry, compaction retry, queued message or continuation). `agent_end` alone fires before those, and `agent_settled` carries no messages.
 - The answer is the text of the last assistant message, where that message stopped as finished (`stopReason` `stop`). An aborted run, one that ended in an error or at its length, and one that ended with no text leave no card.
-- A run in which a tool call's arguments name `待办` (a `write` or `edit` there, a `bash` command naming it, a question card's `place`), or that called `ask_user_question` or `propose`, leaves no card: cx carded or asked itself. A `bash` that only lists the folder counts too, and then the answer stands in the chat alone.
+- A run in which a tool call's arguments name `inbox` (a `write` or `edit` there, a `bash` command naming it, a question card's `place`), or that called `ask_user_question` or `propose`, leaves no card: cx carded or asked itself. A `bash` that only lists the folder counts too, and then the answer stands in the chat alone.
 - In the process that hosts a helper's sessions, which pi-subagents marks `PI_SUBAGENT_CHILD=1`, it registers nothing, as pi-subagents itself does there.
 - The board is the one `CX_PERSON_FACTS` names, else the one person's directory under `board/`, as cx-subagents finds it; with neither, no card.
 - The card is named by the cx-board skill's rule, `<YYYYMMDD-HHMMSS>-<slug>.md` in UTC, the slug up to four lowercase ASCII words of the title or `answer`, `-2` and on for a name taken in the same second. The title is the answer's first heading, else its first line with words, as plain words: leading heading, quote and list marks, `**`, `__`, `~~`, backticks and a single `*` pair go, and a link keeps its words; a line of marks alone gives way to the next. The rest is the card's words as cx wrote them, a heading's line taken out as the Inbox would take it out. Nothing of the package's own is said.
@@ -25,4 +29,4 @@ What it cannot know, each a reading of the text: whether the seller must answer 
 
 ## The move
 
-The same extension registers `move <file>`, the command the Inbox's move key calls on the presser's pi (`comchatx.board.commands`). `file` is the card's path in `待办/` as the page lists it; a path out of the tab, a file that is not `.md`, or one that is not there is refused with pi's words, and nothing moves. The organisation's board is the second line of `CX_PERSON_FACTS`, which the computer writes for a member of an organisation ("They are a member of an organization, … its directory is …/."); with none, the command is refused. The card is written to the organisation board's `待办/` under its own name, `-2` and on where that name is taken, with `addedBy` the person's id (the last part of their board's directory) and no `written`: written whole beside the tab, then linked in by a link that fails where the name exists, so a name another member's move took a moment before goes to the next number. The person's card is removed only after that link stands. The head is read as the page reads it, a byte-order mark before it allowed. That `file` stays in the tab is checked on the path's text, not through links on the disk. A helper's process registers it too; nothing calls it there.
+The same extension registers `move <file>`, the command the Inbox's move key calls on the presser's pi (`comchatx.board.commands`). `file` is the card's path in `inbox/` as the page lists it; a path out of the tab, a file that is not `.md`, or one that is not there is refused with pi's words, and nothing moves. The organisation's board is the second line of `CX_PERSON_FACTS`, which the computer writes for a member of an organisation ("They are a member of an organization, … its directory is …/."); with none, the command is refused. The card is written to the organisation board's `inbox/` under its own name, `-2` and on where that name is taken, with `addedBy` the person's id (the last part of their board's directory) and no `written`: written whole beside the tab, then linked in by a link that fails where the name exists, so a name another member's move took a moment before goes to the next number. The person's card is removed only after that link stands. The head is read as the page reads it, a byte-order mark before it allowed. That `file` stays in the tab is checked on the path's text, not through links on the disk. A helper's process registers it too; nothing calls it there.
