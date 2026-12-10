@@ -1,6 +1,6 @@
 {
   "name": "@comchatx/cx-board-tasks",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "description": "Puts what cx found and what needs your answer in your Inbox.",
   "license": "MIT",
   "author": "ComChatX",
@@ -57,7 +57,10 @@
       "name": {
         "zh": "收件箱",
         "en": "Inbox"
-      }
+      },
+      "commands": [
+        "move"
+      ]
     },
     "skills": {
       "cx-board-tasks": {

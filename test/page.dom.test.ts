@@ -290,6 +290,7 @@ it("takes an answered card from the list at the press, before its answer is sent
   cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
   expect(cards()).toEqual([]);
   field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  await vi.waitFor(() => expect(made.board.send).toHaveBeenCalled());
   accept("sent");
   await settle();
   expect([made.board.send.mock.calls.length, made.board.write.mock.calls.length, cards()]).toEqual([1, 1, []]);
@@ -1300,5 +1301,220 @@ it("keeps a card that asks with options from shrinking any part of its questionn
     expect(parts.map((one) => [one.className, getComputedStyle(one).flexShrink])).toEqual(parts.map((one) => [one.className, one.classList.contains("kit-options") ? "1" : "0"]));
   } finally {
     style.remove();
+  }
+});
+
+// Who looks and who shares the board, as the platform tells a page (`cxBoard.context`): an organisation of three.
+const PEOPLE = [{ person: "acct-ada", name: "Ada Lovelace", letter: "A" }, { person: "acct-li", name: "李娜", letter: "李" }, { person: "acct-wang", name: "王伟", letter: "王" }];
+const own = { theme: "light", locale: "en", width: 400, quote: false, board: "own", person: "acct-ada", people: PEOPLE, organization: { letter: "E" } };
+const org = { ...own, board: "organization" };
+
+it("moves a card of one's own Inbox to the organisation's by the package's command on the presser's pi, the key the organisation's letter, and hands the keyboard to the next card's key", async () => {
+  const command = vi.fn(async () => "handled");
+  const { asked } = open({ "a.md": TELL, "b.md": ASK, "c.md": FORM(ONE) }, "en", { context: own, command });
+  await settle();
+  const keys = [...document.querySelectorAll<HTMLButtonElement>(".t-card .t-move")];
+  expect(keys.map((one) => [one.closest<HTMLElement>(".t-card")!.dataset["file"], one.title, one.getAttribute("aria-label"), one.textContent])).toEqual([
+    ["c.md", "Move to organisation board", "Move to organisation board “Pick a supplier”", "E"],
+    ["b.md", "Move to organisation board", "Move to organisation board “Restock the blue kettle?”", "E"],
+    ["a.md", "Move to organisation board", "Move to organisation board “Storage fees rose”", "E"],
+  ]);
+  // It stands first among the keys at a card's corner.
+  expect(cardOf("a.md").querySelector(".t-acts")!.firstElementChild!.classList.contains("t-move")).toBe(true);
+  cardOf("b.md").querySelector<HTMLButtonElement>(".t-move")!.click();
+  await settle();
+  expect(command.mock.calls).toEqual([["move", "b.md"]]);
+  expect(cardOf("b.md")).toBeNull();
+  await vi.waitFor(() => expect(heard()).toBe("Moved to organisation board"));
+  expect(document.activeElement).toBe(cardOf("a.md").querySelector(".t-move"));
+  // The page writes nothing of the card's itself: the move is the command's.
+  expect(asked.filter(([verb, file]) => verb === "write" && file === "b.md")).toEqual([]);
+});
+
+it("keeps a card where the command is refused, and draws no move key on the organisation's board, outside an organisation, or where the board calls no command", async () => {
+  const command = vi.fn(async () => { throw new Error("command_error: no"); });
+  open({ "a.md": TELL }, "en", { context: own, command });
+  await settle();
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-move")!.click();
+  await settle();
+  await new Promise((done) => setTimeout(done, 100));
+  // Refused, the card stays with its key at rest and the keyboard on it, and nothing is said, as a refused ✓ or dismiss leaves its card.
+  expect(cardOf("a.md")).not.toBeNull();
+  expect(cardOf("a.md").querySelector<HTMLButtonElement>(".t-move")!.disabled).toBe(false);
+  expect(document.activeElement).toBe(cardOf("a.md").querySelector(".t-move"));
+  expect(heard()).toBe("");
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-move")!.click();
+  await settle();
+  expect(command.mock.calls).toEqual([["move", "a.md"], ["move", "a.md"]]);
+  for (const [context, asks] of [[org, { command }], [{ ...own, organization: undefined }, { command }], [own, {}]] as const) {
+    open({ "a.md": TELL, "c.md": FORM(ONE) }, "en", { context, ...asks });
+    await settle();
+    expect(document.querySelectorAll(".t-move").length).toBe(0);
+  }
+});
+
+it("writes who answered, finished or dismissed a card into its head with the mark, and takes it out with the mark at Undo", async () => {
+  const { held } = open({ "a.md": TELL, "b.md": ASK, "c.md": "---\ntitle: Dismiss me\nasks: true\n---\n" }, "en", { context: org });
+  await settle();
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-acts .t-mark:last-child")!.click();
+  await settle();
+  expect(held.get("a.md")!.text).toMatch(/^---\ntitle: Storage fees rose\ndone: read\ndoneAt: .+\nby: "acct-ada"\nwritten: .+\n---\n/);
+  const field = cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!;
+  field.value = "Yes, 200.";
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  await settle();
+  expect(held.get("b.md")!.text).toContain('\nby: "acct-ada"\n');
+  cardOf("c.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
+  await settle();
+  expect(held.get("c.md")!.text).toContain('\ndone: dismissed\n');
+  expect(held.get("c.md")!.text).toContain('\nby: "acct-ada"\n');
+  document.querySelector<HTMLButtonElement>(".t-gone button")!.click();
+  await settle();
+  expect(held.get("c.md")!.text).not.toMatch(/\n(by|done):/);
+});
+
+it("writes no one into a mark where the board does not say who looks", async () => {
+  const { held } = open({ "a.md": TELL });
+  await settle();
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-acts .t-mark:last-child")!.click();
+  await settle();
+  expect(held.get("a.md")!.text).toContain("\ndone: read\n");
+  expect(held.get("a.md")!.text).not.toContain("\nby:");
+});
+
+it("marks on the organisation's board who moved a card there and who answered, finished or dismissed one, by their letter and name, and on one's own board no one", async () => {
+  const files = {
+    "moved.md": "---\ntitle: Three new reviews say it runs small\naddedBy: \"acct-li\"\n---\n",
+    "mine.md": "---\ntitle: The cart is back\naddedBy: \"acct-ada\"\n---\n",
+    "x.md": `---\ntitle: Match the price?\nasks: true\ndone: answered\ndoneAt: ${ago(2)}\nanswer: "Yes"\nby: "acct-wang"\n---\n`,
+    "y.md": `---\ntitle: Fees rose\ndone: read\ndoneAt: ${ago(3)}\nby: "acct-li"\n---\n`,
+    "z.md": `---\ntitle: Old stock\ndone: dismissed\ndoneAt: ${ago(4)}\nby: "acct-ada"\n---\n`,
+    "gone.md": `---\ntitle: By someone who left\ndone: read\ndoneAt: ${ago(5)}\nby: "acct-left"\n---\n`,
+  };
+  const marks = (): (string | null)[][] => [...document.querySelectorAll<HTMLElement>(".t-who")].map((one) => [one.textContent, one.title, one.getAttribute("aria-label")]);
+  open(files, "en", { context: org });
+  await settle();
+  expect(marks().sort()).toEqual([["A", "Added by Ada Lovelace", "Added by Ada Lovelace"], ["李", "Added by 李娜", "Added by 李娜"]]);
+  // It stands in the line under the title, before the time.
+  expect(cardOf("moved.md").querySelector(".t-meta > .t-who + .t-when")).not.toBeNull();
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect(marks()).toEqual([["王", "王伟", "王伟"], ["李", "李娜", "李娜"], ["A", "Ada Lovelace", "Ada Lovelace"]]);
+  expect([...document.querySelectorAll(".t-done .t-when")].map((one) => one.textContent)).toEqual([expect.stringMatching(/^王Answered · /), expect.stringMatching(/^李Done · /), expect.stringMatching(/^ADismissed · /), expect.stringMatching(/^Done · /)]);
+  // An answer opened names who gave it, not "You".
+  document.querySelector<HTMLButtonElement>(".t-done .t-open")!.click();
+  await settle();
+  expect(document.querySelector(".t-yours")?.textContent).toBe("王伟: Yes");
+
+  open(files, "zh", { context: { ...org, locale: "zh" } });
+  await settle();
+  expect(cardOf("moved.md").querySelector(".t-who")!.getAttribute("aria-label")).toBe("由李娜添加");
+  expect(cardOf("mine.md").querySelector(".t-who")!.getAttribute("aria-label")).toBe("由 Ada Lovelace 添加");
+
+  open(files, "en", { context: own, command: vi.fn() });
+  await settle();
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect(marks()).toEqual([]);
+  document.querySelector<HTMLButtonElement>(".t-done .t-open")!.click();
+  await settle();
+  expect(document.querySelector(".t-yours")?.textContent).toBe("You: Yes");
+});
+
+it("stands the move key on a card that asks with options a key's width in from 引用, apart from ×, and gives the question the room of four keys", async () => {
+  const style = document.createElement("style");
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  document.head.append(style);
+  try {
+    open({ "q.md": FORM(ONE) }, "en", { context: { ...own, quote: true }, command: vi.fn(), quote: vi.fn() });
+    await settle();
+    const card = cardOf("q.md");
+    const right = (one: string) => getComputedStyle(card.querySelector<HTMLElement>(one)!).right;
+    const x = [...card.querySelectorAll<HTMLElement>(":scope > .t-mark")].find((one) => !/t-(move|quote|copy)/.test(one.className))!;
+    // The theme's values are not loaded here, so each place is read by its calc: the keys a place stands in from the corner.
+    const keys = (value: string) => /(\d) \*/.exec(value)?.[1] ?? "0";
+    expect([right(".t-move"), right(".t-quote"), getComputedStyle(x).right].map(keys)).toEqual(["3", "2", "0"]);
+    expect(keys(getComputedStyle(card.querySelector<HTMLElement>(".kit-asked > .entry-title")!).paddingRight)).toBe("4");
+  } finally {
+    style.remove();
+  }
+});
+
+it("names on the organisation's board only who it knows gave an answer: 你 for the looker's own, a member by name, and no one for one it does not know", async () => {
+  const done = (file: string, by: string) => `---\ntitle: ${file}\nasks: true\ndone: answered\ndoneAt: ${ago(2)}\nanswer: "No"\nby: "${by}"\n---\n`;
+  const files = { "mine.md": done("mine.md", "acct-ada"), "theirs.md": done("theirs.md", "acct-wang"), "left.md": done("left.md", "acct-left") };
+  const answers = async (): Promise<Record<string, string | null>> => {
+    document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+    await settle();
+    for (const one of document.querySelectorAll<HTMLButtonElement>(".t-done .t-open")) { one.click(); await settle(); }
+    return Object.fromEntries([...document.querySelectorAll(".t-done")].map((row) => [row.querySelector(".entry-title")!.textContent!, row.querySelector(".t-yours")?.textContent ?? null]));
+  };
+  open(files, "en", { context: org });
+  await settle();
+  expect(await answers()).toEqual({ "mine.md": "You: No", "theirs.md": "王伟: No", "left.md": "No" });
+  // The people not read yet: no one is named but the looker.
+  open(files, "en", { context: { ...org, people: [] } });
+  await settle();
+  expect(await answers()).toEqual({ "mine.md": "You: No", "theirs.md": "No", "left.md": "No" });
+  // One's own board says 你 as it always has.
+  open(files, "en", { context: own, command: vi.fn() });
+  await settle();
+  expect(await answers()).toEqual({ "mine.md": "You: No", "theirs.md": "You: No", "left.md": "You: No" });
+});
+
+it("writes nothing onto a card another member marked first, and draws it as that member left it", async () => {
+  const made = open({ "a.md": TELL, "b.md": ASK }, "en", { context: org });
+  await settle();
+  const at = ago(0.1);
+  const first = (by: string, how: string, text: string) => text.replace("---\n", `---\ndone: ${how}\ndoneAt: ${at}\nby: "${by}"\n`);
+  // Wang marks the card that tells done, and Li dismisses the one that asks, between this page's read and its presses.
+  made.add("a.md", first("acct-wang", "read", TELL));
+  made.add("b.md", first("acct-li", "dismissed", ASK));
+  cardOf("a.md").querySelector<HTMLButtonElement>(".t-acts .t-mark:last-child")!.click();
+  await settle();
+  cardOf("b.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
+  await settle();
+  expect(made.asked.filter(([verb]) => verb === "write").map(([, file]) => file)).toEqual([]);
+  expect([made.held.get("a.md")!.text, made.held.get("b.md")!.text]).toEqual([first("acct-wang", "read", TELL), first("acct-li", "dismissed", ASK)]);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect([...document.querySelectorAll(".t-done .t-when")].map((one) => one.textContent!.replace(/ · .*/, "")).sort()).toEqual(["李Dismissed", "王Done"]);
+});
+
+it("sends nothing and writes nothing where a stale page answers a card a colleague already answered, and shows that answer", async () => {
+  const made = open({ "b.md": ASK }, "en", { context: { ...org, person: "acct-li" } });
+  await settle();
+  // Ada answered on her page a while ago; Li's page has not read the tab since.
+  made.add("b.md", ASK.replace("---\n", `---\ndone: answered\ndoneAt: ${ago(5)}\nanswer: "Twenty units"\nby: "acct-ada"\n`));
+  const field = cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!;
+  field.value = "Sixty units";
+  cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+  await settle();
+  expect([made.board.send.mock.calls.length, made.board.write.mock.calls.length, heard()]).toEqual([0, 0, ""]);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  document.querySelector<HTMLButtonElement>(".t-done .t-open")!.click();
+  await settle();
+  expect(document.querySelector(".t-done .t-yours")!.textContent).toBe("Ada Lovelace: Twenty units");
+});
+
+it("names by their letter a member the board gives no name, in both languages: the added mark, the done mark and the answer, never undefined", async () => {
+  const files = {
+    "moved.md": "---\ntitle: Three new reviews say it runs small\naddedBy: \"acct-sam\"\n---\n",
+    "x.md": `---\ntitle: Match the price?\nasks: true\ndone: answered\ndoneAt: ${ago(2)}\nanswer: "Yes"\nby: "acct-sam"\n---\n`,
+  };
+  const people = [...PEOPLE, { person: "acct-sam", letter: "S" }];
+  const mark = (place: Element) => { const one = place.querySelector<HTMLElement>(".t-who")!; return [one.textContent, one.title, one.getAttribute("aria-label")]; };
+  for (const [locale, added, colon] of [["en", "Added by S", ": "], ["zh", "由 S 添加", "："]] as const) {
+    open(files, locale, { context: { ...org, locale, people } });
+    await settle();
+    expect(mark(cardOf("moved.md"))).toEqual(["S", added, added]);
+    document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+    await settle();
+    expect(mark(document.querySelector(".t-done")!)).toEqual(["S", "S", "S"]);
+    document.querySelector<HTMLButtonElement>(".t-done .t-open")!.click();
+    await settle();
+    expect(document.querySelector(".t-yours")!.textContent).toBe(`S${colon}Yes`);
   }
 });
