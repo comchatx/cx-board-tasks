@@ -1025,6 +1025,37 @@ it("draws the Inbox from the board's rows, each card's text with them, reading n
   expect([cards().length, cards()[0], cardReads(), made.board.rows.mock.calls.length]).toEqual([86, "New one tells", 0, 10]);
 });
 
+it("draws one state of the tab: a read the board's files changed under is dropped whole, its rows and the card read on its own, and made again", async () => {
+  const card = (title: string): string => `---\ntitle: ${title}\n---\nx\n`;
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  // No text with the rows, as for a card over 32 KiB: each is read on its own after the rows.
+  const made = stand({ "a.md": card("A"), "b.md": card("B"), "c.md": card("C") });
+  const reading = made.board.read.getMockImplementation()!;
+  const late = gate();
+  made.board.read.mockImplementation(async (file: string) => { if (file === "c.md") await late.promise; return await reading(file); });
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  await settle();
+  // While c.md's read is out, b.md goes and c.md is written again: the board says its files changed.
+  made.held.delete("b.md");
+  made.held.set("c.md", { text: card("C again"), modified: 5_000 });
+  const rows = made.board.rows.getMockImplementation()!;
+  const second = gate();
+  made.board.rows.mockImplementation(async (given?: { after?: string }) => { await second.promise; return await rows(given); });
+  made.board.read.mockImplementation(reading);
+  made.tell("files");
+  late.release();
+  await settle();
+  // The first read held b.md, gone since, and c.md as it is now: none of it is drawn.
+  expect(cards()).toEqual([]);
+  second.release();
+  await settle();
+  expect(cards().sort()).toEqual(["A tells", "C again tells"]);
+});
+
 it("draws nothing while later parts of the rows are still coming, and every card at once in its order when the last lands, so none moves under a pointer", async () => {
   const files = Object.fromEntries(Array.from({ length: 45 }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, `---\ntitle: Card ${k}\n---\nx\n`]));
   files["c00.md"] = `---\ntitle: Card 0\nlevel: 3\n---\nx\n`;
