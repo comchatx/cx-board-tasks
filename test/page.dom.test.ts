@@ -207,12 +207,12 @@ it("brings the card the board names into view once it is read, a waiting one in 
   expect(document.activeElement?.matches(".t-open[aria-expanded=true]")).toBe(true);
 });
 
-it("reads again only what changed when the board's files change, and goes on reading after a refusal for asking too often", async () => {
+it("reads again only what changed when the board's files change, and goes on reading after a read the frame turned away as busy", async () => {
   const made = open({ "a.md": TELL, "b.md": ASK });
   await settle();
   made.board.read.mockClear();
   made.add("c.md", "---\ntitle: New one\n---\n");
-  made.refuse["read"] = ["too_often"];
+  made.refuse["read"] = ["busy"];
   made.tell("files");
   await vi.waitFor(() => expect(cards()).toContain("New one tells"), { timeout: 3000 });
   expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json")).toEqual(["c.md", "c.md"]);
@@ -932,7 +932,7 @@ it("draws a done card the board hands in on a cold open, its entry in the done l
   expect([document.querySelector(".t-page h1")?.textContent, document.querySelector(".t-page .t-page-words")?.textContent]).toEqual(["Old", "Gone."]);
 });
 
-it("draws nothing and counts nothing until its first read is whole, and keeps every card it holds and its count while it reads again", async () => {
+it("draws nothing and counts nothing until its first wave is read, and keeps every card it holds and its count while it reads again", async () => {
   const files = { "a.md": TELL, "b.md": ASK, "c.md": "---\ntitle: Third\n---\nx\n" };
   document.documentElement.dataset["locale"] = "en";
   document.body.className = "kit";
@@ -959,6 +959,53 @@ it("draws nothing and counts nothing until its first read is whole, and keeps ev
   g.release();
   await settle();
   expect(cards()).toHaveLength(3);
+});
+
+/** A tab of `n` cards that tell, `c00.md` the oldest, and the page opened on it with its card reads held at `held` until let go. */
+function many(n: number, held: (file: string, nth: number) => boolean) {
+  const files = Object.fromEntries(Array.from({ length: n }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, `---\ntitle: Card ${k}\n---\nx\n`]));
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  const made = stand(files);
+  const read = made.board.read.getMockImplementation()!;
+  const g = gate();
+  let nth = 0;
+  made.board.read.mockImplementation(async (file) => { if (file.endsWith(".md") && held(file, nth++)) await g.promise; return await read(file); });
+  return { made, g, start: () => { Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board }); new Function(KIT)(); new Function(SCRIPT)(); } };
+}
+const readsOf = (made: Board): string[] => made.board.read.mock.calls.map(([file]) => file);
+
+it("draws the first wave of sixteen waiting cards as it lands, newest first, while the rest are read, and sets the count once the read is whole", async () => {
+  const { made, g, start } = many(40, (_, nth) => nth >= 16);
+  start();
+  await settle();
+  expect([cards().length, cards()[0], document.querySelector(".board-empty"), made.board.count.mock.calls]).toEqual([16, "Card 39 tells", null, []]);
+  g.release();
+  await settle();
+  expect([cards().length, made.board.count.mock.calls]).toEqual([40, [[40, "40 to read"]]]);
+  expect([readsOf(made).filter((file) => file.endsWith(".md")).length, readsOf(made).filter((file) => file.endsWith(".json")).sort(), made.board.list.mock.calls.length])
+    .toEqual([40, ["inbox-done.json", "inbox-opened.json", "inbox.json"], 1]);
+});
+
+it("draws the card the board hands it on a tab of its own at once, reads no other card for it, and keeps the cards opened before", async () => {
+  const { made, g, start } = many(40, () => true);
+  made.add("inbox-opened.json", '{"c01.md":1001}\n');
+  const list = made.board.list.getMockImplementation()!;
+  const listed = gate();
+  made.board.list.mockImplementation(async () => { await listed.promise; return await list(); });
+  start();
+  made.tell("file", { path: "board/acct/inbox/c05.md", name: "c05.md", tab: "待办", file: "c05.md", modified: made.held.get("c05.md")!.modified, text: made.held.get("c05.md")!.text });
+  await settle();
+  expect(document.querySelector(".t-page h1")?.textContent).toBe("Card 5");
+  listed.release();
+  g.release();
+  await settle();
+  made.add("c41.md", "---\ntitle: New one\n---\n");
+  made.tell("files");
+  await settle();
+  expect([readsOf(made).filter((file) => file.endsWith(".md")), made.board.list.mock.calls.length, made.board.count.mock.calls]).toEqual([[], 1, []]);
+  expect(JSON.parse(made.held.get("inbox-opened.json")!.text)).toEqual({ "c01.md": 1001, "c05.md": made.held.get("c05.md")!.modified });
 });
 
 it("draws the skill's own card that asks with options as the questionnaire it describes", async () => {
@@ -1079,7 +1126,7 @@ it("keeps the stored grouping when its first read of inbox.json is refused, and 
   document.body.innerHTML = BODY;
   const made = stand({ "a.md": TELL, "d.md": DONE, "inbox.json": stored, "inbox-done.json": list });
   const read = made.board.read.getMockImplementation()!;
-  made.board.read.mockImplementation(async (file) => { if (file.endsWith(".json")) throw new Error("too_often"); return await read(file); });
+  made.board.read.mockImplementation(async (file) => { if (file.endsWith(".json")) throw new Error("box_not_running"); return await read(file); });
   Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
   new Function(KIT)();
   new Function(SCRIPT)();
