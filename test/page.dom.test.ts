@@ -1056,6 +1056,72 @@ it("draws one state of the tab: a read the board's files changed under is droppe
   expect(cards().sort()).toEqual(["A tells", "C again tells"]);
 });
 
+it("draws no read the board's files changed under while it read its state files, and draws the read made after that word", async () => {
+  const card = (title: string): string => `---\ntitle: ${title}\n---\nx\n`;
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  const made = stand({ "a.md": card("Before") });
+  made.shape.texts = true;
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  await settle();
+  expect(cards()).toEqual(["Before tells"]);
+  // A write: the page reads its rows, then waits on its opened list while a second write lands and the board says so.
+  const reading = made.board.read.getMockImplementation()!;
+  const opened = gate();
+  made.board.read.mockImplementation(async (file: string) => { if (file === "inbox-opened.json") await opened.promise; return await reading(file); });
+  made.held.set("a.md", { text: card("Superseded"), modified: 5_000 });
+  made.tell("files");
+  await settle();
+  made.held.set("a.md", { text: card("After"), modified: 6_000 });
+  const rows = made.board.rows.getMockImplementation()!;
+  const second = gate();
+  made.board.rows.mockImplementation(async (given?: { after?: string }) => { await second.promise; return await rows(given); });
+  made.tell("files");
+  opened.release();
+  await settle();
+  expect(cards()).toEqual(["Before tells"]);
+  second.release();
+  await settle();
+  expect(cards()).toEqual(["After tells"]);
+});
+
+it("reads the tab once more at once where a part of its rows is refused `changed`, and waits for the board's next word where that one is refused too", async () => {
+  const card = (title: string): string => `---\ntitle: ${title}\n---\nx\n`;
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  const made = stand(Object.fromEntries(Array.from({ length: 21 }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, card(`Card ${k}`)])));
+  made.shape.texts = true;
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  await settle();
+  expect(cards()).toHaveLength(21);
+  const asks = (): number => made.asked.filter(([verb, after]) => verb === "rows" && after === undefined).length;
+  // The second part is refused: the board read again since the first. A fresh series is asked at once and draws 22 cards.
+  made.add("c21.md", card("Card 21"));
+  const rows = made.board.rows.getMockImplementation()!;
+  let refusals = 1;
+  made.board.rows.mockImplementation(async (given?: { after?: string }) => { if (given?.after !== undefined && refusals > 0) { refusals -= 1; throw new Error("changed"); } return await rows(given); });
+  const before = asks();
+  made.tell("files");
+  await settle();
+  expect([asks() - before, cards().length]).toEqual([2, 22]);
+  // Refused twice: one fresh series, then nothing until the board's next word, and the cards drawn stay.
+  made.add("c22.md", card("Card 22"));
+  refusals = 2;
+  const again = asks();
+  made.tell("files");
+  await settle();
+  expect([asks() - again, cards().length]).toEqual([2, 22]);
+  made.tell("files");
+  await settle();
+  expect([asks() - again, cards().length]).toEqual([3, 23]);
+});
+
 it("draws nothing while later parts of the rows are still coming, and every card at once in its order when the last lands, so none moves under a pointer", async () => {
   const files = Object.fromEntries(Array.from({ length: 45 }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, `---\ntitle: Card ${k}\n---\nx\n`]));
   files["c00.md"] = `---\ntitle: Card 0\nlevel: 3\n---\nx\n`;
