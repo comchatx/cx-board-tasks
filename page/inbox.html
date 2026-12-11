@@ -390,7 +390,8 @@
     P.in = WAYS.includes(kept.in) && kept.in !== kept.by ? kept.in : IN_FOR[kept.by];
   }
   // Read beside the tab's first read, never before it; a tab without the file, or one it cannot read, has the default pairing.
-  const picked = board.read(PICKS).then(readPicks, () => {});
+  let picking;
+  const picked = () => (picking ??= board.read(PICKS).then(readPicks, () => {}));
   function choose(pick, to) {
     stay.clear();
     if (pick === "by") { P.by = to; if (P.in === to) P.in = IN_FOR[to]; } else P.in = to;
@@ -403,12 +404,13 @@
   const known = new Map();
   let knownSaid = "{}";
   // A list the board refuses or that does not read is none: the page reads every file, as a page without it does.
-  const doneRead = board.read(DONE_LIST).then((text) => {
+  let doneReading;
+  const doneRead = () => (doneReading ??= board.read(DONE_LIST).then((text) => {
     const kept = json(text);
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
     for (const [file, at] of Object.entries(kept)) if (typeof at === "number") known.set(file, at);
     knownSaid = JSON.stringify(Object.fromEntries(known));
-  }, () => {});
+  }, () => {}));
   function keepDone() {
     const said = JSON.stringify(Object.fromEntries(known));
     if (said === knownSaid) return;
@@ -426,9 +428,10 @@
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
     for (const [file, at] of Object.entries(kept)) if (typeof at === "number" && (opened.get(file) ?? 0) <= at) opened.set(file, at);
   }, () => {});
-  const openedFirst = readOpened();
+  let openedReading;
+  const openedFirst = () => (openedReading ??= readOpened());
   /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
-  const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).catch(() => {});
+  const keepOpened = () => void openedFirst().then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).catch(() => {});
   const seen = (c) => opened.get(c.file) === c.modified;
   /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
    *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
@@ -450,7 +453,9 @@
 
   // ---- What the tab holds ----
   const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined };
-  let reading = false, again = false, first = true;
+  // `changes` counts the board's word that its files changed: a read that hears one while it is out is of a state already gone.
+  // `retried`: a part refused `changed` starts one fresh read at once; one refused again waits for the board's next word.
+  let reading = false, again = false, first = true, changes = 0, retried = false;
   /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
   const unread = new Map();
   /** The files the board handed in by `file`, for a card on a tab of its own. */
@@ -461,24 +466,35 @@
   // Half the frame's 32 asks out at once, so the page's other asks (its count, a write) find room beside a wave.
   const WAVE = 16, DRAWING = 8;
   /**
-   * The tab read again: its list, then every Markdown file not read at the time the list gives it, waiting ones first, `WAVE` at once.
+   * The tab read again: its rows, each card's text with them, then every Markdown file the rows give no text for and not read at the time
+   * they give it, waiting ones first, `WAVE` at once.
    * The frame holds at most 32 of a page's asks out at once: a read it refuses `busy` is still owed, and is asked again a second later.
    * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
    * it draws nothing. A card's own tab reads no card: the board hands it its file.
+   * A drawing is of one read: a part the board refuses `changed` ends the read with nothing kept from it and starts one fresh read at once,
+   * and a read during which the board said its files changed, up to the moment it would draw, is dropped whole and made again.
    */
   async function load() {
     if (reading) { again = true; return; }
     reading = true;
     const held = new Set(S.cards.keys());
     const read = new Map(S.cards);
+    const at = changes;
     let listed;
     try {
-      listed = (await board.list()).filter((one) => /\.md$/i.test(one.file));
-      await doneRead;
+      void picked(); void openedFirst();
+      const done = doneRead();
+      // The tab's rows, a part at a time, each card's text with it: the board answers them from its own read, so only a card it gives no
+      // text for, one over 32 KiB, is read on its own.
+      const rows = [];
+      for (let after; S.view !== "card";) { const part = await board.rows(after === undefined ? {} : { after }); rows.push(...part.rows); if (part.next === undefined) break; after = part.next; }
+      listed = rows.filter((one) => /\.md$/i.test(one.file));
+      await done;
       const now = new Set(listed.map((one) => one.file));
       for (const file of [...read.keys()]) if (!now.has(file)) read.delete(file);
       for (const file of [...unread.keys()]) if (!now.has(file)) unread.delete(file);
       // A file the done list holds as done at the time the board gives it is done still: read when 已处理 needs it.
+      for (const one of listed) if (typeof one.text === "string" && read.get(one.file)?.modified !== one.modified) { read.set(one.file, readCard(one.file, one.modified, one.text)); unread.delete(one.file); }
       const skipped = (one) => !doneWanted && !read.has(one.file) && known.get(one.file) === one.modified;
       for (const one of listed) if (skipped(one)) unread.set(one.file, one.modified);
       // What may wait is read first; a file known done, in any folder, after it; each newest first.
@@ -491,16 +507,21 @@
         said.forEach((one, at) => { if (one.status === "fulfilled") read.set(wave[at].file, readCard(wave[at].file, wave[at].modified, one.value)); });
         // 已处理 waiting on its files draws each wave's done cards as they come, newest first; what waits is drawn once the read is whole.
         const came = wave.filter((one, at) => said[at].status === "fulfilled" && unread.delete(one.file) && read.get(one.file).done !== undefined);
-        if (came.length > 0 && S.ready && S.view === "history") { for (const one of came) S.cards.set(one.file, read.get(one.file)); draw(); }
+        if (came.length > 0 && S.ready && S.view === "history" && changes === at) { for (const one of came) S.cards.set(one.file, read.get(one.file)); draw(); }
         const owed = wave.filter((_, at) => said[at].status === "rejected" && said[at].reason?.message === "busy");
         left = [...owed, ...left.slice(WAVE)];
         if (owed.length > 0) await pause(1000);
       }
-    } catch { /* the board said no: what was read stands */ }
+    } catch (error) {
+      listed = undefined;
+      if (error?.message === "changed" && !retried) { retried = true; again = true; }
+    }
     if (S.view === "card") { reading = false; again = false; return; }
-    await picked;
-    await openedFirst;
+    await picked();
+    await openedFirst();
     if (!first) await readOpened();
+    if (changes !== at) listed = undefined;
+    if (listed !== undefined) retried = false;
     reading = false;
     if (listed !== undefined) {
       // A card the seller pressed while the read was out keeps the press.
@@ -1052,7 +1073,7 @@
     if (c === undefined) return [];
     askWords(c);
     // The card is open on its tab, so its dot goes, wherever the tab was opened from.
-    if (!seen(c)) setTimeout(() => see(c), 0);
+    if (!seen(c)) setTimeout(() => void openedFirst().then(() => see(c)), 0);
     return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey()].join("|"), () => aloneOf(c))];
   }
   function aloneOf(c) {
@@ -1120,7 +1141,7 @@
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   // A card's own tab is handed its file again by the board when it changes.
-  board.on("files", () => { if (S.view !== "card") void load(); });
+  board.on("files", () => { changes += 1; retried = false; if (S.view !== "card") void load(); });
   board.on("context", () => draw());
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());
@@ -1143,8 +1164,11 @@
     to?.scrollIntoView({ block: "start" });
     (to?.matches("li") ? to.querySelector("button") : to)?.focus({ preventScroll: true });
   }
+  // A card's own tab, which the board names from the start, reads nothing of the tab: the board hands it its card.
+  const mine = board.context.opened;
+  if (typeof mine?.file === "string") { S.alone = mine.file; S.view = "card"; }
   draw();
-  void load();
+  if (S.view !== "card") void load();
 })();
 </script>
 </body>
