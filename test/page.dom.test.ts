@@ -932,7 +932,7 @@ it("draws a done card the board hands in on a cold open, its entry in the done l
   expect([document.querySelector(".t-page h1")?.textContent, document.querySelector(".t-page .t-page-words")?.textContent]).toEqual(["Old", "Gone."]);
 });
 
-it("draws nothing and counts nothing until its first wave is read, and keeps every card it holds and its count while it reads again", async () => {
+it("draws nothing and counts nothing until its first read is whole, and keeps every card it holds and its count while it reads again", async () => {
   const files = { "a.md": TELL, "b.md": ASK, "c.md": "---\ntitle: Third\n---\nx\n" };
   document.documentElement.dataset["locale"] = "en";
   document.body.className = "kit";
@@ -975,18 +975,6 @@ function many(n: number, held: (file: string, nth: number) => boolean) {
   return { made, g, start: () => { Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board }); new Function(KIT)(); new Function(SCRIPT)(); } };
 }
 const readsOf = (made: Board): string[] => made.board.read.mock.calls.map(([file]) => file);
-
-it("draws the first wave of sixteen waiting cards as it lands, newest first, while the rest are read, and sets the count once the read is whole", async () => {
-  const { made, g, start } = many(40, (_, nth) => nth >= 16);
-  start();
-  await settle();
-  expect([cards().length, cards()[0], document.querySelector(".board-empty"), made.board.count.mock.calls]).toEqual([16, "Card 39 tells", null, []]);
-  g.release();
-  await settle();
-  expect([cards().length, made.board.count.mock.calls]).toEqual([40, [[40, "40 to read"]]]);
-  expect([readsOf(made).filter((file) => file.endsWith(".md")).length, readsOf(made).filter((file) => file.endsWith(".json")).sort(), made.board.list.mock.calls.length])
-    .toEqual([40, ["inbox-done.json", "inbox-opened.json", "inbox.json"], 1]);
-});
 
 it("draws the card the board hands it on a tab of its own at once, reads no other card for it, and keeps the cards opened before", async () => {
   const { made, g, start } = many(40, () => true);

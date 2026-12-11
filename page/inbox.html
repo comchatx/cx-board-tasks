@@ -463,8 +463,8 @@
   /**
    * The tab read again: its list, then every Markdown file not read at the time the list gives it, waiting ones first, `WAVE` at once.
    * The frame holds at most 32 of a page's asks out at once: a read it refuses `busy` is still owed, and is asked again a second later.
-   * The first read draws each wave as it lands and sets the count once it is whole. A read after it draws once it is whole, so no card
-   * the page held goes and no count drops while it reads. A card's own tab reads no card: the board hands it its file.
+   * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
+   * it draws nothing. A card's own tab reads no card: the board hands it its file.
    */
   async function load() {
     if (reading) { again = true; return; }
@@ -492,12 +492,6 @@
         // 已处理 waiting on its files draws each wave's done cards as they come, newest first; what waits is drawn once the read is whole.
         const came = wave.filter((one, at) => said[at].status === "fulfilled" && unread.delete(one.file) && read.get(one.file).done !== undefined);
         if (came.length > 0 && S.ready && S.view === "history") { for (const one of came) S.cards.set(one.file, read.get(one.file)); draw(); }
-        if (!S.ready && S.view !== "card") {
-          await picked;
-          await openedFirst;
-          for (const one of wave) if (read.has(one.file) && !S.cards.has(one.file)) S.cards.set(one.file, read.get(one.file));
-          draw();
-        }
         const owed = wave.filter((_, at) => said[at].status === "rejected" && said[at].reason?.message === "busy");
         left = [...owed, ...left.slice(WAVE)];
         if (owed.length > 0) await pause(1000);
@@ -1092,8 +1086,8 @@
   // The count the board holds, set once it is answered; one refused is asked again at the next drawing.
   let counted, counting;
   function draw() {
-    // Until the first read brings a card that waits, the Inbox draws nothing: no welcome and no 已处理 for a tab whose cards are still coming.
-    if (!S.ready && S.view === "now" && waiting().length === 0) { page.replaceChildren(status); return; }
+    // The Inbox draws nothing until its first read is whole; a card's own tab draws the card the board handed it.
+    if (!S.ready && S.view !== "card") { page.replaceChildren(status); return; }
     const typing = document.activeElement?.matches?.(".t-card input, .t-card textarea") ? document.activeElement : undefined;
     const held = typing === undefined && document.activeElement?.matches?.(".t-card, .t-open") ? document.activeElement.closest("[id]")?.id : undefined;
     const pressed = typing === undefined && held === undefined ? document.activeElement?.closest?.("[data-file]") : undefined;
@@ -1107,8 +1101,8 @@
     for (const card of page.querySelectorAll(".entry.t-card.t-asks")) long(card);
     // A draw while a mark's small card is open (a card landing, the board pulled wider) leaves it open.
     if (tipFor !== undefined) { const c = S.cards.get(tipFor); if (c !== undefined && S.view === "now") showTip(c, true); }
-    // The card's own tab holds no count of the Inbox's, and the Inbox sets one once its first read is whole.
-    if (S.view === "card" || !S.ready) return;
+    // The card's own tab holds no count of the Inbox's.
+    if (S.view === "card") return;
     const list = waiting();
     const asks = list.filter((c) => c.asks).length, tells = list.length - asks;
     const words = W.count(asks, tells);
