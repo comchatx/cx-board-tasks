@@ -20,11 +20,21 @@ function stand(files: Record<string, string>) {
   const refuse: Record<string, string[]> = {};
   const fail = (verb: string): void => { const reason = refuse[verb]?.shift(); if (reason !== undefined) throw new Error(reason); };
   const asked: [string, ...unknown[]][] = [];
+  const shape = { texts: false };
   const board = {
-    context: { theme: "light", locale: "en", width: 400, quote: false },
+    context: { theme: "light", locale: "en", width: 400, quote: false } as Record<string, unknown>,
     on: (name: string, listener: (value?: unknown) => void) => { hearing[name]?.push(listener); },
     open: vi.fn(async (given: { file: string }) => { asked.push(["open", given.file]); return undefined; }),
     list: vi.fn(async () => { asked.push(["list"]); fail("list"); return [...held].map(([file, one]) => ({ file, modified: one.modified, size: one.text.length })); }),
+    // The tab's rows as the board answers them, newest first, 20 a part; each Markdown file's text only where `texts` is set, as a board whose
+    // box gives it, else the page reads each card as it did its list's.
+    rows: vi.fn(async (given?: { after?: string }) => {
+      asked.push(["rows", given?.after]); fail("rows");
+      const all = [...held].sort((a, b) => b[1].modified - a[1].modified);
+      const from = given?.after === undefined ? 0 : all.findIndex(([file]) => file === given.after) + 1;
+      const part = all.slice(from, from + 20);
+      return { rows: part.map(([file, one]) => ({ file, modified: one.modified, ...(shape.texts && /\.md$/.test(file) ? { text: one.text } : {}) })), ...(from + 20 < all.length ? { next: part.at(-1)![0] } : {}) };
+    }),
     read: vi.fn(async (file: string) => { asked.push(["read", file]); fail("read"); const one = held.get(file); if (one === undefined) throw new Error("no_file"); return one.text; }),
     write: vi.fn(async (file: string, text: string) => { asked.push(["write", file, text]); fail("write"); const modified = clock++; held.set(file, { text, modified }); return { modified, size: text.length }; }),
     send: vi.fn(async (text: string, given?: { card?: string }) => { asked.push(["send", text, given?.card]); fail("send"); return "sent"; }),
@@ -48,7 +58,7 @@ function stand(files: Record<string, string>) {
     }),
   };
   const tell = (name: string, value?: unknown): void => { for (const one of hearing[name] ?? []) one(value); };
-  return { board, held, refuse, asked, tell, add: (file: string, text: string) => { held.set(file, { text, modified: clock++ }); } };
+  return { board, held, refuse, asked, tell, shape, add: (file: string, text: string) => { held.set(file, { text, modified: clock++ }); } };
 }
 
 function open(files: Record<string, string>, locale = "en", asks: Record<string, unknown> = {}): Board {
@@ -335,14 +345,14 @@ it("draws an answered card where its file says once the next read comes, when th
 async function pressedInAReload(): Promise<{ made: Board; fail: () => Promise<void>; go: () => Promise<void> }> {
   const made = open({ "a.md": TELL, "b.md": ASK });
   await settle();
-  const list = made.board.list.getMockImplementation()!, write = made.board.write.getMockImplementation()!;
+  const list = made.board.rows.getMockImplementation()!, write = made.board.write.getMockImplementation()!;
   let refuse!: () => void, pass!: () => void;
   made.board.write.mockImplementation(async (file: string, text: string) => {
     if (file !== "a.md") return write(file, text);
     await new Promise<void>((done) => { refuse = done; });
     throw new Error("board_unreadable");
   });
-  made.board.list.mockImplementationOnce(async () => { await new Promise<void>((done) => { pass = done; }); return list(); });
+  made.board.rows.mockImplementationOnce(async () => { await new Promise<void>((done) => { pass = done; }); return list(); });
   cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
   await settle();
   made.tell("files");
@@ -621,7 +631,7 @@ function bounded(made: Board, asks: Record<string, (...given: never[]) => Promis
   let out = 0, most = 0;
   const refused: string[] = [];
   const all = { ...asks };
-  for (const verb of ["list", "read", "write", "send", "count", "show"] as const) all[verb] = made.board[verb].getMockImplementation() as never;
+  for (const verb of ["rows", "read", "write", "send", "count", "show"] as const) all[verb] = made.board[verb].getMockImplementation() as never;
   for (const [verb, answer] of Object.entries(all)) {
     const one = async (...given: never[]): Promise<unknown> => {
       if (out >= 32) { refused.push(verb); throw new Error("busy"); }
@@ -910,9 +920,9 @@ it("keeps the seller's picks, own words and place on a card's own tab when the b
 it("keeps the newer copy the board handed in while a read was out over the read's older one", async () => {
   const made = open({ "a.md": TELL });
   await settle();
-  const at = made.held.get("a.md")!.modified, list = made.board.list.getMockImplementation()!;
+  const at = made.held.get("a.md")!.modified, list = made.board.rows.getMockImplementation()!;
   const held = gate();
-  made.board.list.mockImplementationOnce(async () => { const rows = await list(); await held.promise; return rows; });
+  made.board.rows.mockImplementationOnce(async () => { const rows = await list(); await held.promise; return rows; });
   made.tell("files");
   await settle();
   made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "待办", file: "a.md", modified: at + 60_000, text: "---\ntitle: Storage fees rose again\n---\nUp $52.10 on September.\n" });
@@ -984,16 +994,16 @@ it("draws the first wave of sixteen waiting cards as it lands, newest first, whi
   g.release();
   await settle();
   expect([cards().length, made.board.count.mock.calls]).toEqual([40, [[40, "40 to read"]]]);
-  expect([readsOf(made).filter((file) => file.endsWith(".md")).length, readsOf(made).filter((file) => file.endsWith(".json")).sort(), made.board.list.mock.calls.length])
-    .toEqual([40, ["inbox-done.json", "inbox-opened.json", "inbox.json"], 1]);
+  expect([readsOf(made).filter((file) => file.endsWith(".md")).length, readsOf(made).filter((file) => file.endsWith(".json")).sort(), made.board.rows.mock.calls.length])
+    .toEqual([40, ["inbox-done.json", "inbox-opened.json", "inbox.json"], 2]);
 });
 
 it("draws the card the board hands it on a tab of its own at once, reads no other card for it, and keeps the cards opened before", async () => {
   const { made, g, start } = many(40, () => true);
   made.add("inbox-opened.json", '{"c01.md":1001}\n');
-  const list = made.board.list.getMockImplementation()!;
+  const list = made.board.rows.getMockImplementation()!;
   const listed = gate();
-  made.board.list.mockImplementation(async () => { await listed.promise; return await list(); });
+  made.board.rows.mockImplementation(async () => { await listed.promise; return await list(); });
   start();
   made.tell("file", { path: "board/acct/inbox/c05.md", name: "c05.md", tab: "待办", file: "c05.md", modified: made.held.get("c05.md")!.modified, text: made.held.get("c05.md")!.text });
   await settle();
@@ -1004,8 +1014,37 @@ it("draws the card the board hands it on a tab of its own at once, reads no othe
   made.add("c41.md", "---\ntitle: New one\n---\n");
   made.tell("files");
   await settle();
-  expect([readsOf(made).filter((file) => file.endsWith(".md")), made.board.list.mock.calls.length, made.board.count.mock.calls]).toEqual([[], 1, []]);
+  expect([readsOf(made).filter((file) => file.endsWith(".md")), made.board.rows.mock.calls.length, made.board.count.mock.calls]).toEqual([[], 1, []]);
   expect(JSON.parse(made.held.get("inbox-opened.json")!.text)).toEqual({ "c01.md": 1001, "c05.md": made.held.get("c05.md")!.modified });
+});
+
+it("draws the Inbox from the board's rows, each card's text with them, reading no card, and at a change of the board's files reads none again", async () => {
+  const files = Object.fromEntries(Array.from({ length: 85 }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, `---\ntitle: Card ${k}\n---\nx\n`]));
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  const made = stand(files);
+  made.shape.texts = true;
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  await settle();
+  const cardReads = (): number => made.board.read.mock.calls.filter(([file]) => file.endsWith(".md")).length;
+  expect([cards().length, cards()[0], cardReads(), made.board.rows.mock.calls.length, made.board.list.mock.calls.length, made.board.count.mock.calls]).toEqual([85, "Card 84 tells", 0, 5, 0, [[85, "85 to read"]]]);
+  made.add("c85.md", "---\ntitle: New one\n---\n");
+  made.tell("files");
+  await settle();
+  expect([cards().length, cards()[0], cardReads(), made.board.rows.mock.calls.length]).toEqual([86, "New one tells", 0, 10]);
+});
+
+it("asks nothing of the tab on a card's own tab the board names from its start, and reads only the opened list before it marks the card opened", async () => {
+  const made = open({ "a.md": TELL, "b.md": ASK, "inbox-opened.json": '{"a.md":1000}\n' }, "en", { context: { theme: "light", locale: "en", width: 400, quote: false, opened: { tab: "待办", file: "b.md" } } });
+  await settle();
+  expect([made.board.rows.mock.calls.length, made.board.list.mock.calls.length, made.board.read.mock.calls.length]).toEqual([0, 0, 0]);
+  made.tell("file", { path: "board/acct/inbox/b.md", name: "b.md", tab: "待办", file: "b.md", modified: made.held.get("b.md")!.modified, text: ASK });
+  await settle();
+  expect(document.querySelector(".t-page h1")?.textContent).toBe("Restock the blue kettle?");
+  expect([readsOf(made), JSON.parse(made.held.get("inbox-opened.json")!.text)]).toEqual([["inbox-opened.json"], { "a.md": 1000, "b.md": made.held.get("b.md")!.modified }]);
 });
 
 it("draws the skill's own card that asks with options as the questionnaire it describes", async () => {
