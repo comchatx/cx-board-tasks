@@ -942,7 +942,7 @@ it("draws a done card the board hands in on a cold open, its entry in the done l
   expect([document.querySelector(".t-page h1")?.textContent, document.querySelector(".t-page .t-page-words")?.textContent]).toEqual(["Old", "Gone."]);
 });
 
-it("draws nothing and counts nothing until its first wave is read, and keeps every card it holds and its count while it reads again", async () => {
+it("draws nothing and counts nothing until its first read is whole, and keeps every card it holds and its count while it reads again", async () => {
   const files = { "a.md": TELL, "b.md": ASK, "c.md": "---\ntitle: Third\n---\nx\n" };
   document.documentElement.dataset["locale"] = "en";
   document.body.className = "kit";
@@ -986,18 +986,6 @@ function many(n: number, held: (file: string, nth: number) => boolean) {
 }
 const readsOf = (made: Board): string[] => made.board.read.mock.calls.map(([file]) => file);
 
-it("draws the first wave of sixteen waiting cards as it lands, newest first, while the rest are read, and sets the count once the read is whole", async () => {
-  const { made, g, start } = many(40, (_, nth) => nth >= 16);
-  start();
-  await settle();
-  expect([cards().length, cards()[0], document.querySelector(".board-empty"), made.board.count.mock.calls]).toEqual([16, "Card 39 tells", null, []]);
-  g.release();
-  await settle();
-  expect([cards().length, made.board.count.mock.calls]).toEqual([40, [[40, "40 to read"]]]);
-  expect([readsOf(made).filter((file) => file.endsWith(".md")).length, readsOf(made).filter((file) => file.endsWith(".json")).sort(), made.board.rows.mock.calls.length])
-    .toEqual([40, ["inbox-done.json", "inbox-opened.json", "inbox.json"], 2]);
-});
-
 it("draws the card the board hands it on a tab of its own at once, reads no other card for it, and keeps the cards opened before", async () => {
   const { made, g, start } = many(40, () => true);
   made.add("inbox-opened.json", '{"c01.md":1001}\n');
@@ -1035,6 +1023,28 @@ it("draws the Inbox from the board's rows, each card's text with them, reading n
   made.tell("files");
   await settle();
   expect([cards().length, cards()[0], cardReads(), made.board.rows.mock.calls.length]).toEqual([86, "New one tells", 0, 10]);
+});
+
+it("draws nothing while later parts of the rows are still coming, and every card at once in its order when the last lands, so none moves under a pointer", async () => {
+  const files = Object.fromEntries(Array.from({ length: 45 }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, `---\ntitle: Card ${k}\n---\nx\n`]));
+  files["c00.md"] = `---\ntitle: Card 0\nlevel: 3\n---\nx\n`;
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  const made = stand(files);
+  made.shape.texts = true;
+  const rows = made.board.rows.getMockImplementation()!;
+  const last = gate();
+  made.board.rows.mockImplementation(async (given?: { after?: string }) => { const part = await rows(given); if (part.next === undefined) await last.promise; return part; });
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  await settle();
+  expect([cards(), made.board.rows.mock.calls.length]).toEqual([[], 3]);
+  last.release();
+  await settle();
+  // The oldest card, the most urgent, came in the last part and stands first: drawn at once with the rest, it moved none of them.
+  expect([cards().length, cards()[0], cards()[1]]).toEqual([45, "Card 0 tells", "Card 44 tells"]);
 });
 
 it("asks nothing of the tab on a card's own tab the board names from its start, and reads only the opened list before it marks the card opened", async () => {
