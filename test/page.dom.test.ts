@@ -1282,6 +1282,28 @@ it("groups by whether a card was opened, unread first, and orders by it, the unr
   expect(cards()).toEqual(["Third tells", "Storage fees rose tells", "Second tells"]);
 });
 
+it("keeps a card opened at its title where it stood under 类型 and 未读, its dot gone, until a press of the ordering or 已处理 takes the order again", async () => {
+  open({ "a.md": "---\ntitle: First\n---\nx\n", "b.md": "---\ntitle: Second\n---\ny\n", "c.md": "---\ntitle: Third\n---\nz\n", "inbox.json": '{"by":"kind","in":"read"}\n' });
+  await settle();
+  const rows = (): (string | null)[] => [...document.querySelectorAll(".t-card")].map((one) => one.getAttribute("data-file"));
+  expect(rows()).toEqual(["c.md", "b.md", "a.md"]);
+  cardOf("c.md").querySelector<HTMLButtonElement>(".t-name")!.click();
+  await settle();
+  expect([rows(), cardOf("c.md").classList.contains("t-new"), cardOf("b.md").classList.contains("t-new")]).toEqual([["c.md", "b.md", "a.md"], false, true]);
+  document.querySelector<HTMLButtonElement>("#sort-in")!.click();
+  [...document.querySelectorAll<HTMLElement>("#sort-in-menu [role=menuitemradio]")].find((one) => one.textContent === "Unread")!.click();
+  await settle();
+  expect(rows()).toEqual(["b.md", "a.md", "c.md"]);
+  cardOf("b.md").querySelector<HTMLButtonElement>(".t-name")!.click();
+  await settle();
+  expect(rows()).toEqual(["b.md", "a.md", "c.md"]);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect(rows()).toEqual(["a.md", "c.md", "b.md"]);
+});
+
 it("keeps each question's words in the title press of a card that asks with several, as the seller turns from one to the next", async () => {
   const made = open({ "q.md": FORM(TWO) });
   await settle();

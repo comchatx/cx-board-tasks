@@ -392,6 +392,7 @@
   // Read beside the tab's first read, never before it; a tab without the file, or one it cannot read, has the default pairing.
   const picked = board.read(PICKS).then(readPicks, () => {});
   function choose(pick, to) {
+    stay.clear();
     if (pick === "by") { P.by = to; if (P.in === to) P.in = IN_FOR[to]; } else P.in = to;
     void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in })}\n`).catch(() => {});
   }
@@ -429,6 +430,10 @@
   /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
   const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).catch(() => {});
   const seen = (c) => opened.get(c.file) === c.modified;
+  /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
+   *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
+  const stay = new Set();
+  const seenAs = (c) => seen(c) && !stay.has(c.file);
   function see(c) {
     if (seen(c)) return;
     opened.set(c.file, c.modified);
@@ -530,8 +535,8 @@
   const startOf = (at) => new Date(at).setHours(0, 0, 0, 0);
   /** The group of time a card is in, by when it was written or done: today, within three days, older. */
   function groupOf(at) { const ago = Math.round((startOf(Date.now()) - startOf(at)) / (24 * 60 * 60 * 1000)); return ago <= 0 ? "today" : ago <= 3 ? "three" : "older"; }
-  const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seen(c) ? "seen" : "new") : groupOf(at));
-  const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seen(a)) - Number(seen(b)) };
+  const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seenAs(c) ? "seen" : "new") : groupOf(at));
+  const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
   /** What waits: a column after a column, each in its order. */
   function waiting() {
     const column = (c) => KEYS[P.by].indexOf(keyOf(P.by, c));
@@ -810,7 +815,7 @@
   const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file)));
   /** The card's title, the press that opens the whole card on a tab of its own, by the road a file's tab is; it opens the card, so its dot goes.
    *  A card not opened is named as main names a tab with something not seen (「{name}，有新内容」, "{name}, new"): its title, then the state. */
-  const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { see(c); void board.open({ file: c.file }).catch(() => {}); } },
+  const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { if (!seen(c)) stay.add(c.file); see(c); void board.open({ file: c.file }).catch(() => {}); } },
     h("span", {}, ...words));
 
   /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
@@ -963,7 +968,7 @@
     const both = !three && cols.get("asks").length > 0 && cols.get("tells").length > 0;
     const shown = KEYS[P.by].filter((key) => three || cols.get(key).length > 0);
     // The presses and the columns stand whatever the count of cards.
-    const out = [top("now", () => quiet("past", W.history(), () => { S.view = "history"; wantDone(); S.gone.clear(); S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }))];
+    const out = [top("now", () => quiet("past", W.history(), () => { S.view = "history"; wantDone(); S.gone.clear(); stay.clear(); S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }))];
     lay(three ? shown.length : both ? 2 : 1);
     const column = (key) => {
       const rows = cols.get(key), count = rows.filter((one) => one.counts).length;
