@@ -392,6 +392,7 @@
   // Read beside the tab's first read, never before it; a tab without the file, or one it cannot read, has the default pairing.
   const picked = board.read(PICKS).then(readPicks, () => {});
   function choose(pick, to) {
+    stay.clear();
     if (pick === "by") { P.by = to; if (P.in === to) P.in = IN_FOR[to]; } else P.in = to;
     void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in })}\n`).catch(() => {});
   }
@@ -426,19 +427,25 @@
     for (const [file, at] of Object.entries(kept)) if (typeof at === "number" && (opened.get(file) ?? 0) <= at) opened.set(file, at);
   }, () => {});
   const openedFirst = readOpened();
+  /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
+  const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).catch(() => {});
   const seen = (c) => opened.get(c.file) === c.modified;
+  /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
+   *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
+  const stay = new Set();
+  const seenAs = (c) => seen(c) && !stay.has(c.file);
   function see(c) {
     if (seen(c)) return;
     opened.set(c.file, c.modified);
     draw();
-    void board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`).catch(() => {});
+    keepOpened();
   }
   /** The page's own write to a card's file (✓, ×, an answer, a level, a card back from 已处理) leaves an opened card opened: only cx writing
    *  the card again brings its dot back. */
   function carry(file, from, to) {
     if (opened.get(file) !== from || from === to) return;
     opened.set(file, to);
-    void board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`).catch(() => {});
+    keepOpened();
   }
 
   // ---- What the tab holds ----
@@ -452,12 +459,12 @@
   const wantDone = () => { if (doneWanted) return; doneWanted = true; if (unread.size > 0) void load(); };
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
   // Half the frame's 32 asks out at once, so the page's other asks (its count, a write) find room beside a wave.
-  const WAVE = 16, DRAWING = 8, OWED = new Set(["too_often", "busy"]);
+  const WAVE = 16, DRAWING = 8;
   /**
    * The tab read again: its list, then every Markdown file not read at the time the list gives it, waiting ones first, `WAVE` at once.
-   * The frame holds at most 32 of a page's asks out at once (`busy`) and the board takes them in a bucket of 32 and ten a second
-   * (`too_often`): a read refused either way is still owed, and is asked again a second later. The page draws the read once it is
-   * whole, so no card it held goes and no count drops while it reads; until the first read is whole it draws nothing.
+   * The frame holds at most 32 of a page's asks out at once: a read it refuses `busy` is still owed, and is asked again a second later.
+   * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
+   * it draws nothing. A card's own tab reads no card: the board hands it its file.
    */
   async function load() {
     if (reading) { again = true; return; }
@@ -478,21 +485,22 @@
       const late = (one) => Number(/^done\//.test(one.file) || known.get(one.file) === one.modified);
       const stale = listed.filter((one) => !skipped(one) && read.get(one.file)?.modified !== one.modified)
         .sort((a, b) => late(a) - late(b) || b.modified - a.modified);
-      for (let left = stale; left.length > 0;) {
+      for (let left = stale; left.length > 0 && S.view !== "card";) {
         const wave = left.slice(0, WAVE);
         const said = await Promise.allSettled(wave.map((one) => board.read(one.file)));
         said.forEach((one, at) => { if (one.status === "fulfilled") read.set(wave[at].file, readCard(wave[at].file, wave[at].modified, one.value)); });
         // 已处理 waiting on its files draws each wave's done cards as they come, newest first; what waits is drawn once the read is whole.
         const came = wave.filter((one, at) => said[at].status === "fulfilled" && unread.delete(one.file) && read.get(one.file).done !== undefined);
         if (came.length > 0 && S.ready && S.view === "history") { for (const one of came) S.cards.set(one.file, read.get(one.file)); draw(); }
-        const owed = wave.filter((_, at) => said[at].status === "rejected" && OWED.has(said[at].reason?.message));
+        const owed = wave.filter((_, at) => said[at].status === "rejected" && said[at].reason?.message === "busy");
         left = [...owed, ...left.slice(WAVE)];
         if (owed.length > 0) await pause(1000);
       }
     } catch { /* the board said no: what was read stands */ }
+    if (S.view === "card") { reading = false; again = false; return; }
     await picked;
     await openedFirst;
-    await readOpened();
+    if (!first) await readOpened();
     reading = false;
     if (listed !== undefined) {
       // A card the seller pressed while the read was out keeps the press.
@@ -521,8 +529,8 @@
   const startOf = (at) => new Date(at).setHours(0, 0, 0, 0);
   /** The group of time a card is in, by when it was written or done: today, within three days, older. */
   function groupOf(at) { const ago = Math.round((startOf(Date.now()) - startOf(at)) / (24 * 60 * 60 * 1000)); return ago <= 0 ? "today" : ago <= 3 ? "three" : "older"; }
-  const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seen(c) ? "seen" : "new") : groupOf(at));
-  const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seen(a)) - Number(seen(b)) };
+  const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seenAs(c) ? "seen" : "new") : groupOf(at));
+  const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
   /** What waits: a column after a column, each in its order. */
   function waiting() {
     const column = (c) => KEYS[P.by].indexOf(keyOf(P.by, c));
@@ -801,7 +809,7 @@
   const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file)));
   /** The card's title, the press that opens the whole card on a tab of its own, by the road a file's tab is; it opens the card, so its dot goes.
    *  A card not opened is named as main names a tab with something not seen (「{name}，有新内容」, "{name}, new"): its title, then the state. */
-  const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { see(c); void board.open({ file: c.file }).catch(() => {}); } },
+  const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { if (!seen(c)) stay.add(c.file); see(c); void board.open({ file: c.file }).catch(() => {}); } },
     h("span", {}, ...words));
 
   /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
@@ -954,7 +962,7 @@
     const both = !three && cols.get("asks").length > 0 && cols.get("tells").length > 0;
     const shown = KEYS[P.by].filter((key) => three || cols.get(key).length > 0);
     // The presses and the columns stand whatever the count of cards.
-    const out = [top("now", () => quiet("past", W.history(), () => { S.view = "history"; wantDone(); S.gone.clear(); S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }))];
+    const out = [top("now", () => quiet("past", W.history(), () => { S.view = "history"; wantDone(); S.gone.clear(); stay.clear(); S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }))];
     lay(three ? shown.length : both ? 2 : 1);
     const column = (key) => {
       const rows = cols.get(key), count = rows.filter((one) => one.counts).length;
@@ -1078,7 +1086,8 @@
   // The count the board holds, set once it is answered; one refused is asked again at the next drawing.
   let counted, counting;
   function draw() {
-    if (!S.ready) { page.replaceChildren(status); return; }
+    // The Inbox draws nothing until its first read is whole; a card's own tab draws the card the board handed it.
+    if (!S.ready && S.view !== "card") { page.replaceChildren(status); return; }
     const typing = document.activeElement?.matches?.(".t-card input, .t-card textarea") ? document.activeElement : undefined;
     const held = typing === undefined && document.activeElement?.matches?.(".t-card, .t-open") ? document.activeElement.closest("[id]")?.id : undefined;
     const pressed = typing === undefined && held === undefined ? document.activeElement?.closest?.("[data-file]") : undefined;
@@ -1110,7 +1119,8 @@
   /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
-  board.on("files", () => void load());
+  // A card's own tab is handed its file again by the board when it changes.
+  board.on("files", () => { if (S.view !== "card") void load(); });
   board.on("context", () => draw());
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());

@@ -207,12 +207,12 @@ it("brings the card the board names into view once it is read, a waiting one in 
   expect(document.activeElement?.matches(".t-open[aria-expanded=true]")).toBe(true);
 });
 
-it("reads again only what changed when the board's files change, and goes on reading after a refusal for asking too often", async () => {
+it("reads again only what changed when the board's files change, and goes on reading after a read the frame turned away as busy", async () => {
   const made = open({ "a.md": TELL, "b.md": ASK });
   await settle();
   made.board.read.mockClear();
   made.add("c.md", "---\ntitle: New one\n---\n");
-  made.refuse["read"] = ["too_often"];
+  made.refuse["read"] = ["busy"];
   made.tell("files");
   await vi.waitFor(() => expect(cards()).toContain("New one tells"), { timeout: 3000 });
   expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json")).toEqual(["c.md", "c.md"]);
@@ -961,6 +961,41 @@ it("draws nothing and counts nothing until its first read is whole, and keeps ev
   expect(cards()).toHaveLength(3);
 });
 
+/** A tab of `n` cards that tell, `c00.md` the oldest, and the page opened on it with its card reads held at `held` until let go. */
+function many(n: number, held: (file: string, nth: number) => boolean) {
+  const files = Object.fromEntries(Array.from({ length: n }, (_, k) => [`c${String(k).padStart(2, "0")}.md`, `---\ntitle: Card ${k}\n---\nx\n`]));
+  document.documentElement.dataset["locale"] = "en";
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  const made = stand(files);
+  const read = made.board.read.getMockImplementation()!;
+  const g = gate();
+  let nth = 0;
+  made.board.read.mockImplementation(async (file) => { if (file.endsWith(".md") && held(file, nth++)) await g.promise; return await read(file); });
+  return { made, g, start: () => { Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board }); new Function(KIT)(); new Function(SCRIPT)(); } };
+}
+const readsOf = (made: Board): string[] => made.board.read.mock.calls.map(([file]) => file);
+
+it("draws the card the board hands it on a tab of its own at once, reads no other card for it, and keeps the cards opened before", async () => {
+  const { made, g, start } = many(40, () => true);
+  made.add("inbox-opened.json", '{"c01.md":1001}\n');
+  const list = made.board.list.getMockImplementation()!;
+  const listed = gate();
+  made.board.list.mockImplementation(async () => { await listed.promise; return await list(); });
+  start();
+  made.tell("file", { path: "board/acct/inbox/c05.md", name: "c05.md", tab: "inbox", file: "c05.md", modified: made.held.get("c05.md")!.modified, text: made.held.get("c05.md")!.text });
+  await settle();
+  expect(document.querySelector(".t-page h1")?.textContent).toBe("Card 5");
+  listed.release();
+  g.release();
+  await settle();
+  made.add("c41.md", "---\ntitle: New one\n---\n");
+  made.tell("files");
+  await settle();
+  expect([readsOf(made).filter((file) => file.endsWith(".md")), made.board.list.mock.calls.length, made.board.count.mock.calls]).toEqual([[], 1, []]);
+  expect(JSON.parse(made.held.get("inbox-opened.json")!.text)).toEqual({ "c01.md": 1001, "c05.md": made.held.get("c05.md")!.modified });
+});
+
 it("draws the skill's own card that asks with options as the questionnaire it describes", async () => {
   const skill = readFileSync(join(ROOT, "skills", "cx-board-tasks", "SKILL.md"), "utf8");
   const example = /```markdown\n(---\n[^`]*questions: [^`]*)```/.exec(skill)![1]!;
@@ -1079,7 +1114,7 @@ it("keeps the stored grouping when its first read of inbox.json is refused, and 
   document.body.innerHTML = BODY;
   const made = stand({ "a.md": TELL, "d.md": DONE, "inbox.json": stored, "inbox-done.json": list });
   const read = made.board.read.getMockImplementation()!;
-  made.board.read.mockImplementation(async (file) => { if (file.endsWith(".json")) throw new Error("too_often"); return await read(file); });
+  made.board.read.mockImplementation(async (file) => { if (file.endsWith(".json")) throw new Error("box_not_running"); return await read(file); });
   Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
   new Function(KIT)();
   new Function(SCRIPT)();
@@ -1233,6 +1268,28 @@ it("groups by whether a card was opened, unread first, and orders by it, the unr
   ways.find((one) => one.textContent === "Unread")!.click();
   await settle();
   expect(cards()).toEqual(["Third tells", "Storage fees rose tells", "Second tells"]);
+});
+
+it("keeps a card opened at its title where it stood under 类型 and 未读, its dot gone, until a press of the ordering or 已处理 takes the order again", async () => {
+  open({ "a.md": "---\ntitle: First\n---\nx\n", "b.md": "---\ntitle: Second\n---\ny\n", "c.md": "---\ntitle: Third\n---\nz\n", "inbox.json": '{"by":"kind","in":"read"}\n' });
+  await settle();
+  const rows = (): (string | null)[] => [...document.querySelectorAll(".t-card")].map((one) => one.getAttribute("data-file"));
+  expect(rows()).toEqual(["c.md", "b.md", "a.md"]);
+  cardOf("c.md").querySelector<HTMLButtonElement>(".t-name")!.click();
+  await settle();
+  expect([rows(), cardOf("c.md").classList.contains("t-new"), cardOf("b.md").classList.contains("t-new")]).toEqual([["c.md", "b.md", "a.md"], false, true]);
+  document.querySelector<HTMLButtonElement>("#sort-in")!.click();
+  [...document.querySelectorAll<HTMLElement>("#sort-in-menu [role=menuitemradio]")].find((one) => one.textContent === "Unread")!.click();
+  await settle();
+  expect(rows()).toEqual(["b.md", "a.md", "c.md"]);
+  cardOf("b.md").querySelector<HTMLButtonElement>(".t-name")!.click();
+  await settle();
+  expect(rows()).toEqual(["b.md", "a.md", "c.md"]);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect(rows()).toEqual(["a.md", "c.md", "b.md"]);
 });
 
 it("keeps each question's words in the title press of a card that asks with several, as the seller turns from one to the next", async () => {
