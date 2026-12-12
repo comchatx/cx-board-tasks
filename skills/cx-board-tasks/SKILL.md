@@ -3,7 +3,7 @@ name: cx-board-tasks
 description: The seller's Inbox on the board, where you leave what you found, changed, propose and ask, as cards the seller marks as done or answers. With this plugin the seller reads what you have for them in the Inbox; a finding, a change you made, a proposal or a question is a card there, and the chat shows the card by its title and where it stands, with no copy of its words. How a card is written is in this file, and nowhere else in your prompt.
 ---
 
-The Inbox is a tab of the board the `cx-board` skill describes: the directory `待办` under the board, which the seller sees named 收件箱 / Inbox.
+The Inbox is a tab of the board the `cx-board` skill describes: the directory `inbox` under the board, which the seller sees named 收件箱 / Inbox.
 
 ## Where the seller reads
 
@@ -11,7 +11,7 @@ The seller reads each card on its own, later, without the chat beside it, so a c
 
 ## A card
 
-A card is a Markdown file anywhere under `待办/`, named as the `cx-board` skill says. It opens with front matter, then your words for the seller. The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens nothing. On a board that cannot draw them so, they stand as plain paragraphs, the marks of formatting printed as typed:
+A card is a Markdown file anywhere under `inbox/`, named as the `cx-board` skill says. It opens with front matter, then your words for the seller. The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens nothing. On a board that cannot draw them so, they stand as plain paragraphs, the marks of formatting printed as typed:
 
 ```markdown
 ---
@@ -80,11 +80,11 @@ The Inbox writes into the card's own front matter where it stands:
 
 A card with none of these waits for the seller. Nothing in the Inbox is deleted.
 
-A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `待办/` for the organisation board's `待办/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `待办/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
+A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `inbox/` for the organisation board's `inbox/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `inbox/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
 
-How the seller groups and orders the cards is kept in `待办/inbox.json`, and which cards they have opened in `待办/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.
+How the seller groups and orders the cards is kept in `inbox/inbox.json`, and which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.
 
-Files from before 0.3.0, under `待办/todo/` and `待办/done/`, are cards too. A `kind` of `proposal`, `choice` or `input` asks, and `finding` or `change` tells.
+Files from before 0.3.0, under `inbox/todo/` and `inbox/done/`, are cards too. A `kind` of `proposal`, `choice` or `input` asks, and `finding` or `change` tells.
 
 ## The seller's answer
 
@@ -93,7 +93,7 @@ An answer comes to you as a message from the seller: their words, then a last li
 ```text
 Twenty units.
 
-<board from="待办" card="restock-blue-kettle.md"></board>
+<board from="inbox" card="restock-blue-kettle.md"></board>
 ```
 
 On a card with options, the words are each question over its answer, 未作答 / Not answered for one skipped; for a yes or a no, the card's question over 是 / Yes or 否 / No.

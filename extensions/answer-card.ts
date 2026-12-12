@@ -3,13 +3,15 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
-export const TAB = "待办";
+export const TAB = "inbox";
 /** The environment the computer hands each person's pi, naming that person's board. */
 export const PERSON_FACTS = "CX_PERSON_FACTS";
 /** pi-subagents' mark of the process that hosts helpers' sessions; pi-subagents itself registers nothing there. */
 export const CHILD = "PI_SUBAGENT_CHILD";
 /** The question tools of cx-ask-user-question: a run that asked through them asked the seller itself. */
 export const ASKING = new Set(["ask_user_question", "propose"]);
+/** A tool call's arguments that name the Inbox's folder on a board, `board/<board id>/<tab>` as a path's parts, not the word alone. */
+const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'\\\\]|$)`);
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
@@ -38,7 +40,7 @@ const parts = (message: Message): readonly Part[] => (typeof message.content ===
 
 /**
  * The answer a settled run ends with, as cx wrote it, or none: none where the run did not end on a finished reply, where it ended
- * with no text, or where cx itself carded or asked in it (a tool call naming the Inbox's folder, or one of the question tools).
+ * with no text, or where cx itself carded or asked in it (a tool call naming the Inbox's folder on a board, or one of the question tools).
  */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
@@ -49,7 +51,7 @@ export function answerOf(messages: readonly Message[]): string | undefined {
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;
-      if (ASKING.has(one.name ?? "") || JSON.stringify(one.arguments ?? {}).includes(TAB)) return undefined;
+      if (ASKING.has(one.name ?? "") || NAMES_TAB.test(JSON.stringify(one.arguments ?? {}))) return undefined;
     }
   }
   return text;

@@ -30,15 +30,15 @@ function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted =
   for (const messages of runs) on.get("agent_end")?.({ messages }, { cwd });
   on.get("agent_settled")?.({ aborted }, { cwd });
   let files: string[] = [];
-  try { files = readdirSync(join(person, "待办")); } catch { /* no Inbox folder: no card */ }
-  return files.map((name) => readFileSync(join(person, "待办", name), "utf8"));
+  try { files = readdirSync(join(person, "inbox")); } catch { /* no Inbox folder: no card */ }
+  return files.map((name) => readFileSync(join(person, "inbox", name), "utf8"));
 }
 
 it("leaves the run's finished answer as a card that tells, under the person's Inbox, named by the board's rule", () => {
   expect(settle([[user("How many are left?"), called("bash", { command: "ls" }), result("bash"), said("40 are left.\n\nAt 6 a day, about 7 days.")]])).toEqual([
     "---\ntitle: \"40 are left.\"\n---\n\nAt 6 a day, about 7 days.\n",
   ]);
-  expect(readdirSync(join(person, "待办"))).toEqual(["20261203-090507-40-are-left.md"]);
+  expect(readdirSync(join(person, "inbox"))).toEqual(["20261203-090507-40-are-left.md"]);
 });
 
 it("takes the answer's own first heading as its title, the rest left as cx wrote it", () => {
@@ -71,10 +71,21 @@ it("leaves no card where the run ends with no text", () => {
 
 it("leaves no card where cx wrote or changed a card itself in the run, by any tool", () => {
   for (const call of [
-    called("write", { path: "/tenant/board/acct-1/待办/20261203-090000-stock.md", content: "x" }),
-    called("edit", { path: "board/acct-1/待办/a.md", edits: [] }),
-    called("bash", { command: "cat > /tenant/board/acct-1/待办/a.md <<'EOF'\nx\nEOF" }),
+    called("write", { path: "/tenant/board/acct-1/inbox/20261203-090000-stock.md", content: "x" }),
+    called("edit", { path: "board/acct-1/inbox/a.md", edits: [] }),
+    called("bash", { command: "cat > /tenant/board/acct-1/inbox/a.md <<'EOF'\nx\nEOF" }),
   ]) expect(settle([[user("a"), call, result("x"), said("Done; the card is in your Inbox.")]])).toEqual([]);
+});
+
+it("leaves the card where a tool call holds the word inbox but names no board's Inbox folder", () => {
+  for (const call of [
+    called("bash", { command: "grep -ri inbox /tenant/notes.md" }),
+    called("write", { path: "/tenant/notes/inbox-zero.md", content: "Clear the inbox weekly." }),
+    called("read", { path: "/tenant/board/acct-1/inboxes.md" }),
+  ]) {
+    const before = settle([]).length;
+    expect(settle([[user("a"), call, result("x"), said("Noted.")]]).length - before, JSON.stringify(call)).toBe(1);
+  }
 });
 
 it("leaves no card where cx asked the seller through the question or proposal tool", () => {
@@ -91,7 +102,7 @@ it("finds the board the computer names before the one under the working director
   mkdirSync(named, { recursive: true });
   process.env[PERSON_FACTS] = `Their board directory is ${named}/.`;
   settle([[user("a"), said("Named.")]]);
-  expect(readdirSync(join(named, "待办"))).toHaveLength(1);
+  expect(readdirSync(join(named, "inbox"))).toHaveLength(1);
   delete process.env[PERSON_FACTS];
   rmSync(join(cwd, "board"), { recursive: true });
   expect(settle([[user("a"), said("Nowhere.")]])).toEqual([]);
@@ -100,7 +111,7 @@ it("finds the board the computer names before the one under the working director
 it("gives a second card in the same second the next name", () => {
   settle([[user("a"), said("Same.")]]);
   settle([[user("a"), said("Same.")]]);
-  expect(readdirSync(join(person, "待办")).sort()).toEqual(["20261203-090507-same-2.md", "20261203-090507-same.md"]);
+  expect(readdirSync(join(person, "inbox")).sort()).toEqual(["20261203-090507-same-2.md", "20261203-090507-same.md"]);
 });
 
 it("names a file's time and slug as the cx-board skill says", () => {
@@ -145,17 +156,17 @@ it("writes who moved a card into its head, its own time taken out so the card is
 
 it("moves a card from the person's Inbox to the organisation's, by another number where its name is taken there, and nothing out of the Inbox", () => {
   const org = join(cwd, "board", "acct-org");
-  mkdirSync(join(person, "待办", "notes"), { recursive: true });
-  mkdirSync(join(org, "待办"), { recursive: true });
+  mkdirSync(join(person, "inbox", "notes"), { recursive: true });
+  mkdirSync(join(org, "inbox"), { recursive: true });
   const card = "---\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n";
-  for (const [file, text] of [["待办/a.md", card], ["待办/notes/b.md", card], ["待办/inbox.json", "{}"], ["secret.md", card]] as const) writeFileSync(join(person, file), text);
-  writeFileSync(join(org, "待办", "a.md"), "theirs");
-  expect(moveCard(person, org, "a.md")).toBe(join("待办", "a-2.md"));
-  expect(moveCard(person, org, "notes/b.md")).toBe(join("待办", "b.md"));
-  expect(readFileSync(join(org, "待办", "a-2.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n\n40 are left.\n");
-  expect(readFileSync(join(org, "待办", "a.md"), "utf8")).toBe("theirs");
-  expect([readdirSync(join(person, "待办")).sort(), readdirSync(join(person, "待办", "notes"))]).toEqual([["inbox.json", "notes"], []]);
+  for (const [file, text] of [["inbox/a.md", card], ["inbox/notes/b.md", card], ["inbox/inbox.json", "{}"], ["secret.md", card]] as const) writeFileSync(join(person, file), text);
+  writeFileSync(join(org, "inbox", "a.md"), "theirs");
+  expect(moveCard(person, org, "a.md")).toBe(join("inbox", "a-2.md"));
+  expect(moveCard(person, org, "notes/b.md")).toBe(join("inbox", "b.md"));
+  expect(readFileSync(join(org, "inbox", "a-2.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n\n40 are left.\n");
+  expect(readFileSync(join(org, "inbox", "a.md"), "utf8")).toBe("theirs");
+  expect([readdirSync(join(person, "inbox")).sort(), readdirSync(join(person, "inbox", "notes"))]).toEqual([["inbox.json", "notes"], []]);
   for (const file of ["../secret.md", "inbox.json", "gone.md"]) expect(() => moveCard(person, org, file)).toThrow();
   expect(readFileSync(join(person, "secret.md"), "utf8")).toBe(card);
-  expect(readdirSync(join(org, "待办")).sort()).toEqual(["a-2.md", "a.md", "b.md"]);
+  expect(readdirSync(join(org, "inbox")).sort()).toEqual(["a-2.md", "a.md", "b.md"]);
 });

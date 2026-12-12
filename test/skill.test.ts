@@ -7,11 +7,11 @@ const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const skill = readFileSync(join(ROOT, "skills", "cx-board-tasks", "SKILL.md"), "utf8");
 
 it("tells cx what a card is and where it stands, the keys the base reads for any board's card", () => {
-  for (const said of ["the directory `待办` under the board, which the seller sees named 收件箱 / Inbox", "A card is a Markdown file anywhere under `待办/`", "`asks: true` makes the card one that asks", "`done: read`, `done: answered` or `done: dismissed`", "`doneAt`", "`answer`", "A card does not hold your turn."]) expect(skill, said).toContain(said);
+  for (const said of ["the directory `inbox` under the board, which the seller sees named 收件箱 / Inbox", "A card is a Markdown file anywhere under `inbox/`", "`asks: true` makes the card one that asks", "`done: read`, `done: answered` or `done: dismissed`", "`doneAt`", "`answer`", "A card does not hold your turn."]) expect(skill, said).toContain(said);
 });
 
 it("tells cx how an answer comes back: the seller's words, then the line naming the card", () => {
-  expect(skill).toContain('<board from="待办" card="restock-blue-kettle.md"></board>');
+  expect(skill).toContain('<board from="inbox" card="restock-blue-kettle.md"></board>');
   expect(skill).toContain("A message sent while you are working waits until your turn ends.");
 });
 
@@ -68,7 +68,7 @@ it("tells cx how a card asks with options, in the platform's forms, and how its 
 });
 
 it("says the seller's grouping and ordering is kept in inbox.json and the cards opened in inbox-opened.json, neither of them a card", () => {
-  expect(skill).toContain("How the seller groups and orders the cards is kept in `待办/inbox.json`, and which cards they have opened in `待办/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.");
+  expect(skill).toContain("How the seller groups and orders the cards is kept in `inbox/inbox.json`, and which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.");
 });
 
 it("shows, as its first card that asks, one only words answer, and a yes or no as a confirm card whose title is not its question", () => {
