@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp } from "../extensions/answer-card.js";
+import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp, TAB } from "../extensions/answer-card.js";
 
 type Handler = (event: Record<string, unknown>, ctx: { readonly cwd: string }) => void;
 
@@ -90,6 +90,41 @@ it("leaves the card where a tool call holds the word inbox but names no board's 
 
 it("leaves no card where cx asked the seller through the question or proposal tool", () => {
   for (const name of ["ask_user_question", "propose"]) expect(settle([[user("a"), called(name, { title: "Go?" }), result(name), said("I asked you on a card.")]])).toEqual([]);
+});
+
+it("leaves no card for a turn that only handed the work to a helper and said so in one line", () => {
+  const start = called("subagent", { agent: "helper", task: "Restock plan\nWhich SKUs to send, how many, by when." });
+  expect(settle([[user("Which products need restocking?"), start, result("subagent"), said("我会让一个帮手去拉补货数据，结果会放到收件箱。")]])).toEqual([]);
+  expect(settle([[user("?"), start, result("subagent"), said("## I've handed this to a helper")]])).toEqual([]);
+});
+
+it("leaves no card for a turn that started a helper and replied in one long paragraph: code cannot tell it from a holding line, so the rule is so", () => {
+  const start = called("subagent", { agent: "helper", task: "Aged stock\nList units over 180 days." });
+  const paragraph = "40 units are left across the two warehouses, about 7 days at last week's pace; the 180-day units, which a helper is now listing, are most of the rest, and none of them is stranded.";
+  expect(settle([[user("?"), start, result("subagent"), said(paragraph)]])).toEqual([]);
+  expect(settle([[user("?"), said(paragraph)]])).toEqual([`---\ntitle: ${JSON.stringify(paragraph)}\n---\n`]);
+});
+
+it("leaves one card for the turn the helper's result wakes, as for any answer", () => {
+  expect(settle([[user("The helper finished."), said("## Restock plan\n\nSend 120 of the blue kettle by 20 December.")]])).toEqual([
+    "---\ntitle: \"Restock plan\"\n---\n\nSend 120 of the blue kettle by 20 December.\n",
+  ]);
+});
+
+it("keeps the card of a turn that answered and also started a helper", () => {
+  const start = called("subagent", { agent: "helper", task: "Aged stock\nList units over 180 days." });
+  expect(settle([[user("?"), start, result("subagent"), said("40 are left.\n\nA helper is listing the aged units.")]])).toEqual([
+    "---\ntitle: \"40 are left.\"\n---\n\nA helper is listing the aged units.\n",
+  ]);
+});
+
+it("keeps a one-line answer's card where cx only looked at or steered a helper in the turn", () => {
+  for (const action of ["status", "steer", "resume"]) {
+    expect(settle([[user("?"), called("subagent", { action, id: "r1" }), result("subagent"), said("Still gathering the reports.")]])).toEqual([
+      "---\ntitle: \"Still gathering the reports.\"\n---\n",
+    ]);
+    rmSync(join(person, TAB), { recursive: true, force: true });
+  }
 });
 
 it("leaves no card in a helper's run, the process pi-subagents marks as a helpers' host", () => {

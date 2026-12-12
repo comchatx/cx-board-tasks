@@ -10,6 +10,8 @@ export const PERSON_FACTS = "CX_PERSON_FACTS";
 export const CHILD = "PI_SUBAGENT_CHILD";
 /** The question tools of cx-ask-user-question: a run that asked through them asked the seller itself. */
 export const ASKING = new Set(["ask_user_question", "propose"]);
+/** cx-subagents' tool, its `SUBAGENT_TOOL`, copied as ASKING's names are: the package does not depend on cx-subagents. */
+export const HAND_OUT_TOOL = "subagent";
 /** A tool call's arguments that name the Inbox's folder on a board, `board/<board id>/<tab>` as a path's parts, not the word alone. */
 const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'\\\\]|$)`);
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -36,25 +38,32 @@ export function organizationDir(facts: string | undefined = process.env[PERSON_F
   return named === undefined || named.trim() === "" ? undefined : named.trim();
 }
 
+/** A `subagent` call that names an `action` manages a helper; one with none starts one. */
+const startsNothing = (input: unknown): boolean => typeof input === "object" && input !== null && typeof (input as Record<string, unknown>)["action"] === "string";
+
 const parts = (message: Message): readonly Part[] => (typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content ?? []);
 
 /**
  * The answer a settled run ends with, as cx wrote it, or none: none where the run did not end on a finished reply, where it ended
- * with no text, or where cx itself carded or asked in it (a tool call naming the Inbox's folder on a board, or one of the question tools).
+ * with no text, where cx itself carded or asked in it (a tool call naming the Inbox's folder on a board, or one of the question tools), or
+ * where it started a helper and replied in one paragraph on one line, which leaves nothing under the card's title: code cannot tell such
+ * a reply from a holding line, and the helper's result wakes cx for a turn whose answer is the card.
  */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
   const text = parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join("").trim();
   if (text === "") return undefined;
+  let handedOn = false;
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;
       if (ASKING.has(one.name ?? "") || NAMES_TAB.test(JSON.stringify(one.arguments ?? {}))) return undefined;
+      if (one.name === HAND_OUT_TOOL && !startsNothing(one.arguments)) handedOn = true;
     }
   }
-  return text;
+  return handedOn && parted(text)?.words === "" ? undefined : text;
 }
 
 /**
@@ -78,14 +87,21 @@ export function plain(line: string): string {
  * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Nothing of the package's own is said.
  */
 export function cardOf(answer: string): { readonly title: string; readonly text: string } {
+  const card = parted(answer);
+  if (card === undefined) return { title: "", text: `${answer}\n` };
+  return { title: card.title, text: `---\ntitle: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
+}
+
+/** The answer's title and the words under it, as `cardOf` writes them; none where no line has words. */
+function parted(answer: string): { readonly title: string; readonly words: string } | undefined {
   const lines = answer.split(/\r?\n/);
   const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
   const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
-  if (at < 0) return { title: "", text: `${answer}\n` };
+  if (at < 0) return undefined;
   const title = plain(lines[at]!);
   const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
   const words = rest.join("\n").trim();
-  return { title, text: `---\ntitle: ${JSON.stringify(title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
+  return { title, words };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */
