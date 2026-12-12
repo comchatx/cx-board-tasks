@@ -3,18 +3,17 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
-export const TAB = "待办";
+export const TAB = "inbox";
 /** The environment the computer hands each person's pi, naming that person's board. */
 export const PERSON_FACTS = "CX_PERSON_FACTS";
 /** pi-subagents' mark of the process that hosts helpers' sessions; pi-subagents itself registers nothing there. */
 export const CHILD = "PI_SUBAGENT_CHILD";
 /** The question tools of cx-ask-user-question: a run that asked through them asked the seller itself. */
 export const ASKING = new Set(["ask_user_question", "propose"]);
-/**
- * cx-subagents' tool, `subagent` (its `SUBAGENT_TOOL`): a call with no `action` starts a helper, one with an action manages one. This
- * package does not depend on cx-subagents, so the name is written here as ASKING's are.
- */
+/** cx-subagents' tool, its `SUBAGENT_TOOL`, copied as ASKING's names are: the package does not depend on cx-subagents. */
 export const HAND_OUT_TOOL = "subagent";
+/** A tool call's arguments that name the Inbox's folder on a board, `board/<board id>/<tab>` as a path's parts, not the word alone. */
+const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'\\\\]|$)`);
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
@@ -46,9 +45,9 @@ const parts = (message: Message): readonly Part[] => (typeof message.content ===
 
 /**
  * The answer a settled run ends with, as cx wrote it, or none: none where the run did not end on a finished reply, where it ended
- * with no text, where cx itself carded or asked in it (a tool call naming the Inbox's folder, or one of the question tools), or where
- * it started a helper and its reply leaves the card no words under the title: a line saying the work was handed on is no answer, and
- * the helper's result wakes cx for a turn of its own.
+ * with no text, where cx itself carded or asked in it (a tool call naming the Inbox's folder on a board, or one of the question tools), or
+ * where it started a helper and replied in one paragraph on one line, which leaves nothing under the card's title: code cannot tell such
+ * a reply from a holding line, and the helper's result wakes cx for a turn whose answer is the card.
  */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
@@ -60,7 +59,7 @@ export function answerOf(messages: readonly Message[]): string | undefined {
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;
-      if (ASKING.has(one.name ?? "") || JSON.stringify(one.arguments ?? {}).includes(TAB)) return undefined;
+      if (ASKING.has(one.name ?? "") || NAMES_TAB.test(JSON.stringify(one.arguments ?? {}))) return undefined;
       if (one.name === HAND_OUT_TOOL && !startsNothing(one.arguments)) handedOn = true;
     }
   }
