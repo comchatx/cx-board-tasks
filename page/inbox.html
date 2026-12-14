@@ -469,6 +469,8 @@
    * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
    * it draws nothing. A card's own tab reads no card: the board hands it its file.
    */
+  /** Cards the board said were sent from the message box while a load was out and had not yet published them. */
+  const sentLate = new Set();
   async function load() {
     if (reading) { again = true; return; }
     reading = true;
@@ -525,6 +527,9 @@
     if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
     draw();
     if (wanted !== undefined) bring();
+    const late = [...sentLate];
+    sentLate.clear();
+    for (const file of late) void sentFromBox(file);
     if (again) { again = false; void load(); }
   }
 
@@ -632,6 +637,8 @@
    */
   async function sentFromBox(file) {
     const c = S.cards.get(file);
+    // The computer coming on reloads the cards as the held message goes: a card not yet published by the load under way is marked once it is.
+    if (c === undefined && reading) { sentLate.add(file); return; }
     if (c === undefined || c.done !== undefined || S.busy.has(file)) return;
     const kept = S.drafted.get(file);
     S.drafted.delete(file);

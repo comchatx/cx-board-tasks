@@ -161,6 +161,24 @@ it("marks a card answered with no words where the board says words were sent for
   expect([cards(), made.held.get("b.md")!.text.includes("\ndone: answered\n"), made.held.get("b.md")!.text.includes("\nanswer:")]).toEqual([[], true, false]);
 });
 
+it("marks a card answered once where the board says its words were sent while the cards are being read again and the card is not yet drawn", async () => {
+  const made = open({ "a.md": TELL });
+  await settle();
+  const reads = made.board.read;
+  let release = (): void => undefined;
+  const held = new Promise<void>((done) => { release = done; });
+  made.board.read = vi.fn(async (file: string) => { await held; return reads(file); });
+  made.add("b.md", ASK);
+  made.tell("files");
+  await settle();
+  made.tell("sent", { card: "b.md" });
+  await settle();
+  expect(made.held.get("b.md")!.text).toBe(ASK);
+  release();
+  await settle();
+  expect([cards().length, made.held.get("b.md")!.text.includes("\ndone: answered\n"), made.asked.filter(([verb, file]) => verb === "write" && file === "b.md").length]).toEqual([1, true, 1]);
+});
+
 it("leaves a card with options waiting, the seller's picks kept and nothing said, when the app only put the answer in the message box, on the list and on its own tab", async () => {
   for (const alone of [false, true]) {
     const made = open({ "q.md": FORM(TWO) });
