@@ -469,8 +469,18 @@
    * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
    * it draws nothing. A card's own tab reads no card: the board hands it its file.
    */
-  /** Cards the board said were sent from the message box while a load was out and had not yet published them. */
+  /** Cards the board said were sent from the message box while a load was out, before the card was in the page. */
   const sentLate = new Set();
+  /**
+   * Where cards come into the page: the read's publish and a card the board hands its own tab. A card a kept `sent` names is marked as it
+   * comes; what a load ends without is let go (`loaded`).
+   */
+  function enter(cards) {
+    S.cards = cards;
+    // Marked once the caller has drawn what came: a publish holds no wait between its parts.
+    for (const file of [...sentLate]) if (cards.has(file)) { sentLate.delete(file); queueMicrotask(() => void sentFromBox(file)); }
+  }
+  const loaded = () => sentLate.clear();
   async function load() {
     if (reading) { again = true; return; }
     reading = true;
@@ -502,7 +512,7 @@
         if (owed.length > 0) await pause(1000);
       }
     } catch { /* the board said no: what was read stands */ }
-    if (S.view === "card") { reading = false; again = false; return; }
+    if (S.view === "card") { reading = false; again = false; loaded(); return; }
     await picked;
     await openedFirst;
     if (!first) await readOpened();
@@ -513,7 +523,7 @@
       // The page's own copy stands where the read's is not newer: a card's mark may have failed since. One the board handed in stands where the read has none too.
       for (const [file, c] of S.cards) { const got = read.get(file); if (got === undefined ? handed.has(file) : !(got.modified > c.modified)) read.set(file, c); }
       for (const file of [...S.cards.keys()]) if (!read.has(file)) { S.fields.delete(file); S.asking.delete(file); }
-      S.cards = read;
+      enter(read);
       S.ready = true;
       known.clear();
       // A press still out is not yet what the file says.
@@ -527,9 +537,7 @@
     if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
     draw();
     if (wanted !== undefined) bring();
-    const late = [...sentLate];
-    sentLate.clear();
-    for (const file of late) void sentFromBox(file);
+    loaded();
     if (again) { again = false; void load(); }
   }
 
@@ -1172,7 +1180,7 @@
 
   // The board opens a card's file on a tab of its own with this page, as it opens a file with its viewer, and hands it the file: `file`
   // is its path in the Inbox's tab, the name the page's list gives it.
-  board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) S.cards.set(file, readCard(file, given.modified, given.text)); S.alone = file; S.view = "card"; draw(); });
+  board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); S.alone = file; S.view = "card"; if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) enter(new Map(S.cards).set(file, readCard(file, given.modified, given.text))); draw(); });
   /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });

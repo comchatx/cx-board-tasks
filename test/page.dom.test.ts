@@ -179,6 +179,23 @@ it("marks a card answered once where the board says its words were sent while th
   expect([cards().length, made.held.get("b.md")!.text.includes("\ndone: answered\n"), made.asked.filter(([verb, file]) => verb === "write" && file === "b.md").length]).toEqual([1, true, 1]);
 });
 
+for (const first of ["file", "sent"] as const) {
+  it(`marks a card answered once on its own tab opened during the page's first read, where the board says its words were sent ${first === "sent" ? "before" : "after"} it hands the tab the card`, async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((done) => { release = done; });
+    let made: Board | undefined;
+    const list = vi.fn(async () => { await held; return [...made!.held].map(([file, one]) => ({ file, modified: one.modified, size: one.text.length })); });
+    made = open({ "q.md": ASK }, "en", { list });
+    await settle();
+    const hand = (): void => made!.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "inbox", file: "q.md", modified: made!.held.get("q.md")!.modified, text: ASK });
+    if (first === "sent") { made.tell("sent", { card: "q.md" }); await settle(); hand(); } else { hand(); await settle(); made.tell("sent", { card: "q.md" }); }
+    await settle();
+    release();
+    await settle();
+    expect([made.held.get("q.md")!.text.includes("\ndone: answered\n"), made.asked.filter(([verb, file]) => verb === "write" && file === "q.md").length]).toEqual([true, 1]);
+  });
+}
+
 it("leaves a card with options waiting, the seller's picks kept and nothing said, when the app only put the answer in the message box, on the list and on its own tab", async () => {
   for (const alone of [false, true]) {
     const made = open({ "q.md": FORM(TWO) });
