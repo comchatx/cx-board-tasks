@@ -16,7 +16,7 @@ type Board = ReturnType<typeof stand>;
 function stand(files: Record<string, string>) {
   let clock = 1_000;
   const held = new Map<string, File>(Object.entries(files).map(([file, text]) => [file, { text, modified: clock++ }]));
-  const hearing: Record<string, ((value?: unknown) => void)[]> = { files: [], focus: [], context: [], file: [] };
+  const hearing: Record<string, ((value?: unknown) => void)[]> = { files: [], focus: [], context: [], file: [], sent: [] };
   const refuse: Record<string, string[]> = {};
   const fail = (verb: string): void => { const reason = refuse[verb]?.shift(); if (reason !== undefined) throw new Error(reason); };
   const asked: [string, ...unknown[]][] = [];
@@ -134,6 +134,32 @@ it("leaves a card waiting as it was drawn, its words with it, when the app only 
   expect([cardOf("b.md").outerHTML, cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value]).toEqual([before, "Twenty"]);
   await answer("sent");
   expect([cards(), made.held.get("b.md")!.text.includes("\ndone: answered\n")]).toEqual([[], true]);
+});
+
+it("marks a card answered with the words it drafted once the board says they were sent from the message box, and not before", async () => {
+  const made = open({ "a.md": TELL, "b.md": ASK });
+  await settle();
+  made.board.send.mockResolvedValueOnce("drafted");
+  cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value = "Twenty";
+  cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+  await settle();
+  // Another card's send, and a send that named no card, leave it waiting.
+  made.tell("sent", { card: "a.md" });
+  made.tell("sent", {});
+  await settle();
+  expect([cards().length, made.held.get("b.md")!.text]).toEqual([2, ASK]);
+  made.tell("sent", { card: "b.md" });
+  await settle();
+  expect([cards().length, made.held.get("b.md")!.text]).toEqual([1, expect.stringMatching(/\ndone: answered\ndoneAt: .+\nanswer: "Twenty"\n/)]);
+  expect(made.board.send.mock.calls.length).toBe(1);
+});
+
+it("marks a card answered with no words where the board says words were sent for it that this page did not draft", async () => {
+  const made = open({ "b.md": ASK });
+  await settle();
+  made.tell("sent", { card: "b.md" });
+  await settle();
+  expect([cards(), made.held.get("b.md")!.text.includes("\ndone: answered\n"), made.held.get("b.md")!.text.includes("\nanswer:")]).toEqual([[], true, false]);
 });
 
 it("leaves a card with options waiting, the seller's picks kept and nothing said, when the app only put the answer in the message box, on the list and on its own tab", async () => {

@@ -449,7 +449,7 @@
   }
 
   // ---- What the tab holds ----
-  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined };
+  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map() };
   let reading = false, again = false, first = true;
   /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
   const unread = new Map();
@@ -573,7 +573,7 @@
     const at = waiting().indexOf(c);
     S.busy.add(c.file);
     moved(c, "answered", words, answers);
-    draw(); focusAfter(at);
+    draw();
     /** The card stands as it was before the press, the seller's words or picks with it. */
     const back = () => { S.cards.set(c.file, c); S.busy.delete(c.file); if (answers !== undefined && c.form !== undefined) S.asking.set(c.file, asking(c, answers, S.view === "card" && S.alone === c.file)); draw(); };
     let said;
@@ -588,8 +588,12 @@
       said = await board.send(words, { card: c.file });
     }
     catch { S.failed.add(c.file); back(); (S.fields.get(c.file)?.querySelector("textarea") ?? document.getElementById(idOf(c.file)))?.focus(); return false; }
-    // Put in the chat's message box and not sent: the app holds the words and the keyboard there, and the card waits.
-    if (said === "drafted") { back(); return false; }
+    // Put in the chat's message box and not sent: the app holds the words and the keyboard there, and the card waits until the page
+    // hears they were sent from the box (`on("sent")`), with what it drafted kept for that mark.
+    if (said === "drafted") { S.drafted.set(c.file, { words, answers }); back(); return false; }
+    // The keyboard goes on to the next card only for an answer the page sent itself, and only where the page still has it.
+    if (document.hasFocus()) focusAfter(at);
+    S.drafted.delete(c.file);
     S.failed.delete(c.file);
     S.fields.delete(c.file);
     S.asking.delete(c.file);
@@ -599,6 +603,26 @@
     S.busy.delete(c.file);
     draw();
     return true;
+  }
+  /**
+   * Words the page put in the message box were sent from it, naming a card: the card is answered, marked with what the page drafted,
+   * or with no words where the page holds none (it was opened again between). The seller may have changed the words in the box before
+   * sending; the page learns nothing of what they typed, so the mark keeps the words it drafted. A platform that does not tell `sent`
+   * never calls this, and a drafted card waits as it did.
+   */
+  async function sentFromBox(file) {
+    const c = S.cards.get(file);
+    if (c === undefined || c.done !== undefined || S.busy.has(file)) return;
+    const kept = S.drafted.get(file);
+    S.drafted.delete(file);
+    S.busy.add(file);
+    moved(c, "answered", kept?.words, kept?.answers);
+    S.fields.delete(file);
+    S.asking.delete(file);
+    draw();
+    try { await mark(c, "answered", kept?.words, kept?.answers); } catch { S.cards.set(file, c); }
+    S.busy.delete(file);
+    draw();
   }
   /** Dismissed, a card leaves and nothing is sent. A line stands where it stood until the list is next drawn anew, and takes it back. */
   async function dismiss(c) {
@@ -1095,9 +1119,11 @@
     keeping = new Set();
     sync(page, [S.view === "card" ? cardView() : S.view === "history" ? historyView() : nowView(), status]);
     for (const name of [...kept.keys()]) if (!keeping.has(name)) kept.delete(name);
-    if (held !== undefined && document.activeElement?.closest?.("[id]")?.id !== held) { const back = document.getElementById(held); (back?.matches("li") ? back.querySelector("button") : back)?.focus({ preventScroll: true }); }
-    if (spot !== undefined && spot.at >= 0 && !document.activeElement?.closest?.("[data-file]")) document.querySelector(`[data-file="${CSS.escape(spot.file)}"]`)?.querySelectorAll("button")[spot.at]?.focus({ preventScroll: true });
-    if (typing?.isConnected) typing.focus({ preventScroll: true });
+    // The keyboard is put back only where the page has it: after an answer the app put in its message box, the keyboard is the box's.
+    const ours = document.hasFocus();
+    if (ours && held !== undefined && document.activeElement?.closest?.("[id]")?.id !== held) { const back = document.getElementById(held); (back?.matches("li") ? back.querySelector("button") : back)?.focus({ preventScroll: true }); }
+    if (ours && spot !== undefined && spot.at >= 0 && !document.activeElement?.closest?.("[data-file]")) document.querySelector(`[data-file="${CSS.escape(spot.file)}"]`)?.querySelectorAll("button")[spot.at]?.focus({ preventScroll: true });
+    if (ours && typing?.isConnected) typing.focus({ preventScroll: true });
     for (const card of page.querySelectorAll(".entry.t-card.t-asks")) long(card);
     // A draw while a mark's small card is open (a card landing, the board pulled wider) leaves it open.
     if (tipFor !== undefined) { const c = S.cards.get(tipFor); if (c !== undefined && S.view === "now") showTip(c, true); }
@@ -1122,6 +1148,7 @@
   // A card's own tab is handed its file again by the board when it changes.
   board.on("files", () => { if (S.view !== "card") void load(); });
   board.on("context", () => draw());
+  board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());
   // A press anywhere else shuts a press's menu.
