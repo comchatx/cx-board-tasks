@@ -69,6 +69,12 @@ for (const width of [384, 288]) {
       // Five options are more than a card that asks holds at either width; two fit.
       expect(seen[5]).toEqual({ more: true, card: (seen[2] as { card: number }).card, whole: true, scrolls: true });
       expect(seen[2]).toMatchObject({ more: false, scrolls: false });
+      // An option chosen by the pointer: the kit draws the question anew, and its new box stops and fades as the one before did.
+      const first = await browser.evaluate<{ x: number; y: number }>(`(() => { const one = document.querySelector(".t-card .kit-options .kit-option").getBoundingClientRect(); return { x: one.left + 24, y: one.top + one.height / 2 }; })()`);
+      await browser.press(first.x, first.y);
+      await pause(300);
+      expect(await browser.evaluate<boolean>(`document.querySelector(".t-card .kit-options input").checked`)).toBe(true);
+      expect(await browser.evaluate(read)).toEqual(seen[5]);
       // Scrolled to its end, the box no longer fades.
       await browser.evaluate(`(() => { const box = document.querySelector(".t-card .kit-options"); box.scrollTop = box.scrollHeight; box.dispatchEvent(new Event("scroll")); return 1; })()`);
       await pause(200);

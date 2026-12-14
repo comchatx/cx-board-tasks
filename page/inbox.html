@@ -629,6 +629,9 @@
   }
   const more = (box) => box.classList.toggle("t-cut", box.scrollTop + box.clientHeight < box.scrollHeight - 1);
   addEventListener("resize", () => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box); });
+  // The kit draws a card's question anew at each choice, its options box a new one: each new box is fitted as it comes.
+  new MutationObserver(() => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options:not([data-fit])")) fit(box); })
+    .observe(page, { childList: true, subtree: true });
   /**
    * Words the page put in the message box were sent from it, naming a card: the card is answered, marked with what the page drafted,
    * or with no words where the page holds none (it was opened again between). The seller may have changed the words in the box before
