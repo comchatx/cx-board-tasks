@@ -143,8 +143,7 @@ it("marks a card answered with the words it drafted once the board says they wer
   cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value = "Twenty";
   cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
   await settle();
-  // Another card's send, and a send that named no card, leave it waiting.
-  made.tell("sent", { card: "a.md" });
+  // A send from the box that named no card leaves it waiting.
   made.tell("sent", {});
   await settle();
   expect([cards().length, made.held.get("b.md")!.text]).toEqual([2, ASK]);

@@ -34,6 +34,20 @@ const bridge = `<script>
       return "drafted";
     },
     count: async () => undefined, show: async () => undefined, draft: async () => undefined, markdown: async () => { throw new Error("none"); },
+    // The chat's message box as the board hands a card: a field and its control, which sends the field's words by the page's \`send\`.
+    box: ({ placeholder, send }) => {
+      const box = document.createElement("div");
+      box.className = "cx-box";
+      const field = document.createElement("textarea");
+      field.placeholder = placeholder;
+      const control = document.createElement("button");
+      control.type = "button";
+      control.setAttribute("aria-label", "Send");
+      control.textContent = "Send";
+      control.addEventListener("click", () => { const words = field.value; if (words.trim() !== "") void (async () => send(words))().then(() => { if (field.value === words) field.value = ""; }, () => {}); });
+      box.append(field, control);
+      return box;
+    },
   };
 })();
 </script>`;
