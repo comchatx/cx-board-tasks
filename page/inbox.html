@@ -157,6 +157,9 @@
   .entry.t-card.t-form > .kit-asked > * { flex: none; }
   .entry.t-card.t-form > .kit-asked > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }
   .entry.t-card.t-form > .kit-asked > .kit-options { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  /* Options that go on past the box's foot fade there, as the board's tab strip fades where its tabs go on (the platform's app.css,
+     .board-tabs.cut-end), over --space-7; at the end of the scroll the fade is gone. */
+  .entry.t-card.t-form > .kit-asked > .kit-options.t-more { mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-7)), transparent); }
   .entry.t-card.t-form > .kit-asked > .kit-asked-message, .t-page.t-form > .kit-asked > .kit-asked-message { font-size: var(--size-body); line-height: var(--leading-body); }
   .entry.t-card.t-form > .kit-asked > .kit-asked-message { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .entry.t-card.t-form > .kit-asked > .kit-asked-foot { flex: none; margin-top: auto; }
@@ -604,6 +607,23 @@
     draw();
     return true;
   }
+  /**
+   * A card's options box, where its options are more than fit: it stops at the foot of the last option it holds whole, where one fits,
+   * and fades at its foot while there is more to scroll to (`t-more`).
+   */
+  function fit(box) {
+    box.style.maxHeight = "";
+    const room = box.clientHeight;
+    if (box.scrollHeight > room + 1) {
+      const top = box.getBoundingClientRect().top - box.scrollTop;
+      const ends = [...box.children].map((one) => one.getBoundingClientRect().bottom - top).filter((end) => end <= room + 0.5);
+      if (ends.length > 0) box.style.maxHeight = `${Math.max(...ends)}px`;
+    }
+    more(box);
+    if (!box.dataset.fit) { box.dataset.fit = "1"; box.addEventListener("scroll", () => more(box), { passive: true }); }
+  }
+  const more = (box) => box.classList.toggle("t-more", box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+  addEventListener("resize", () => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box); });
   /**
    * Words the page put in the message box were sent from it, naming a card: the card is answered, marked with what the page drafted,
    * or with no words where the page holds none (it was opened again between). The seller may have changed the words in the box before
@@ -1125,6 +1145,7 @@
     if (ours && spot !== undefined && spot.at >= 0 && !document.activeElement?.closest?.("[data-file]")) document.querySelector(`[data-file="${CSS.escape(spot.file)}"]`)?.querySelectorAll("button")[spot.at]?.focus({ preventScroll: true });
     if (ours && typing?.isConnected) typing.focus({ preventScroll: true });
     for (const card of page.querySelectorAll(".entry.t-card.t-asks")) long(card);
+    for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box);
     // A draw while a mark's small card is open (a card landing, the board pulled wider) leaves it open.
     if (tipFor !== undefined) { const c = S.cards.get(tipFor); if (c !== undefined && S.view === "now") showTip(c, true); }
     // The card's own tab holds no count of the Inbox's.
