@@ -53,7 +53,7 @@ const read = `(() => {
   const box = document.querySelector(".t-card .kit-options"), card = document.querySelector(".t-card");
   const foot = box.getBoundingClientRect().bottom;
   const ends = [...box.children].map((one) => one.getBoundingClientRect().bottom);
-  return { more: box.classList.contains("t-more"), card: Math.round(card.getBoundingClientRect().height), whole: Math.min(...ends.map((end) => Math.abs(end - foot))) < 1, scrolls: box.scrollHeight > box.clientHeight + 1 };
+  return { more: box.classList.contains("t-cut"), card: Math.round(card.getBoundingClientRect().height), whole: Math.min(...ends.map((end) => Math.abs(end - foot))) < 1, scrolls: box.scrollHeight > box.clientHeight + 1 };
 })()`;
 
 for (const width of [384, 288]) {
@@ -72,7 +72,7 @@ for (const width of [384, 288]) {
       // Scrolled to its end, the box no longer fades.
       await browser.evaluate(`(() => { const box = document.querySelector(".t-card .kit-options"); box.scrollTop = box.scrollHeight; box.dispatchEvent(new Event("scroll")); return 1; })()`);
       await pause(200);
-      expect(await browser.evaluate<boolean>(`document.querySelector(".t-card .kit-options").classList.contains("t-more")`)).toBe(false);
+      expect(await browser.evaluate<boolean>(`document.querySelector(".t-card .kit-options").classList.contains("t-cut")`)).toBe(false);
     } finally { await browser.close(); }
   }, 60_000);
 }
