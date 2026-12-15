@@ -16,7 +16,7 @@ type Board = ReturnType<typeof stand>;
 function stand(files: Record<string, string>) {
   let clock = 1_000;
   const held = new Map<string, File>(Object.entries(files).map(([file, text]) => [file, { text, modified: clock++ }]));
-  const hearing: Record<string, ((value?: unknown) => void)[]> = { files: [], focus: [], context: [], file: [] };
+  const hearing: Record<string, ((value?: unknown) => void)[]> = { files: [], focus: [], context: [], file: [], sent: [] };
   const refuse: Record<string, string[]> = {};
   const fail = (verb: string): void => { const reason = refuse[verb]?.shift(); if (reason !== undefined) throw new Error(reason); };
   const asked: [string, ...unknown[]][] = [];
@@ -135,6 +135,66 @@ it("leaves a card waiting as it was drawn, its words with it, when the app only 
   await answer("sent");
   expect([cards(), made.held.get("b.md")!.text.includes("\ndone: answered\n")]).toEqual([[], true]);
 });
+
+it("marks a card answered with the words it drafted once the board says they were sent from the message box, and not before", async () => {
+  const made = open({ "a.md": TELL, "b.md": ASK });
+  await settle();
+  made.board.send.mockResolvedValueOnce("drafted");
+  cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value = "Twenty";
+  cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+  await settle();
+  // A send from the box that named no card leaves it waiting.
+  made.tell("sent", {});
+  await settle();
+  expect([cards().length, made.held.get("b.md")!.text]).toEqual([2, ASK]);
+  made.tell("sent", { card: "b.md" });
+  await settle();
+  expect([cards().length, made.held.get("b.md")!.text]).toEqual([1, expect.stringMatching(/\ndone: answered\ndoneAt: .+\nanswer: "Twenty"\n/)]);
+  expect(made.board.send.mock.calls.length).toBe(1);
+});
+
+it("marks a card answered with no words where the board says words were sent for it that this page did not draft", async () => {
+  const made = open({ "b.md": ASK });
+  await settle();
+  made.tell("sent", { card: "b.md" });
+  await settle();
+  expect([cards(), made.held.get("b.md")!.text.includes("\ndone: answered\n"), made.held.get("b.md")!.text.includes("\nanswer:")]).toEqual([[], true, false]);
+});
+
+it("marks a card answered once where the board says its words were sent while the cards are being read again and the card is not yet drawn", async () => {
+  const made = open({ "a.md": TELL });
+  await settle();
+  const reads = made.board.read;
+  let release = (): void => undefined;
+  const held = new Promise<void>((done) => { release = done; });
+  made.board.read = vi.fn(async (file: string) => { await held; return reads(file); });
+  made.add("b.md", ASK);
+  made.tell("files");
+  await settle();
+  made.tell("sent", { card: "b.md" });
+  await settle();
+  expect(made.held.get("b.md")!.text).toBe(ASK);
+  release();
+  await settle();
+  expect([cards().length, made.held.get("b.md")!.text.includes("\ndone: answered\n"), made.asked.filter(([verb, file]) => verb === "write" && file === "b.md").length]).toEqual([1, true, 1]);
+});
+
+for (const first of ["file", "sent"] as const) {
+  it(`marks a card answered once on its own tab opened during the page's first read, where the board says its words were sent ${first === "sent" ? "before" : "after"} it hands the tab the card`, async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((done) => { release = done; });
+    let made: Board | undefined;
+    const list = vi.fn(async () => { await held; return [...made!.held].map(([file, one]) => ({ file, modified: one.modified, size: one.text.length })); });
+    made = open({ "q.md": ASK }, "en", { list });
+    await settle();
+    const hand = (): void => made!.tell("file", { path: "board/acct/inbox/q.md", name: "q.md", tab: "inbox", file: "q.md", modified: made!.held.get("q.md")!.modified, text: ASK });
+    if (first === "sent") { made.tell("sent", { card: "q.md" }); await settle(); hand(); } else { hand(); await settle(); made.tell("sent", { card: "q.md" }); }
+    await settle();
+    release();
+    await settle();
+    expect([made.held.get("q.md")!.text.includes("\ndone: answered\n"), made.asked.filter(([verb, file]) => verb === "write" && file === "q.md").length]).toEqual([true, 1]);
+  });
+}
 
 it("leaves a card with options waiting, the seller's picks kept and nothing said, when the app only put the answer in the message box, on the list and on its own tab", async () => {
   for (const alone of [false, true]) {
