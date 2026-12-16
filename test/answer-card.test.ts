@@ -24,9 +24,12 @@ const called = (name: string, args: Record<string, unknown>) => ({ role: "assist
 const result = (name: string) => ({ role: "toolResult", toolName: name, toolCallId: "c1", content: [{ type: "text", text: "ok" }] });
 
 /** The extension on a stand-in of pi's events: each run's `agent_end`, then one `agent_settled`. */
-function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted = false): readonly string[] {
+function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted = false, during: () => void = () => {}): readonly string[] {
   const on = new Map<string, Handler>();
   answerCards({ on: (name: string, handler: Handler) => { on.set(name, handler); } } as never, { now: () => AT });
+  on.get("agent_start")?.({}, { cwd });
+  // What the run's tools did, between its start and its end.
+  during();
   for (const messages of runs) on.get("agent_end")?.({ messages }, { cwd });
   on.get("agent_settled")?.({ aborted }, { cwd });
   let files: string[] = [];
@@ -214,18 +217,35 @@ it("a run that began from a scheduled run leaves its card saying cx-schedule; a 
   expect(settle([[user("Check the stock."), said("40 are left.")]])).toEqual(["---\ntitle: \"40 are left.\"\n---\n"]);
 });
 
-it("in a scheduled run, a card cx wrote by a tool naming its path is given cx-schedule where it has no from; one by a command, or one that names its source, is left", () => {
+it("in a scheduled run, a card new in the Inbox that the run wrote, by write or by a shell, is given cx-schedule where it has no from; one that names its source, or that no tool of the run wrote, is left", () => {
   const inbox = join(person, "inbox");
   mkdirSync(inbox, { recursive: true });
-  const byTool = join(inbox, "a.md"), byCommand = join(inbox, "b.md"), named = join(inbox, "c.md");
-  writeFileSync(byTool, "---\ntitle: \"A\"\n---\n\nWords.\n");
-  writeFileSync(byCommand, "---\ntitle: \"B\"\n---\n");
-  writeFileSync(named, "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n");
-  settle([[scheduled("Check."), called("write", { path: byTool, content: "" }), result("write"), called("edit", { path: named }), result("edit"), called("bash", { command: `printf x > '${byCommand}'` }), result("bash"), said("Done.")]]);
-  expect([readFileSync(byTool, "utf8"), readFileSync(byCommand, "utf8"), readFileSync(named, "utf8")]).toEqual([
-    "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"A\"\n---\n\nWords.\n", "---\ntitle: \"B\"\n---\n", "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n"]);
+  const byTool = join(inbox, "a.md"), named = join(inbox, "c.md"), other = join(inbox, "d.md");
+  settle([[scheduled("Check."), called("write", { path: byTool, content: "" }), result("write"), called("write", { path: named, content: "" }), result("write"), said("Done.")]], false, () => {
+    writeFileSync(byTool, "---\ntitle: \"A\"\n---\n\nWords.\n");
+    writeFileSync(named, "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n");
+    writeFileSync(other, "---\ntitle: \"D\"\n---\n");
+  });
+  expect([readFileSync(byTool, "utf8"), readFileSync(named, "utf8"), readFileSync(other, "utf8")]).toEqual([
+    "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"A\"\n---\n\nWords.\n", "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n", "---\ntitle: \"D\"\n---\n"]);
   // cx carded itself, so the run leaves no card of its own.
-  expect(readdirSync(inbox).filter((name) => name.endsWith(".md")).sort()).toEqual(["a.md", "b.md", "c.md"]);
+  expect(readdirSync(inbox).filter((name) => name.endsWith(".md")).sort()).toEqual(["a.md", "c.md", "d.md"]);
+  const byShell = join(inbox, "b.md");
+  settle([[scheduled("Check."), called("bash", { command: `cd '${person}' && printf x > inbox/b.md` }), result("bash"), said("Done.")]], false, () => { writeFileSync(byShell, "---\ntitle: \"B\"\n---\n"); });
+  expect(readFileSync(byShell, "utf8")).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"B\"\n---\n");
+});
+
+it("in a scheduled run, a card that stood before the run keeps its source, whether the run only read it or edited it", () => {
+  const inbox = join(person, "inbox");
+  mkdirSync(inbox, { recursive: true });
+  const old = join(inbox, "old.md"), card = "---\ntitle: \"Old\"\n---\n\nWords.\n";
+  writeFileSync(old, card);
+  settle([[scheduled("Check."), called("read", { path: old }), result("read"), said("Done.")]]);
+  expect(readFileSync(old, "utf8")).toBe(card);
+  settle([[scheduled("Check."), called("edit", { path: old, edits: [{ oldText: "Words.", newText: "More words." }] }), result("edit"), called("write", { path: old, content: "" }), result("write"), said("Done.")]], false, () => {
+    writeFileSync(old, "---\ntitle: \"Old\"\n---\n\nMore words.\n");
+  });
+  expect(readFileSync(old, "utf8")).toBe("---\ntitle: \"Old\"\n---\n\nMore words.\n");
 });
 
 it("names the source first in the card's head, and gives a source to an answer with no line of words", () => {

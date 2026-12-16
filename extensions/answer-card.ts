@@ -186,39 +186,60 @@ export function moveCommand(pi: ExtensionAPI): void {
 /** Whether a run began from cx-schedule's scheduled run: its prompt is that package's message, which pi keeps among the run's own. */
 export const scheduledRun = (messages: readonly Message[]): boolean => messages.some((one) => one.role === "custom" && one.customType === RUN_TYPE);
 
-/** The cards of the Inbox a run's tool calls name by their path, a `path` argument under a board's Inbox folder, as the files they are. */
-export function cardsNamed(messages: readonly Message[], cwd: string): string[] {
+/** The cards each board's Inbox folder holds now, as files. */
+export function cardsIn(boards: readonly string[]): Set<string> {
   const files = new Set<string>();
+  for (const board of boards) {
+    const dir = resolve(board, TAB);
+    try { for (const name of readdirSync(dir)) if (/\.md$/i.test(name)) files.add(join(dir, name)); } catch { /* no Inbox folder yet */ }
+  }
+  return files;
+}
+
+/**
+ * The cards a run wrote: those in an Inbox folder now that were not there when the run began, where the run wrote them by `write` naming
+ * their path or ran a shell at all. A card that stood before the run is not the run's, whatever the run did to it.
+ */
+export function cardsWritten(messages: readonly Message[], cwd: string, before: ReadonlySet<string>, now: ReadonlySet<string>): string[] {
+  const written = new Set<string>();
+  let shell = false;
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
-      const path = one.type === "toolCall" && typeof one.arguments === "object" && one.arguments !== null ? (one.arguments as Record<string, unknown>)["path"] : undefined;
-      if (typeof path === "string" && /\.md$/i.test(path) && NAMES_TAB.test(path)) files.add(resolve(cwd, path));
+      if (one.type !== "toolCall") continue;
+      if (one.name === "bash") shell = true;
+      const path = one.name === "write" && typeof one.arguments === "object" && one.arguments !== null ? (one.arguments as Record<string, unknown>)["path"] : undefined;
+      if (typeof path === "string") written.add(resolve(cwd, path));
     }
   }
-  return [...files];
+  return [...now].filter((file) => !before.has(file) && (shell || written.has(file)));
 }
 
 /**
  * When a run of cx's own conversation has settled, its finished answer is left in the Inbox as a card that tells. A run that began from a
- * scheduled run says so on its cards: the one it leaves, and each card cx wrote in it by a tool that names the card's path, where cx's
- * words gave none. A card cx wrote by a command, whose path no argument names, stays cx's own. The board's file of sources is then
+ * scheduled run says so on its cards: the one it leaves, and each card new in an Inbox since the run began that the run wrote
+ * (`cardsWritten`), where cx's words gave none. A card that stood before the run keeps its source, read or edited in it. The board's file of sources is then
  * brought up to the cards, so a source whose first card a helper wrote in the run is drawn by its name.
  */
 export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => number } = {}): void {
   if (process.env[CHILD] === "1") return;
   const now = options.now ?? Date.now;
   let run: Message[] = [];
+  /** The Inbox's cards when the run began, taken at its first low-level run. */
+  let before: Set<string> | undefined;
+  const boards = (cwd: string): string[] => [personDir(cwd), organizationDir()].filter((one): one is string => one !== undefined);
+  pi.on("agent_start", (_event, ctx) => { before ??= cardsIn(boards(ctx.cwd)); });
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
   pi.on("agent_settled", (event, ctx) => {
-    const messages = run;
+    const messages = run, began = before;
     run = [];
+    before = undefined;
     if (event.aborted) return;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
     if (from !== undefined) {
-      for (const file of cardsNamed(messages, ctx.cwd)) {
+      for (const file of began === undefined ? [] : cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {
         try { const text = withFrom(readFileSync(file, "utf8"), from); if (text !== undefined) writeWhole(file, text); } catch { /* a card moved or gone since */ }
       }
     }
