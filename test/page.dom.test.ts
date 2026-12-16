@@ -1098,7 +1098,7 @@ it("keeps the done cards it read in a file of their own, never in inbox.json, an
   expect([JSON.parse(list), first.held.has("inbox.json")]).toEqual([{ "d.md": first.held.get("d.md")!.modified }, false]);
   const made = open({ "a.md": TELL, "d.md": DONE, "inbox-done.json": list });
   await settle();
-  expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json").sort()).toEqual(["a.md", "inbox-done.json", "inbox.json"]);
+  expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json").sort()).toEqual(["a.md", "inbox-done.json", "inbox-sources.json", "inbox.json"]);
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
   await settle();
   document.querySelector<HTMLButtonElement>(".t-week")!.click();

@@ -84,7 +84,7 @@ const FILES = {
   "inbox-sources.json": SOURCES,
 };
 const press = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("#sort-src");
-const rows = (): string[] => [...document.querySelectorAll<HTMLElement>("#sort-src-menu [role=menuitemradio]")].map((one) => `${one.getAttribute("aria-checked") === "true" ? "✓ " : ""}${one.textContent}`);
+const rows = (): string[] => [...document.querySelectorAll<HTMLElement>("#sort-src-menu [role=menuitemradio]")].map((one) => `${one.getAttribute("aria-checked") === "true" ? "✓ " : ""}${one.querySelector(".t-from")!.textContent}${one.querySelector(".t-n")!.textContent}`);
 async function choose(name: string): Promise<void> {
   press()!.click();
   await settle();

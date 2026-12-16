@@ -1137,7 +1137,8 @@
     return h("p", { class: "board-empty t-left" }, h("span", { class: "t-whose" }, before && h("span", { class: "t-nil" }, before), h("span", { class: "t-from", title: name }, name), after && h("span", { class: "t-nil" }, after)), h("button", { type: "button", onclick: every }, W.everyCard(n)));
   });
   const countsOf = (cards) => { const counts = new Map(); for (const c of cards) counts.set(c.from, (counts.get(c.from) ?? 0) + 1); return counts; };
-  const srcKey = (cards) => JSON.stringify([srcNow(), [...countsOf(cards)], sources.size]);
+  // The top bar is drawn again where the sources, the one in force or an open list's counts change, so a press held on it lands as a card comes.
+  const srcKey = (cards) => JSON.stringify([srcNow(), fromsOf(cards), S.menu === "src" ? [...countsOf(cards)] : 0, sources.size]);
   function sourceControl(cards) {
     const counts = countsOf(cards), now = srcNow();
     const froms = fromsOf([...cards, ...(now === undefined ? [] : [{ from: now }])]);

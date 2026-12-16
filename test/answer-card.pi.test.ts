@@ -28,7 +28,7 @@ async function session() {
   const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "write"], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
   return session;
 }
-const cards = (): readonly string[] => { try { return readdirSync(inbox).sort().map((name) => readFileSync(join(inbox, name), "utf8")); } catch { return []; } };
+const cards = (): readonly string[] => { try { return readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")).sort(); } catch { return []; } };
 
 it("leaves one card for each answer cx finishes in its own conversation, none where cx carded it itself", async () => {
   const pi = await session();
