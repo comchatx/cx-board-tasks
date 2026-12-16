@@ -82,7 +82,7 @@ A card with none of these waits for the seller. Nothing in the Inbox is deleted.
 
 A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `inbox/` for the organisation board's `inbox/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `inbox/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
 
-How the seller groups and orders the cards is kept in `inbox/inbox.json`, and which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.
+How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin that wrote a card in `inbox/inbox-sources.json`. None is a card: leave them as they are.
 
 Files from before 0.3.0, under `inbox/todo/` and `inbox/done/`, are cards too. A `kind` of `proposal`, `choice` or `input` asks, and `finding` or `change` tells.
 

@@ -67,8 +67,8 @@ it("tells cx how a card asks with options, in the platform's forms, and how its 
   for (const said of ["`questions` makes the card one that asks with options", "`comchatx.options/1`", "`comchatx.confirm/1`", '"several": true', '"own": false', "跳过 / Skip; a card with every question skipped is dismissed and nothing comes to you.", "`answers`, on a card that asks with options", "未作答 / Not answered"]) expect(skill, said).toContain(said);
 });
 
-it("says the seller's grouping and ordering is kept in inbox.json and the cards opened in inbox-opened.json, neither of them a card", () => {
-  expect(skill).toContain("How the seller groups and orders the cards is kept in `inbox/inbox.json`, and which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again. Neither is a card: leave them as they are.");
+it("says the seller's grouping and ordering is kept in inbox.json, the cards opened in inbox-opened.json and the sources' names in inbox-sources.json, none of them a card", () => {
+  expect(skill).toContain("How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin that wrote a card in `inbox/inbox-sources.json`. None is a card: leave them as they are.");
 });
 
 it("shows, as its first card that asks, one only words answer, and a yes or no as a confirm card whose title is not its question", () => {

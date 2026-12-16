@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+// The stand-in DOM lays nothing out and reads every box 0 wide: the page's root is read as a board in sight leaves it.
+beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
 
 const ROOT = process.cwd();
 const PAGE = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
@@ -1098,7 +1101,7 @@ it("keeps the done cards it read in a file of their own, never in inbox.json, an
   expect([JSON.parse(list), first.held.has("inbox.json")]).toEqual([{ "d.md": first.held.get("d.md")!.modified }, false]);
   const made = open({ "a.md": TELL, "d.md": DONE, "inbox-done.json": list });
   await settle();
-  expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json").sort()).toEqual(["a.md", "inbox-done.json", "inbox.json"]);
+  expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json").sort()).toEqual(["a.md", "inbox-done.json", "inbox-sources.json", "inbox.json"]);
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
   await settle();
   document.querySelector<HTMLButtonElement>(".t-week")!.click();
