@@ -1511,10 +1511,11 @@
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   // A card's own tab is handed its file again by the board when it changes.
   // A finger, a pen or a button down, its lift within half a second, or a mouse resting on the list: the list's places stand (`placed`).
-  let downs = 0, liftedAt = -Infinity, resting = false, stillAt;
+  // The half second after the last lift is ended by its own timer, never by reading the clock: a timer and the clock need not agree.
+  let downs = 0, settling = false, resting = false, stillAt;
   const STILL_MS = 500;
-  const atRest = () => downs === 0 && !resting && Date.now() - liftedAt >= STILL_MS;
-  const lift = () => { downs = Math.max(0, downs - 1); liftedAt = Date.now(); clearTimeout(stillAt); stillAt = setTimeout(() => { if (unplaced) draw(); }, STILL_MS); };
+  const atRest = () => downs === 0 && !resting && !settling;
+  const lift = () => { downs = Math.max(0, downs - 1); settling = true; clearTimeout(stillAt); stillAt = setTimeout(() => { settling = false; if (unplaced) draw(); }, STILL_MS); };
   page.addEventListener("pointerdown", () => { downs += 1; }, true);
   addEventListener("pointerup", lift, true);
   addEventListener("pointercancel", lift, true);

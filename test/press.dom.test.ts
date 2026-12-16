@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // A press is said when its write has answered, a write that fails is said on its card, and the cards are drawn as their reads answer.
 beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
-afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
+afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const ROOT = process.cwd();
 const PAGE = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
@@ -146,6 +146,27 @@ for (const kind of ["touch", "pen", "mouse"] as const) it(`puts no card read lat
   expect(titles()[0]).toBe("Card 02");
 });
 
+it("draws the card that waited half a second after a finger's lift by the page's own timer, on a computer whose clock runs slow", async () => {
+  const files: Record<string, string> = {};
+  for (let n = 0; n < 40; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`, n === 2 ? 3 : 1);
+  const made = open(files);
+  made.slow.add("read");
+  await settle();
+  for (let round = 0; round < 3 && document.querySelectorAll(".t-card").length === 0; round += 1) { for (const one of made.out["read"]!.splice(0)) one.answer(true); await settle(); }
+  const under = document.querySelector<HTMLElement>(".t-card")!;
+  under.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+  made.slow.delete("read");
+  made.release("read");
+  await settle();
+  // From the lift on, the computer's clock reads half the time that passes.
+  const real = Date.now.bind(Date), from = real();
+  vi.spyOn(Date, "now").mockImplementation(() => from + (real() - from) / 2);
+  window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch" }));
+  await new Promise((done) => setTimeout(done, 600));
+  await settle();
+  expect(titles()[0]).toBe("Card 02");
+});
+
 it("hears its own writes named back to it without reading the tab again", async () => {
   const made = open({ "a.md": TELL("Storage fees rose"), "b.md": TELL("Ads spend up") });
   await settle();
@@ -224,7 +245,12 @@ it("takes back at 撤销 only a dismissal its fresh read still finds, and draws 
   // Another tab took it back and answered it meanwhile.
   const other = `---\ntitle: Restock the blue kettle?\nasks: true\ndone: answered\ndoneAt: 2026-12-16T09:41:00.000Z\nanswer: "From second tab"\n---\nWords?\n`;
   made.held.set("b.md", { text: other, modified: 9_100 });
+  // The dismissal's own word is said 50 ms after its write: it is let land, and the line cleared, so only what 撤销 says is read.
+  await new Promise((done) => setTimeout(done, 60));
+  expect(heard()).toBe("Dismissed");
+  document.querySelector(".unseen[role=status]")!.textContent = "";
   document.querySelector<HTMLButtonElement>(".t-gone button")!.click();
   await settle();
+  await new Promise((done) => setTimeout(done, 60));
   expect([titles(), document.querySelector(".t-gone"), heard(), made.held.get("b.md")!.text]).toEqual([[], null, "", other]);
 });
