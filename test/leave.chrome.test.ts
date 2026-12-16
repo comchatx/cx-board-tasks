@@ -64,12 +64,11 @@ it.skipIf(at === undefined)("clears the source when the board takes the page out
     const before = await browser.evaluate<number>(inPage(`return page.querySelectorAll(".t-card").length;`));
     await browser.evaluate(`document.getElementById("board").hidden = true`);
     await pause(400);
-    const away = await browser.evaluate<number[]>(inPage(`return win.heard;`));
     // The return: what the page holds at the first frame Chrome draws after the frame is shown again.
     const first = await browser.evaluate<{ cards: number; says: string }>(inPage(`
       document.getElementById("board").hidden = false;
       return new Promise((done) => win.requestAnimationFrame(() => done({ cards: page.querySelectorAll(".t-card").length, says: page.getElementById("sort-src")?.getAttribute("aria-label") ?? "" })));`));
-    expect([before, away.includes(0), first]).toEqual([2, true, { cards: 4, says: "Source: All" }]);
+    expect([before, first]).toEqual([2, { cards: 4, says: "Source: All" }]);
   } finally { await browser.close(); }
 }, 60_000);
 

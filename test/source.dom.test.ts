@@ -163,20 +163,28 @@ it("in Chinese, prints 来源： before the source and says none is left against
 });
 
 it("clears the source in the moment the board takes the page out of sight, so it comes back showing every card; a page left in sight keeps it", async () => {
-  open(FILES);
-  await settle();
-  await choose("Amazon Buy Box Guard");
-  window.dispatchEvent(new Event("resize"));
-  await settle();
-  expect(titles()).toEqual(["Buy Box lost", "Floor price"]);
-  const width = window.innerWidth;
+  // Chrome sends a frame put out of layout no `resize`; what it sees is its root's size going to 0, by a ResizeObserver.
+  const watching: ((seen: { contentRect: { width: number } }[]) => void)[] = [];
+  const Real = window.ResizeObserver;
+  Object.defineProperty(window, "ResizeObserver", { configurable: true, writable: true, value: class {
+    constructor(private readonly told: (seen: { contentRect: { width: number } }[]) => void) {}
+    observe(target: Element): void { if (target === document.documentElement) watching.push(this.told); }
+    unobserve(): void {}
+    disconnect(): void {}
+  } });
   try {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 0 });
-    window.dispatchEvent(new Event("resize"));
+    open(FILES);
     await settle();
-    expect([titles(), press()!.getAttribute("aria-label")]).toEqual([["Buy Box lost", "Floor price", "Stock counted", "Storage fees rose"], "Source: All"]);
+    await choose("Amazon Buy Box Guard");
+    window.dispatchEvent(new Event("resize"));
+    for (const told of watching) told([{ contentRect: { width: 400 } }]);
+    await settle();
+    expect(titles()).toEqual(["Buy Box lost", "Floor price"]);
+    for (const told of watching) told([{ contentRect: { width: 0 } }]);
+    await settle();
+    expect([watching.length, titles(), press()!.getAttribute("aria-label")]).toEqual([1, ["Buy Box lost", "Floor price", "Stock counted", "Storage fees rose"], "Source: All"]);
   } finally {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    Object.defineProperty(window, "ResizeObserver", { configurable: true, writable: true, value: Real });
   }
 });
 

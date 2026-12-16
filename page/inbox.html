@@ -1375,10 +1375,14 @@
   board.on("files", () => { if (S.view !== "card") void load(); });
   board.on("context", () => draw());
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
-  // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark. The board takes a page out of
-  // sight by giving it no room, and says nothing to it: at that moment the source in force goes, so the seller who comes back sees every
-  // card, with no filtered list drawn first. Two tabs side by side leave it in sight, and the source stands.
-  addEventListener("resize", () => { if (innerWidth === 0 && S.src !== undefined) { S.src = undefined; S.menu = undefined; stay.clear(); } draw(); });
+  // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
+  addEventListener("resize", () => draw());
+  // The board takes a page out of sight by giving it no room, and says nothing to it; Chrome sends such a frame no `resize`, but its root's
+  // size is seen to go to 0. At that moment the source in force goes, so the seller who comes back sees every card, with no filtered list
+  // drawn first. Two tabs side by side leave it in sight, and the source stands.
+  new ResizeObserver(([seen]) => {
+    if (seen.contentRect.width === 0 && S.src !== undefined) { S.src = undefined; S.menu = undefined; stay.clear(); draw(); }
+  }).observe(document.documentElement);
   // A press anywhere else shuts a press's menu.
   addEventListener("click", (event) => {
     if (S.menu !== undefined && !event.target.closest?.(".t-sort")) { S.menu = undefined; draw(); }
