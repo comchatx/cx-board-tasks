@@ -119,7 +119,7 @@ it("says the count once, true, when every read has answered, one that failed lef
   expect([document.querySelectorAll(".t-card").length, made.counts.at(-1)]).toEqual([51, 51]);
 });
 
-it("puts no card read later above the card under the pointer while the read is out, and draws it there once the pointer has left the list", async () => {
+for (const kind of ["touch", "pen", "mouse"] as const) it(`puts no card read later above a drawn one while a ${kind} is on the list, nor within half a second of its lift, and draws it in its place once the list is still`, async () => {
   const files: Record<string, string> = {};
   for (let n = 0; n < 40; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`, n === 2 ? 3 : 1);
   const made = open(files);
@@ -127,13 +127,21 @@ it("puts no card read later above the card under the pointer while the read is o
   await settle();
   // The newest are read first: the page's files and c39 down to c24, the first wave.
   for (let round = 0; round < 3 && document.querySelectorAll(".t-card").length === 0; round += 1) { for (const one of made.out["read"]!.splice(0)) one.answer(true); await settle(); }
-  const under = document.querySelector<HTMLElement>(".t-card")!;
-  under.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const under = document.querySelector<HTMLElement>(".t-card")!, name = under.querySelector(".entry-title")!.textContent!;
+  if (kind === "mouse") under.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+  else under.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: kind }));
   made.slow.delete("read");
   made.release("read");
   await settle();
-  expect(titles().indexOf("Card 02") > titles().indexOf(under.querySelector(".entry-title")!.textContent!) || !titles().includes("Card 02")).toBe(true);
-  document.getElementById("page")!.dispatchEvent(new PointerEvent("pointerleave"));
+  const placedWhile = titles().indexOf("Card 02");
+  expect([placedWhile === -1 || placedWhile > titles().indexOf(name), titles()[0]]).toEqual([true, name]);
+  if (kind === "mouse") document.getElementById("page")!.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+  else {
+    window.dispatchEvent(new PointerEvent("pointerup", { pointerType: kind }));
+    await new Promise((done) => setTimeout(done, 300));
+    expect(titles()[0]).toBe(name);
+    await new Promise((done) => setTimeout(done, 300));
+  }
   await settle();
   expect(titles()[0]).toBe("Card 02");
 });
@@ -164,7 +172,7 @@ it("keeps a card pressed 完成 in its row, its mark busy and nothing said, unti
   expect([titles(), heard()]).toEqual([["Ads spend up"], "Marked as done"]);
 });
 
-it("asks the board about thirty times at most for twenty presses of 完成, the board saying something changed every second press", async () => {
+it("asks the board about fifty times at most for twenty presses of 完成, the board saying something changed every second press", async () => {
   const files: Record<string, string> = {};
   for (let n = 0; n < 51; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`);
   const made = open(files);
@@ -176,5 +184,5 @@ it("asks the board about thirty times at most for twenty presses of 完成, the 
     if (n % 2 === 1) { made.tell(); await settle(); }
   }
   const asks = made.asked.slice(before);
-  expect([document.querySelectorAll(".t-card").length, asks.length <= 30]).toEqual([31, true]);
+  expect([document.querySelectorAll(".t-card").length, asks.length <= 50]).toEqual([31, true]);
 });

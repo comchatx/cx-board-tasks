@@ -575,7 +575,7 @@ it("keeps the words the seller selected selected, in their direction, when the p
   expect([active.selectionStart, active.selectionEnd, active.selectionDirection]).toEqual([1, 5, "forward"]);
 });
 
-for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" ? "does one undo for two presses while the first is on its way, its control held until it is" : `keeps a card in its place at its ${action} until the file is written, and does it once`, async () => {
+for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" ? "does one undo for two presses while the first is on its way, its control held until it is" : `keeps a card in its place at its ${action} until the file is read and written, and does it once`, async () => {
   const made = open({ "a.md": action === "tick" ? TELL : ASK });
   await settle();
   if (action === "undo") { cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click(); await settle(); }
@@ -589,7 +589,7 @@ for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" 
   if (action === "undo") expect(press().disabled).toBe(true);
   else expect([cards().length, document.querySelector(".t-gone") !== null]).toEqual([1, false]);
   first.click();
-  expect(made.board.read).toHaveBeenCalledTimes(action === "undo" ? 1 : 0);
+  expect(made.board.read).toHaveBeenCalledTimes(1);
   g.release();
   await settle();
   expect(made.board.write).toHaveBeenCalledTimes(action === "undo" ? 2 : 1);

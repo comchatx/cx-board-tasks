@@ -584,9 +584,11 @@
   }
 
   // ---- What the tab holds ----
-  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), later: new Map(), pointed: undefined, busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
+  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
     src: undefined }; // The source in force, none is every source
   let reading = false, again = false, first = true;
+  /** The waiting list as last drawn, and the view it was drawn for. */
+  let drawnAs = new Map(), drawnFor = "", unplaced = false;
   /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
   const unread = new Map();
   /** The files the board handed in by `file`, for a card on a tab of its own. */
@@ -605,8 +607,6 @@
    */
   /** Cards the board said were sent from the message box while a load was out, before the card was in the page. */
   const sentLate = new Set();
-  /** Each Markdown file's time as the last list gave it. */
-  const lastListed = new Map();
   /**
    * Where cards come into the page: the read's publish and a card the board hands its own tab. A card a kept `sent` names is marked as it
    * comes; what a load ends without is let go (`loaded`).
@@ -628,7 +628,6 @@
       listed = whole.filter((one) => /\.md$/i.test(one.file));
       const named = whole.find((one) => one.file === SOURCES);
       openedListed = whole.find((one) => one.file === OPENED)?.modified;
-      for (const one of listed) lastListed.set(one.file, one.modified);
       if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
       if (named !== undefined) sourcesAt = named.modified;
       await doneRead;
@@ -662,7 +661,6 @@
           unread.delete(file);
           if (c.done !== undefined) { if (S.ready && S.view === "history" && !S.cards.has(file)) { S.cards.set(file, c); soon(); } return; }
           if (S.cards.has(file) || S.view === "card") return;
-          if (above(c)) { S.later.set(file, c); return; }
           S.cards.set(file, c);
           soon();
         };
@@ -684,7 +682,6 @@
       for (const file of [...S.cards.keys()]) if (!read.has(file)) { S.fields.delete(file); S.asking.delete(file); }
       enter(read);
       S.ready = true;
-      for (const file of [...S.later.keys()]) { const c = S.cards.get(file); if (S.pointed === undefined || c === undefined || c.done !== undefined) S.later.delete(file); else { S.later.set(file, c); S.cards.delete(file); } }
       known.clear();
       // A press still out is not yet what the file says.
       for (const c of read.values()) if (c.done !== undefined && !S.busy.has(c.file)) known.set(c.file, c.modified);
@@ -715,8 +712,7 @@
   function waitingAll() { return [...S.cards.values()].filter((c) => c.done === undefined).sort(before); }
   /** The list's order: a column after a column, each in its order, newest first. */
   function before(a, b) { const keys = KEYS[P.by], column = (c) => keys.indexOf(keyOf(P.by, c)); return column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at; }
-  /** Whether a card read while the pointer rests on the list would be drawn above the card under it. */
-  const above = (c) => { const at = S.pointed === undefined ? undefined : S.cards.get(S.pointed); return at !== undefined && at.done === undefined && before(c, at) < 0; };
+
   const waiting = () => waitingAll().filter(inSrc);
   const doneAll = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
   const done = () => doneAll().filter(inSrc);
@@ -724,9 +720,7 @@
   // ---- What the seller does ----
   /** The file as it is now, its marks set: what cx wrote to it since it was drawn stays. */
   async function mark(c, how, answer, answers) {
-    // 完成 and 忽略 take the card as drawn for the file where its time is the last list's and no read of the tab is out: a write since is
-    // heard as a change and read then, and one in the board's next look, up to two seconds, is not seen. An answer reads it, as cx writes to a card it is answered on.
-    const now = how !== "answered" && !reading && lastListed.get(c.file) === c.modified ? c.text : await board.read(c.file);
+    const now = await board.read(c.file);
     // A card another hand answered, finished or dismissed first stands as that hand left it: the first mark holds, and this one writes nothing.
     if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
     // An answer is written only onto the questions it answers: a file whose questions are others by now stands as the disk has it.
@@ -772,6 +766,8 @@
    */
   async function answer(c, words, answers) {
     if (S.busy.has(c.file)) return false;
+    // A card an answer takes out comes back in its place where the answer does not go.
+    S.back.add(c.file);
     const at = waiting().indexOf(c);
     S.unkept.delete(c.file);
     S.busy.add(c.file);
@@ -867,6 +863,7 @@
 
   async function undo(file) {
     if (S.busy.has(file)) return;
+    S.back.add(file);
     const c = S.cards.get(file);
     S.busy.add(file);
     draw();
@@ -1249,8 +1246,28 @@
     page.classList.toggle("t-heads", n > 1);
   }
   const headSaid = new WeakMap();
+  /**
+   * The one place that says where waiting cards stand. While the list is not still, no card comes above one drawn: each drawn card keeps
+   * its place, as last drawn where a read would move it to another column, and a card not drawn yet is drawn only below the last one; the
+   * rest wait for the list to be still. A view the seller picks, and a card the page's own press takes out and gives back, are drawn as they are.
+   */
+  function placed(list) {
+    const view = JSON.stringify([S.view, S.src, P.by, P.in, S.find]);
+    unplaced = false;
+    if (atRest() || view !== drawnFor || drawnAs.size === 0) { drawnFor = view; drawnAs = new Map(list.map((c) => [c.file, c])); return list; }
+    const now = new Map(list.map((c) => [c.file, c]));
+    const kept = [...drawnAs.keys()].filter((file) => now.has(file)).map((file) => (keyOf(P.by, now.get(file)) === keyOf(P.by, drawnAs.get(file)) ? now.get(file) : drawnAs.get(file)));
+    const last = Math.max(-1, ...kept.map((c) => list.findIndex((one) => one.file === c.file)));
+    const out = [...kept];
+    // A card the page's own press gave back stands where its order puts it among those drawn.
+    for (const c of list.filter((one) => !drawnAs.has(one.file) && S.back.has(one.file))) { const at = out.findIndex((one) => before(c, one) < 0); out.splice(at === -1 ? out.length : at, 0, c); S.back.delete(c.file); }
+    out.push(...list.filter((c, at) => !drawnAs.has(c.file) && !out.includes(c) && at > last));
+    unplaced = out.length !== list.length || out.some((c, at) => c !== list[at]);
+    drawnAs = new Map(out.map((c) => [c.file, c]));
+    return out;
+  }
   function nowView() {
-    const list = waiting();
+    const list = placed(waiting());
     // A column a key; a dismissed card's line stays in its column.
     const keys = KEYS[P.by];
     const cols = new Map(keys.map((key) => [key, []]));
@@ -1412,6 +1429,7 @@
   const soon = () => { soonAt ??= setTimeout(() => { soonAt = undefined; draw(); }, 0); };
   function draw() {
     if (soonAt !== undefined) { clearTimeout(soonAt); soonAt = undefined; }
+    if (S.view !== "now") drawnFor = "";
     watchLeaving();
     // The Inbox draws nothing until its first card is read; a card's own tab draws the card the board handed it.
     if (!S.ready && S.view !== "card" && S.cards.size === 0) { page.replaceChildren(status); return; }
@@ -1457,9 +1475,9 @@
     }
     page.style.minHeight = listed ? `${Math.ceil(listed.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 8)}px` : "";
     // The card's own tab holds no count of the Inbox's.
-    // The count is said once the read is whole: the cards held from under the pointer are in it.
+    // The count is said once the read is whole.
     if (S.view === "card" || !S.ready) return;
-    const list = [...waitingAll(), ...S.later.values()]; // The tab's count is the whole Inbox's, whatever the source in force
+    const list = waitingAll(); // The tab's count is the whole Inbox's, whatever the source in force
     const asks = list.filter((c) => c.asks).length, tells = list.length - asks;
     const words = W.count(asks, tells);
     const said = `${asks + tells} ${words}`;
@@ -1476,9 +1494,19 @@
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   // A card's own tab is handed its file again by the board when it changes.
-  // A card a read brings that would come above the one under the pointer waits until the pointer leaves the list.
-  page.addEventListener("pointerover", (event) => { const file = event.target.closest?.(".t-card")?.dataset.file; if (file !== undefined) S.pointed = file; });
-  page.addEventListener("pointerleave", () => { S.pointed = undefined; if (S.later.size === 0) return; for (const [file, c] of S.later) S.cards.set(file, c); S.later.clear(); draw(); });
+  // A finger, a pen or a button down, its lift within half a second, or a mouse resting on the list: the list's places stand (`placed`).
+  let downs = 0, liftedAt = -Infinity, resting = false, stillAt;
+  const STILL_MS = 500;
+  const atRest = () => downs === 0 && !resting && Date.now() - liftedAt >= STILL_MS;
+  const lift = () => { downs = Math.max(0, downs - 1); liftedAt = Date.now(); clearTimeout(stillAt); stillAt = setTimeout(() => { if (unplaced) draw(); }, STILL_MS); };
+  page.addEventListener("pointerdown", () => { downs += 1; }, true);
+  addEventListener("pointerup", lift, true);
+  addEventListener("pointercancel", lift, true);
+  // A button let go outside the frame is not heard: the next pointer over the page with none down says so.
+  page.addEventListener("pointerover", (event) => { if (event.buttons === 0) downs = 0; });
+  // A mouse rests on the list once it has moved there: a pen just lifted is announced over the page as a mouse, and does not hold it.
+  page.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") resting = true; });
+  page.addEventListener("pointerleave", (event) => { if (event.pointerType !== "mouse") return; resting = false; if (unplaced) draw(); });
   // A word that names only files the page holds at those times, its own writes among them, is not read again; one that names none is.
   board.on("files", (given) => {
     if (S.view === "card") return;
