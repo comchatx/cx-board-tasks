@@ -14,6 +14,19 @@ The Inbox's folder is `inbox` from 0.8.0, and was `待办` before. The platform 
 
 What the Inbox page does, in what order it draws cards and how it reads and writes them, is in [`docs/page.md`](docs/page.md).
 
+### Cases left as they are
+
+Each is rare, or mends itself at the board's next look, so no code is written for it:
+
+- (a) A write the board answers as refused, though it was carried out: the card keeps 「没有成功，请重试。」 until the board's next look shows it done.
+- (b) 撤销 takes back a dismissal another member made too: the page tells a dismissal by the file's mark, not by who made it.
+- (c) A read that never answers keeps the count unsaid for as long as the board leaves the ask out.
+- (d) A button let go outside the frame is not heard until the next pointer over the page with none down.
+- (e) A mouse resting on the list holds a card that would come above the drawn ones, until it leaves the list.
+- (f) A write by cx between a press's read and its write is written over. A write that checks the file's time first (`write(file, text, { at })`, being built on the platform) closes it, and the read before each press can then go.
+
+The half second after a lift is ended by its own timer alone: the page reads no clock to judge it.
+
 ## The answer's card
 
 `extensions/answer-card.ts` leaves each finished answer of cx's own conversation in the Inbox as a card that tells, with no model call:

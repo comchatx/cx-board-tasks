@@ -83,6 +83,12 @@
   .t-head > .entry-title { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
   .t-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-7); height: var(--space-7); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) 0 0; padding: 0; border: none; border-radius: var(--radius-round); background: none; color: var(--quiet); }
   .t-mark:hover:not(:disabled) { color: var(--ink); }
+  /* A press whose write has not answered within a third of a second: the mark's room holds a ring, still under reduced motion. */
+  .t-mark.t-going > svg { visibility: hidden; }
+  .t-mark.t-going { position: relative; }
+  .t-mark.t-going::after { content: ""; position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: t-turn 0.8s linear infinite; }
+  @keyframes t-turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .t-mark.t-going::after { animation: none; } }
   .t-when { color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); }
   .t-words > p { margin: 0; overflow-wrap: anywhere; }
   .t-words > p + p { margin-top: var(--space-3); }
@@ -301,6 +307,7 @@
     noneDone: () => w("Nothing done yet", "暂无已处理"), notFound: () => w("No title has these words.", "标题里没有这些字。"),
     items: (n) => w(`${n}`, `${n} 条`), you: () => w("You", "你"),
     unsent: () => w("Your answer was not sent.", "回答没有发出去。"),
+    unkept: () => w("That did not go through. Try again.", "没有成功，请重试。"),
     said: { read: () => w("Marked as done", "已标为完成"), dismissed: () => w("Dismissed", "已忽略"), answered: () => w("Sent to cx", "已交给 cx"), back: () => w("Back on the list", "已恢复") },
     count: (asks, tells) => [asks > 0 && w(`${asks} to answer`, `${asks} 条待作答`), tells > 0 && w(`${tells} to read`, `${tells} 条待查看`)].filter(Boolean).join(w(", ", "，")),
     // ask.other, ask.otherNamed, ask.submit, ask.next, ask.previous, ask.position, ask.positionSaid, dialog.skip, dialog.yes, dialog.no, dialog.unanswered
@@ -527,11 +534,20 @@
     for (const [file, at] of Object.entries(kept)) if (typeof at === "number") known.set(file, at);
     knownSaid = JSON.stringify(Object.fromEntries(known));
   }, () => {});
+  /** The page's own writes to its tab, file → the time the board gave: a word naming them alone is not read again. */
+  const own = new Map();
+  /** Cards this page itself marked done or brought back: they alone do not write the done list. */
+  const mine = new Set();
+  /** Cards marked done here that the seller had opened: 撤销 brings each back opened. */
+  const seenDone = new Set();
   function keepDone() {
     const said = JSON.stringify(Object.fromEntries(known));
     if (said === knownSaid) return;
+    const was = json(knownSaid) ?? {};
+    const moved = (file) => !mine.has(file);
+    if (![...known].some(([file, at]) => was[file] !== at && moved(file)) && !Object.keys(was).some((file) => !known.has(file) && moved(file))) return;
     knownSaid = said;
-    void board.write(DONE_LIST, `${said}\n`).catch(() => {});
+    void board.write(DONE_LIST, `${said}\n`).then((wrote) => { own.set(DONE_LIST, wrote.modified); }, () => {});
   }
 
   // ---- The cards the seller opened, kept in a file of the tab of their own, each with the time the board gave its file then ----
@@ -539,6 +555,7 @@
   const OPENED = "inbox-opened.json";
   const opened = new Map();
   /** The list as another page left it (the card's own tab writes it too), joined to what this page holds. */
+  let openedAt;
   const readOpened = () => board.read(OPENED).then((text) => {
     const kept = json(text);
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
@@ -546,7 +563,7 @@
   }, () => {});
   const openedFirst = readOpened();
   /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
-  const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).catch(() => {});
+  const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).then((wrote) => { openedAt = wrote.modified; own.set(OPENED, wrote.modified); }, () => {});
   const seen = (c) => opened.get(c.file) === c.modified;
   /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
    *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
@@ -567,9 +584,11 @@
   }
 
   // ---- What the tab holds ----
-  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
+  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
     src: undefined }; // The source in force, none is every source
   let reading = false, again = false, first = true;
+  /** The waiting list as last drawn, and the view it was drawn for. */
+  let drawnAs = new Map(), drawnFor = "", unplaced = false;
   /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
   const unread = new Map();
   /** The files the board handed in by `file`, for a card on a tab of its own. */
@@ -577,6 +596,7 @@
   let doneWanted = false;
   const wantDone = () => { if (doneWanted) return; doneWanted = true; if (unread.size > 0) void load(); };
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  const GOING_MS = 330;
   // Half the frame's 32 asks out at once, so the page's other asks (its count, a write) find room beside a wave.
   const WAVE = 16, DRAWING = 8;
   /**
@@ -602,11 +622,12 @@
     reading = true;
     const held = new Set(S.cards.keys());
     const read = new Map(S.cards);
-    let listed;
+    let listed, openedListed;
     try {
       const whole = await board.list();
       listed = whole.filter((one) => /\.md$/i.test(one.file));
       const named = whole.find((one) => one.file === SOURCES);
+      openedListed = whole.find((one) => one.file === OPENED)?.modified;
       if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
       if (named !== undefined) sourcesAt = named.modified;
       await doneRead;
@@ -620,23 +641,38 @@
       const late = (one) => Number(/^done\//.test(one.file) || known.get(one.file) === one.modified);
       const stale = listed.filter((one) => !skipped(one) && read.get(one.file)?.modified !== one.modified)
         .sort((a, b) => late(a) - late(b) || b.modified - a.modified);
-      for (let left = stale; left.length > 0 && S.view !== "card";) {
-        const wave = left.slice(0, WAVE);
-        const said = await Promise.allSettled(wave.map((one) => board.read(one.file)));
-        said.forEach((one, at) => { if (one.status === "fulfilled") read.set(wave[at].file, readCard(wave[at].file, wave[at].modified, one.value)); });
-        // 已处理 waiting on its files draws each wave's done cards as they come, newest first; what waits is drawn once the read is whole.
-        const came = wave.filter((one, at) => said[at].status === "fulfilled" && unread.delete(one.file) && read.get(one.file).done !== undefined);
-        if (came.length > 0 && S.ready && S.view === "history") { for (const one of came) S.cards.set(one.file, read.get(one.file)); draw(); }
-        const owed = wave.filter((_, at) => said[at].status === "rejected" && said[at].reason?.message === "busy");
-        left = [...owed, ...left.slice(WAVE)];
-        if (owed.length > 0) await pause(1000);
-      }
+      // Each read answered is taken as it comes, `WAVE` out at once: one that fails or is slow holds no other.
+      await new Promise((whole) => {
+        const left = [...stale];
+        let out = 0;
+        const next = () => {
+          while (out < WAVE && left.length > 0 && S.view !== "card") {
+            const one = left.shift();
+            out += 1;
+            board.read(one.file).then((text) => { read.set(one.file, readCard(one.file, one.modified, text)); came(one.file); },
+              (error) => { if (error?.message !== "busy") return; out += 1; void pause(1000).then(() => { out -= 1; left.unshift(one); next(); }); })
+              .finally(() => { out -= 1; next(); });
+          }
+          if (out === 0 && (left.length === 0 || S.view === "card")) whole();
+        };
+        /** A card read: one that waits and is new to the page is drawn now, in its place; one the page holds changes once the read is whole. */
+        const came = (file) => {
+          const c = read.get(file);
+          unread.delete(file);
+          if (c.done !== undefined) { if (S.ready && S.view === "history" && !S.cards.has(file)) { S.cards.set(file, c); soon(); } return; }
+          if (S.cards.has(file) || S.view === "card") return;
+          S.cards.set(file, c);
+          soon();
+        };
+        next();
+      });
     } catch { /* the board said no: what was read stands */ }
     if (S.view === "card") { reading = false; again = false; loaded(); return; }
     await picked;
     await sourcesRead;
     await openedFirst;
-    if (!first) await readOpened();
+    // The opened list is read again only where its time moved since the page read or wrote it.
+    if (!first && openedListed !== openedAt) { await readOpened(); openedAt = openedListed; } else if (first) openedAt = openedListed;
     reading = false;
     if (listed !== undefined) {
       // A card the seller pressed while the read was out keeps the press.
@@ -673,11 +709,10 @@
   const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
   /** What waits: a column after a column, each in its order. */
   /** Every card that waits, whatever the source in force: what the tab's count and the third press count. */
-  function waitingAll() {
-    const open = [...S.cards.values()].filter((c) => c.done === undefined), keys = KEYS[P.by];
-    const column = (c) => keys.indexOf(keyOf(P.by, c));
-    return open.sort((a, b) => column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at);
-  }
+  function waitingAll() { return [...S.cards.values()].filter((c) => c.done === undefined).sort(before); }
+  /** The list's order: a column after a column, each in its order, newest first. */
+  function before(a, b) { const keys = KEYS[P.by], column = (c) => keys.indexOf(keyOf(P.by, c)); return column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at; }
+
   const waiting = () => waitingAll().filter(inSrc);
   const doneAll = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
   const done = () => doneAll().filter(inSrc);
@@ -687,25 +722,45 @@
   async function mark(c, how, answer, answers) {
     const now = await board.read(c.file);
     // A card another hand answered, finished or dismissed first stands as that hand left it: the first mark holds, and this one writes nothing.
-    if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
+    if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return false; }
     // An answer is written only onto the questions it answers: a file whose questions are others by now stands as the disk has it.
-    if (answers !== undefined && JSON.stringify(readCard(c.file, c.modified, now).form) !== JSON.stringify(c.form)) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
+    if (answers !== undefined && JSON.stringify(readCard(c.file, c.modified, now).form) !== JSON.stringify(c.form)) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return false; }
     const text = stamped(marked(now, { done: how, at: Date.now(), answer, answers }), c.at);
     const wrote = await board.write(c.file, text);
-    carry(c.file, c.modified, wrote.modified);
+    mine.add(c.file);
+    own.set(c.file, wrote.modified);
+    // A card done needs no opened mark; 撤销 gives it back.
+    if (seen(c)) seenDone.add(c.file);
     S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+    return true;
   }
   /** The card as the press leaves it, drawn at the press: its time stays the file's, so a read before the write lands keeps it. */
   const moved = (c, how, answer, answers) => S.cards.set(c.file, readCard(c.file, c.modified, stamped(marked(c.text, { done: how, at: Date.now(), answer, answers }), c.at)));
   async function tick(c) {
     if (S.busy.has(c.file)) return;
     const at = waiting().indexOf(c);
-    S.busy.add(c.file);
-    moved(c, "read");
-    draw(); focusAfter(at); sayIt(thenNone(W.said.read()));
-    try { await mark(c, "read"); } catch { S.cards.set(c.file, c); /* the card is back as it was */ }
-    S.busy.delete(c.file);
+    S.unkept.delete(c.file);
+    under(c.file);
+    draw(); focusAfter(at + 1);
+    // The card leaves, and is said done, once its write has answered; one that was not written stays, and says so.
+    let kept = false;
+    // A mark another hand made first stands as the file has it, and nothing is said of this press.
+    try { kept = await mark(c, "read"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    over(c.file);
+    leave(c.file, kept ? W.said.read() : undefined);
+  }
+  /** A press under way: its card stays where it is, its mark off, and after a third of a second the mark holds a ring. */
+  function under(file) {
+    S.busy.add(file);
+    setTimeout(() => { if (!S.busy.has(file)) return; S.going.add(file); draw(); }, GOING_MS);
+  }
+  function over(file) { S.busy.delete(file); S.going.delete(file); }
+  /** Drawn once the press has answered; the keyboard, where it was on the card that left, goes to the one now in its place. */
+  function leave(file, said) {
+    const at = waitingAll().findIndex((c) => c.file === file), lost = document.getElementById(idOf(file))?.contains(document.activeElement);
     draw();
+    if (said !== undefined) sayIt(thenNone(said));
+    if (lost && S.cards.get(file)?.done !== undefined) focusAfter(Math.max(0, at));
   }
   /**
    * A reply is the seller's message to cx about the card: it goes as their message, naming the card, and the card is marked answered.
@@ -713,7 +768,10 @@
    */
   async function answer(c, words, answers) {
     if (S.busy.has(c.file)) return false;
+    // A card an answer takes out comes back in its place where the answer does not go.
+    S.back.add(c.file);
     const at = waiting().indexOf(c);
+    S.unkept.delete(c.file);
     S.busy.add(c.file);
     moved(c, "answered", words, answers);
     draw();
@@ -793,40 +851,58 @@
   async function dismiss(c) {
     if (S.busy.has(c.file)) return;
     const at = waiting().indexOf(c);
-    S.busy.add(c.file);
-    moved(c, "dismissed");
-    S.gone.set(c.file, { title: c.title, at });
-    draw(); sayIt(thenNone(W.said.dismissed()));
-    try { await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.gone.delete(c.file); /* the card is back as it was */ }
-    S.busy.delete(c.file);
-    draw();
-    document.querySelector(`[data-for="${CSS.escape(c.file)}"] button`)?.focus();
+    S.unkept.delete(c.file);
+    under(c.file);
+    draw(); focusAfter(at + 1);
+    let kept = false;
+    try { kept = await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    over(c.file);
+    // 撤销 stands where the card stood, for a dismissal that was kept.
+    if (kept) S.gone.set(c.file, { title: c.title, at: waiting().filter((one) => before(one, c) < 0).length });
+    leave(c.file, kept ? W.said.dismissed() : undefined);
+    if (kept) document.querySelector(`[data-for="${CSS.escape(c.file)}"] button`)?.focus();
   }
+
   async function undo(file) {
     if (S.busy.has(file)) return;
+    S.back.add(file);
+    S.unkept.delete(file);
     const c = S.cards.get(file);
     S.busy.add(file);
     draw();
+    // The fresh read decides: a dismissal it still finds is taken back; any other mark stands as the file has it, and the line goes.
+    // Refused, the line and its 撤销 stay, with the failure said on it.
+    let gone = true;
     if (c !== undefined) {
-      try { const text = stamped(marked(await board.read(file), undefined), c.at); const wrote = await board.write(file, text); carry(file, c.modified, wrote.modified); S.cards.set(file, readCard(file, wrote.modified, text)); sayIt(W.said.back()); } catch { /* it stays done */ }
+      try {
+        const now = await board.read(file), found = readCard(file, c.modified, now);
+        if (found.done !== "dismissed") S.cards.set(file, found);
+        else {
+          const text = stamped(marked(now, undefined), c.at), wrote = await board.write(file, text);
+          mine.add(file); own.set(file, wrote.modified);
+          if (seenDone.delete(file)) { opened.set(file, wrote.modified); keepOpened(); }
+          S.cards.set(file, readCard(file, wrote.modified, text)); sayIt(W.said.back());
+        }
+      } catch { gone = false; S.unkept.add(file); S.back.delete(file); }
     }
-    S.gone.delete(file);
-    S.asking.delete(file);
+    if (gone) { S.gone.delete(file); S.asking.delete(file); }
     S.busy.delete(file);
     draw();
-    document.getElementById(idOf(file))?.focus();
+    (gone ? document.getElementById(idOf(file)) : document.querySelector(`[data-for="${CSS.escape(file)}"] button`))?.focus();
   }
+
 
   /** A level chosen by the seller is written into the card's file, as a press's mark is; the card moves to where its level puts it and the keyboard goes with it. */
   async function relevel(c, level) {
     const mark = () => document.getElementById(idOf(c.file))?.querySelector(".t-level");
     if (S.busy.has(c.file)) return;
     if (c.level === level) { draw(); mark()?.focus(); return; }
+    S.unkept.delete(c.file);
     S.busy.add(c.file);
     S.cards.set(c.file, readCard(c.file, c.modified, stamped(leveled(c.text, level), c.at)));
     draw(); mark()?.focus(); sayIt(W.levelSaid[level - 1]());
     try { const text = stamped(leveled(await board.read(c.file), level), c.at); const wrote = await board.write(c.file, text); carry(c.file, c.modified, wrote.modified); S.cards.set(c.file, readCard(c.file, wrote.modified, text)); }
-    catch { S.cards.set(c.file, c); /* the card is back as it was */ }
+    catch { S.cards.set(c.file, c); S.unkept.add(c.file); /* the card is back as it was, and says so */ }
     S.busy.delete(c.file);
     draw();
   }
@@ -883,7 +959,7 @@
     const to = list[Math.min(at, list.length - 1)];
     (to ? document.getElementById(idOf(to.file)) : document.querySelector(".t-left > button") ?? document.querySelector(".t-top > .t-quiet"))?.focus();
   }
-  const markPress = (glyph, word, name, press, off) => h("button", { type: "button", class: "t-mark", title: word, "aria-label": name, disabled: off, onclick: press }, icon(...GLYPH[glyph]));
+  const markPress = (glyph, word, name, press, off, going = false) => h("button", { type: "button", class: going ? "t-mark t-going" : "t-mark", title: word, "aria-label": name, disabled: off, onclick: press }, icon(...GLYPH[glyph]));
   const quiet = (glyph, words, press) => h("button", { type: "button", class: "t-quiet", onclick: press }, glyph && icon(...GLYPH[glyph]), h("span", {}, words));
   /**
    * A card's words drawn as cx's answers in the chat are, by the board's `cxBoard.markdown`; until its answer comes, and where the board
@@ -1003,7 +1079,7 @@
     const to = next && document.getElementById(idOf(next.file));
     (to?.querySelector(".t-move") ?? to ?? document.querySelector(".t-top > .t-quiet"))?.focus({ preventScroll: true });
   }
-  const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file)));
+  const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file), S.going.has(c.file)));
   /** The card's title, the press that opens the whole card on a tab of its own, by the road a file's tab is; it opens the card, so its dot goes.
    *  A card not opened is named as main names a tab with something not seen (「{name}，有新内容」, "{name}, new"): its title, then the state. */
   const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { if (!seen(c)) stay.add(c.file); see(c); void board.open({ file: c.file }).catch(() => {}); } },
@@ -1014,10 +1090,10 @@
     if (c.form !== undefined) {
       let asked = S.asking.get(c.file);
       if (asked === undefined || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
-      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
+      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
     }
     askWords(c);
-    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => cardOf(c));
+    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => cardOf(c));
   }
   function cardOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file);
@@ -1027,15 +1103,15 @@
     const box = c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); if (failed) field.setAttribute("aria-describedby", `${id}-fail`); else field.removeAttribute("aria-describedby"); }
     // An asking card's × comes after its answer and Send, so Tab meets them first; it is drawn at the card's corner all the same.
-    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file },
+    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true" },
       h("div", { class: "t-head" },
         h("h3", { class: "entry-title" }, nameOf(c)),
         acts(c)),
       meta(c),
       words,
       box,
-      failed && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, W.unsent()),
-      c.asks && markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy)));
+      (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
+      c.asks && markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
   }
   /** What the seller chose, as words: the own answer first, then the options chosen; a question passed is 未作答. */
   const told = (one) => (one === null || one === undefined ? W.unanswered() : [...(one.own === undefined ? [] : [one.own]), ...one.chosen].join(w(", ", "、")));
@@ -1089,10 +1165,10 @@
     if (asked === undefined || asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
     else { asked.under.replaceChildren(...meta(c).childNodes); asked.modified = c.modified; }
     asked.titled();
-    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file },
+    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true" },
       asked.element, moveMark(c), quoteMark(c), copyMark(c),
-      failed && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, W.unsent()),
-      markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy)));
+      (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
+      markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
   }
   /**
    * A card's answer box is the chat's own, as the board hands every page one (`cxBoard.box`): one element for as long as the page lives,
@@ -1103,10 +1179,11 @@
     if (c === undefined || text === "") return;
     if (!(await answer(c, text))) throw new Error("unsent");
   } })).get(file);
-  const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), Kit.lang].join("|"), () => goneOf(file));
+  const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), S.unkept.has(file), Kit.lang].join("|"), () => goneOf(file));
   function goneOf(file) {
     const { title } = S.gone.get(file);
-    return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))));
+    return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))),
+      S.unkept.has(file) && h("p", { class: "t-fail", role: "alert" }, W.unkept()));
   }
   /** A view's top bar, its two presses and its one button, drawn whatever the count of cards. */
   const top = (view, button, cards) => keep(`top:${view}`, [S.menu, P.by, P.in, Kit.lang, srcKey(cards)].join("|"), () => h("div", { class: "t-top" }, controls(cards), button()));
@@ -1185,8 +1262,28 @@
     page.classList.toggle("t-heads", n > 1);
   }
   const headSaid = new WeakMap();
+  /**
+   * The one place that says where waiting cards stand. While the list is not still, no card comes above one drawn: each drawn card keeps
+   * its place, as last drawn where a read would move it to another column, and a card not drawn yet is drawn only below the last one; the
+   * rest wait for the list to be still. A view the seller picks, and a card the page's own press takes out and gives back, are drawn as they are.
+   */
+  function placed(list) {
+    const view = JSON.stringify([S.view, S.src, P.by, P.in, S.find]);
+    unplaced = false;
+    if (atRest() || view !== drawnFor || drawnAs.size === 0) { drawnFor = view; drawnAs = new Map(list.map((c) => [c.file, c])); return list; }
+    const now = new Map(list.map((c) => [c.file, c]));
+    const kept = [...drawnAs.keys()].filter((file) => now.has(file)).map((file) => (keyOf(P.by, now.get(file)) === keyOf(P.by, drawnAs.get(file)) ? now.get(file) : drawnAs.get(file)));
+    const last = Math.max(-1, ...kept.map((c) => list.findIndex((one) => one.file === c.file)));
+    const out = [...kept];
+    // A card the page's own press gave back stands where its order puts it among those drawn.
+    for (const c of list.filter((one) => !drawnAs.has(one.file) && S.back.has(one.file))) { const at = out.findIndex((one) => before(c, one) < 0); out.splice(at === -1 ? out.length : at, 0, c); S.back.delete(c.file); }
+    out.push(...list.filter((c, at) => !drawnAs.has(c.file) && !out.includes(c) && at > last));
+    unplaced = out.length !== list.length || out.some((c, at) => c !== list[at]);
+    drawnAs = new Map(out.map((c) => [c.file, c]));
+    return out;
+  }
   function nowView() {
-    const list = waiting();
+    const list = placed(waiting());
     // A column a key; a dismissed card's line stays in its column.
     const keys = KEYS[P.by];
     const cols = new Map(keys.map((key) => [key, []]));
@@ -1296,11 +1393,11 @@
     askWords(c);
     // The card is open on its tab, so its dot goes, wherever the tab was opened from.
     if (!seen(c)) setTimeout(() => see(c), 0);
-    return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.failed.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey()].join("|"), () => aloneOf(c))];
+    return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey()].join("|"), () => aloneOf(c))];
   }
   function aloneOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
-    const fail = failed && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, W.unsent());
+    const fail = (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept());
     if (open && c.form !== undefined) {
       let asked = S.asking.get(c.file);
       if (asked === undefined || !asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c, undefined, true));
@@ -1309,7 +1406,7 @@
       return h("article", { class: "t-page t-asks t-form t-card", id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
         h("div", { class: "t-page-head" },
           h("h1", { class: "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
-          markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy)),
+          markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
         wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
         asked.element, fail);
     }
@@ -1319,7 +1416,7 @@
     return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
       h("div", { class: "t-page-head" },
         h("h1", { class: "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
-        open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
+        open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
       wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
       !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
@@ -1343,10 +1440,15 @@
       S.src = undefined; S.menu = undefined; stay.clear(); draw();
     }, 500);
   }
+  let soonAt;
+  /** One drawing for the reads that answer in one turn. */
+  const soon = () => { soonAt ??= setTimeout(() => { soonAt = undefined; draw(); }, 0); };
   function draw() {
+    if (soonAt !== undefined) { clearTimeout(soonAt); soonAt = undefined; }
+    if (S.view !== "now") drawnFor = "";
     watchLeaving();
-    // The Inbox draws nothing until its first read is whole; a card's own tab draws the card the board handed it.
-    if (!S.ready && S.view !== "card") { page.replaceChildren(status); return; }
+    // The Inbox draws nothing until its first card is read; a card's own tab draws the card the board handed it.
+    if (!S.ready && S.view !== "card" && S.cards.size === 0) { page.replaceChildren(status); return; }
     const typing = document.activeElement?.matches?.(".t-card input, .t-card textarea") ? document.activeElement : undefined;
     const held = typing === undefined && document.activeElement?.matches?.(".t-card, .t-open") ? document.activeElement.closest("[id]")?.id : undefined;
     const pressed = typing === undefined && held === undefined ? document.activeElement?.closest?.("[data-file]") : undefined;
@@ -1389,7 +1491,8 @@
     }
     page.style.minHeight = listed ? `${Math.ceil(listed.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 8)}px` : "";
     // The card's own tab holds no count of the Inbox's.
-    if (S.view === "card") return;
+    // The count is said once the read is whole.
+    if (S.view === "card" || !S.ready) return;
     const list = waitingAll(); // The tab's count is the whole Inbox's, whatever the source in force
     const asks = list.filter((c) => c.asks).length, tells = list.length - asks;
     const words = W.count(asks, tells);
@@ -1407,7 +1510,27 @@
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   // A card's own tab is handed its file again by the board when it changes.
-  board.on("files", () => { if (S.view !== "card") void load(); });
+  // A finger, a pen or a button down, its lift within half a second, or a mouse resting on the list: the list's places stand (`placed`).
+  // The half second after the last lift is ended by its own timer, never by reading the clock: a timer and the clock need not agree.
+  let downs = 0, settling = false, resting = false, stillAt;
+  const STILL_MS = 500;
+  const atRest = () => downs === 0 && !resting && !settling;
+  const lift = () => { downs = Math.max(0, downs - 1); settling = true; clearTimeout(stillAt); stillAt = setTimeout(() => { settling = false; if (unplaced) draw(); }, STILL_MS); };
+  page.addEventListener("pointerdown", () => { downs += 1; }, true);
+  addEventListener("pointerup", lift, true);
+  addEventListener("pointercancel", lift, true);
+  // A button let go outside the frame is not heard: the next pointer over the page with none down says so.
+  page.addEventListener("pointerover", (event) => { if (event.buttons === 0) downs = 0; });
+  // A mouse rests on the list once it has moved there: a pen just lifted is announced over the page as a mouse, and does not hold it.
+  page.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") resting = true; });
+  page.addEventListener("pointerleave", (event) => { if (event.pointerType !== "mouse") return; resting = false; if (unplaced) draw(); });
+  // A word that names only files the page holds at those times, its own writes among them, is not read again; one that names none is.
+  board.on("files", (given) => {
+    if (S.view === "card") return;
+    const named = given?.files;
+    if (Array.isArray(named) && named.length > 0 && named.every((one) => one.tab === undefined && (S.cards.get(one.file)?.modified === one.modified || own.get(one.file) === one.modified))) return;
+    void load();
+  });
   board.on("context", () => draw());
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.

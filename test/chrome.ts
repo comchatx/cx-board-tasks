@@ -64,6 +64,21 @@ export async function chrome(path: string, width = 800, height = 600, scale = 1)
       await on("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
       await on("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
     },
+    /** A finger, a pen or a mouse put down at a point and left there: the browser's own trusted input, as a person's. */
+    down: async (kind: "touch" | "pen" | "mouse", x: number, y: number): Promise<void> => {
+      if (kind === "touch") {
+        await on("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        await on("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        return;
+      }
+      await on("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, pointerType: kind });
+      await on("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1, pointerType: kind });
+    },
+    /** The same finger, pen or mouse lifted where it was put down. */
+    up: async (kind: "touch" | "pen" | "mouse", x: number, y: number): Promise<void> => {
+      if (kind === "touch") { await on("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); return; }
+      await on("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1, pointerType: kind });
+    },
     key: async (key: string): Promise<void> => {
       const code = KEYS[key];
       if (code === undefined) {
