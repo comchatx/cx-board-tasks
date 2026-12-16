@@ -65,8 +65,6 @@ function open(files: Record<string, string>, locale = "en", asks: Record<string,
 }
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
-/** A time `hours` before the run, so a done card stays in its week's recent rows whatever the day the tests run. */
-const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
 const settle = async (): Promise<void> => { for (let n = 0; n < 20; n += 1) await new Promise((done) => setTimeout(done, 0)); };
 const cards = (): string[] => [...document.querySelectorAll<HTMLElement>(".t-card")].map((one) => `${one.querySelector(".entry-title")!.textContent} ${one.querySelector<HTMLTextAreaElement>(".cx-box textarea") === null ? "tells" : "asks"}`);
 const cardOf = (file: string): HTMLElement => document.querySelector<HTMLElement>(`.t-card[data-file="${file}"]`)!;
