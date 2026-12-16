@@ -1,6 +1,7 @@
 import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withFrom, writeSources, writeWhole } from "./sources.js";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
 export const TAB = "inbox";
@@ -17,7 +18,7 @@ const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -84,12 +85,13 @@ export function plain(line: string): string {
 
 /**
  * The card's file: the answer's first heading is its title, else its first line with words, each as plain words; the rest is its
- * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Nothing of the package's own is said.
+ * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Its head names where it came from where `from` is given, and nothing else of the package's own.
  */
-export function cardOf(answer: string): { readonly title: string; readonly text: string } {
+export function cardOf(answer: string, from?: string): { readonly title: string; readonly text: string } {
   const card = parted(answer);
-  if (card === undefined) return { title: "", text: `${answer}\n` };
-  return { title: card.title, text: `---\ntitle: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
+  const source = from === undefined ? "" : `from: ${JSON.stringify(from)}\n`;
+  if (card === undefined) return { title: "", text: from === undefined ? `${answer}\n` : `---\n${source}---\n${answer}\n` };
+  return { title: card.title, text: `---\n${source}title: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
 }
 
 /** The answer's title and the words under it, as `cardOf` writes them; none where no line has words. */
@@ -110,8 +112,8 @@ export const stamp = (at: number): string => new Date(at).toISOString().replace(
 export const slugOf = (title: string): string => (title.toLowerCase().match(/[a-z0-9]+/g) ?? []).slice(0, 4).join("-") || "answer";
 
 /** Writes the card under the person's Inbox, by a name no other card holds, whole or not at all. */
-export function writeCard(person: string, answer: string, at: number): string {
-  const card = cardOf(answer);
+export function writeCard(person: string, answer: string, at: number, from?: string): string {
+  const card = cardOf(answer, from);
   const dir = join(person, TAB);
   mkdirSync(dir, { recursive: true });
   const base = `${stamp(at)}-${slugOf(card.title)}`;
@@ -174,12 +176,35 @@ export function moveCommand(pi: ExtensionAPI): void {
     handler: async (args, ctx) => {
       const person = personDir(ctx.cwd), organization = organizationDir();
       if (person === undefined || organization === undefined) throw new Error("This session has no organisation's board.");
-      moveCard(person, organization, args.trim());
+      const moved = moveCard(person, organization, args.trim());
+      const from = fromOf(readFileSync(join(organization, moved), "utf8"));
+      if (from !== undefined) carrySource(person, organization, TAB, from);
     },
   });
 }
 
-/** When a run of cx's own conversation has settled, its finished answer is left in the Inbox as a card that tells. */
+/** Whether a run began from cx-schedule's scheduled run: its prompt is that package's message, which pi keeps among the run's own. */
+export const scheduledRun = (messages: readonly Message[]): boolean => messages.some((one) => one.role === "custom" && one.customType === RUN_TYPE);
+
+/** The cards of the Inbox a run's tool calls name by their path, a `path` argument under a board's Inbox folder, as the files they are. */
+export function cardsNamed(messages: readonly Message[], cwd: string): string[] {
+  const files = new Set<string>();
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const one of parts(message)) {
+      const path = one.type === "toolCall" && typeof one.arguments === "object" && one.arguments !== null ? (one.arguments as Record<string, unknown>)["path"] : undefined;
+      if (typeof path === "string" && /\.md$/i.test(path) && NAMES_TAB.test(path)) files.add(resolve(cwd, path));
+    }
+  }
+  return [...files];
+}
+
+/**
+ * When a run of cx's own conversation has settled, its finished answer is left in the Inbox as a card that tells. A run that began from a
+ * scheduled run says so on its cards: the one it leaves, and each card cx wrote in it by a tool that names the card's path, where cx's
+ * words gave none. A card cx wrote by a command, whose path no argument names, stays cx's own. The board's file of sources is then
+ * brought up to the cards, so a source whose first card a helper wrote in the run is drawn by its name.
+ */
 export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => number } = {}): void {
   if (process.env[CHILD] === "1") return;
   const now = options.now ?? Date.now;
@@ -189,13 +214,30 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     const messages = run;
     run = [];
     if (event.aborted) return;
+    const person = personDir(ctx.cwd);
+    if (person === undefined) return;
+    const from = scheduledRun(messages) ? SCHEDULE : undefined;
+    if (from !== undefined) {
+      for (const file of cardsNamed(messages, ctx.cwd)) {
+        try { const text = withFrom(readFileSync(file, "utf8"), from); if (text !== undefined) writeWhole(file, text); } catch { /* a card moved or gone since */ }
+      }
+    }
     const answer = answerOf(messages);
-    const person = answer === undefined ? undefined : personDir(ctx.cwd);
-    if (answer !== undefined && person !== undefined) writeCard(person, answer, now());
+    if (answer !== undefined) writeCard(person, answer, now(), from);
+    writeSources(person, TAB);
+  });
+}
+
+/** At each session start the file of sources on the person's board, and the organisation's, is brought up to the cards each holds. */
+export function sourcesAtStart(pi: ExtensionAPI): void {
+  if (process.env[CHILD] === "1") return;
+  pi.on("session_start", (_event, ctx) => {
+    for (const board of [personDir(ctx.cwd), organizationDir()]) if (board !== undefined) writeSources(board, TAB);
   });
 }
 
 export default function (pi: ExtensionAPI): void {
   answerCards(pi);
+  sourcesAtStart(pi);
   moveCommand(pi);
 }

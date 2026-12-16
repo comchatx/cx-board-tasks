@@ -220,6 +220,45 @@
   .t-void-title { margin: 0; color: var(--ink); font-size: var(--size-lead); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
   .t-void-line { margin: 0; max-width: 26rem; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
   .t-void-title, .t-void-line { text-wrap: balance; } /* a centred line that wraps does so in lines of one length, as main's headings do */
+  /* A source's tile, as the Plugins page draws a plugin's (main's `.tile`, at the size of `.pc-open > .tile`): the plugin's own
+     mark on the theme's ground for a drawn tile, cx's figure in the same tile for what cx wrote with no plugin behind it. */
+  .t-tile { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--hover); color: var(--ink); }
+  .t-tile > svg { display: block; width: 100%; height: 100%; }
+  .t-tile.t-logo > svg { width: 56%; height: 56%; }
+  .t-from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The third press: which source's cards are shown. At rest and with a source in force it is drawn as the two beside it: a mark,
+     words, an arrow, no outline. With a source in force its funnel is filled, its words are in ink over the two's quiet, the source's
+     name in the strong weight beside its tile, and a clear key stands after it, apart. */
+  .t-src.t-on { max-width: 100%; gap: var(--space-4); }
+  .t-src.t-on > .t-sortbtn { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
+  .t-src.t-on .t-says { min-width: 0; }
+  .t-src.t-on .t-says > svg { color: var(--ink); }
+  .t-src.t-on .t-says > svg > path { fill: currentColor; }
+  .t-src.t-on .t-says > .t-label { flex: none; }
+  .t-src.t-on .t-says > .t-wide { margin-inline-end: calc(var(--space-2) * -1); } /* 「：」 holds its own room after it */
+  .t-src.t-on .t-says > .t-from { max-width: 14rem; color: var(--ink); font-weight: var(--weight-strong); }
+  /* The clear key: 32 px wide and, with what its row leaves above and below it, 32 px high to a press (--space-8, as main's × of the
+     settings window and of a tab under a finger), its shade as high as the row's; 8 px of nothing stand between it and the list's key. */
+  .t-clear { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-8); height: var(--space-7); padding: 0; border: none; border-radius: var(--radius-small); background: none; color: var(--quiet); }
+  .t-clear::after { content: ""; position: absolute; inset: calc((var(--space-7) - var(--space-8)) / 2) 0; }
+  .t-clear:hover:not(:disabled) { background: var(--float-hover); color: var(--ink); }
+  .t-clear > svg { width: 1rem; height: 1rem; }
+  /* None left of the source in force: the page's own line for nothing waiting, and beside it the one way to every card. */
+  .t-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); }
+  /* The line names the source that is done. Where the row is too narrow for both, the press takes a second one; where the line alone is
+     wider than the page, the name is cut, never the words beside it. */
+  .t-left > .t-whose { display: flex; min-width: 0; max-width: 100%; }
+  .t-whose > .t-nil { flex: none; white-space: pre; }
+  .t-left > button { flex: none; margin-inline-start: calc(var(--space-2) * -1); min-height: var(--space-7); padding: 0 var(--space-2); border: none; border-radius: var(--radius-small); background: none; color: var(--act); font-size: inherit; line-height: inherit; }
+  .t-left > button:hover:not(:disabled) { background: var(--float-hover); color: var(--act-hover); }
+  /* A third press may take a second row in a narrow board; 已处理 keeps its place on the first. */
+  .t-top:has(.t-src) { align-items: flex-start; }
+  .t-ctls:has(.t-src) { row-gap: var(--space-2); }
+  /* On the second row the third press has the page's whole width: 已处理 stands on the first alone. `--t-past` is what it takes there. */
+  .t-src.t-below { flex: 0 0 calc(100% + var(--t-past)); min-width: 0; max-width: none; }
+  .t-menu.t-srcs { min-width: 13rem; max-width: min(22rem, calc(100vw - 2 * var(--space-6))); max-height: 21rem; overflow-y: auto; }
+  .t-menu.t-srcs button { flex: none; }
+  .t-menu.t-srcs button > .t-n { margin-inline-start: auto; padding-inline-start: var(--space-4); color: var(--quiet); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body class="kit">
@@ -236,6 +275,7 @@
   const GLYPH = {
     out: ["M6.5 6.5l11 11", "M17.5 6.5l-11 11"], tick: ["M5 12.5l4.5 4.5L19 7.5"], past: ["M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z", "M12 8v4.5l3 1.5"],
     back: ["M14.5 6l-6 6l6 6"], copy: ["M9 9h10v11H9z", "M5 15V4h10"], quote: ["M10 6.5C7 7.5 5 9.8 5 13v4.5h5V13H7.2", "M19 6.5c-3 1-5 3.3-5 6.5v4.5h5V13h-2.8"], download: ["M12 4v11", "M7.5 10.5L12 15l4.5-4.5", "M5 19.5h14"], tray: ["M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z", "M3.5 13h5l1.5 2.5h4l1.5-2.5h5"], sort: ["M5 7h14", "M7.5 12h9", "M10 17h4"], cols: ["M4.5 5.5h4v13h-4z", "M10 5.5h4v13h-4z", "M15.5 5.5h4v13h-4z"], down: ["M7 10l5 5l5-5"],
+    funnel: ["M4.5 5.5h15l-5.75 7v5l-3.5 2v-7z"], // The third press's mark
   };
   // The signed words: comchatx `spikes/board/README.md` rows 2 to 17 and 25 to 44 (2026-11-11); the option card's lines by their keys
   // on main; the two presses, the ways, the levels and the groups of time (copy 678 c1, 681 §4 and c3, signed 2026-11-18).
@@ -264,6 +304,8 @@
     }),
     unanswered: () => w("Not answered", "未作答"),
     split: () => w("Grouping", "分组"), inside: () => w("Ordering", "排序"),
+    // The third press's name, which it prints, its list's first row, the clear key's name, and the way to every card where none is left.
+    source: () => w("Source", "来源"), all: () => w("All", "全部"), clear: () => w("Clear filter", "清除筛选"), everyCard: (n) => w(`Show all ${n}`, `查看全部 ${n} 条`),
     way: (pick, way) => (way === "kind" ? w("Type", "类型") : way === "level" ? w("Urgency", "紧急程度") : way === "read" ? w("Unread", "未读") : pick === "by" ? w("Date", "时间") : w("Newest", "最新")),
     levelWords: [() => w("Routine", "常规"), () => w("Urgent", "加急"), () => w("Very urgent", "特急")],
     levelSaid: [() => w("Urgency: routine", "紧急程度：常规"), () => w("Urgency: urgent", "紧急程度：加急"), () => w("Urgency: very urgent", "紧急程度：特急")],
@@ -354,6 +396,7 @@
       asks: form !== undefined || keys.get("asks") === "true" || ASKING.has(keys.get("kind")),
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
+      from: keys.get("from") ?? "", // The package that wrote the card; none is cx with no plugin behind it
     };
   }
   /**
@@ -398,6 +441,70 @@
     stay.clear();
     if (pick === "by") { P.by = to; if (P.in === to) P.in = IN_FOR[to]; } else P.in = to;
     void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in })}\n`).catch(() => {});
+  }
+
+  // ---- Where a card came from ----
+  // A card's source is the package named in its head (`from`), cx itself where the head names none. What a source is drawn by, its two
+  // names and its mark as the package's own `comchatx` field holds them, is kept in a file of the tab beside the cards, so a plugin
+  // taken off the computer keeps its name and tile on the cards it left.
+  const SOURCES = "inbox-sources.json";
+  const sources = new Map();
+  // Read again when the list gives the file a new time: the Inbox's extension adds a source as its first card comes.
+  const readSources = () => board.read(SOURCES).then((text) => { const kept = json(text); if (kept !== null && typeof kept === "object" && !Array.isArray(kept)) for (const [name, one] of Object.entries(kept)) sources.set(name, one); }, () => {});
+  let sourcesRead = readSources(), sourcesAt;
+  const fromName = (from) => (from === "" ? "cx" : (zh() ? sources.get(from)?.nameZh : undefined) ?? sources.get(from)?.name ?? from);
+  /** The sources of some cards, cx first, then by their names as the page prints them. */
+  const fromsOf = (cards) => [...new Set(cards.map((c) => c.from))].sort((a, b) => Number(b === "") - Number(a === "") || fromName(a).localeCompare(fromName(b), zh() ? "zh" : "en", { numeric: true }));
+  // A mark as the Plugins page draws it (main's src/web/mark-shapes.ts `drawMark`, its shapes and numbers copied): the 24-unit grid is
+  // the tile's middle 60%; the shape the mark stands on, then the package's paths in order, a `cut` path taken out of all before it.
+  const MARK = { box: { x: -8, y: -8, size: 40 },
+    plate: "M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18V6a2.5 2.5 0 0 1 2.5-2.5z",
+    book: "M6.2 2.2h11.6a2.2 2.2 0 0 1 2.2 2.2v15.2a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.6V4.4a2.2 2.2 0 0 1 2.2-2.2zM7.6 17.4H18.1V19.6H7.6a1.1 1.1 0 0 1 0-2.2z", onCover: "translate(12 9.8) scale(0.68) translate(-12 -12)",
+    glass: { under: "translate(0.4 0.4) scale(0.84)", clear: 6.1, lens: "M11.8 16.6a4.8 4.8 0 1 1 9.6 0a4.8 4.8 0 1 1-9.6 0zM13.6 16.6a3 3 0 1 1 6 0a3 3 0 1 1-6 0z", handle: "M20.2 20.2l1.9 1.9", width: 2.4 },
+    pi: { viewBox: "0 0 560 560", paths: ["M420 280H280V140H0V0H420V280Z", "M560 560H420V280H560V560Z", "M140 560H0V140H140V280H280V420H140V560Z"] } };
+  let cuts = 0, still;
+  const el = (tag, attrs, ...children) => { const node = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [key, value] of Object.entries(attrs)) if (value !== undefined) node.setAttribute(key, String(value)); node.append(...children); return node; };
+  const pathOf = (path, ink, place) => (path.width !== undefined
+    ? el("path", { d: path.d, fill: "none", stroke: ink, "stroke-width": path.width, "stroke-linecap": "round", "stroke-linejoin": "round", transform: place })
+    : el("path", { d: path.d, fill: ink, "fill-rule": path.rule, transform: place }));
+  function cutOf(drawn, holes) {
+    if (holes.length === 0) return [...drawn];
+    const id = `t-cut-${++cuts}`, area = { x: MARK.box.x, y: MARK.box.y, width: MARK.box.size, height: MARK.box.size };
+    return [el("mask", { id, maskUnits: "userSpaceOnUse", ...area }, el("rect", { ...area, fill: "white" }), ...holes), el("g", { mask: `url(#${id})` }, ...drawn)];
+  }
+  const inkOf = (ink) => (ink === undefined || ink === "text" ? "currentColor" : ink === "cx-forest" || ink === "cx-sand" ? `var(--${ink})` : ink);
+  const pathsOf = (under, draw, place) => (draw ?? []).reduce((drawn, path) => (path.cut === true ? cutOf(drawn, [pathOf(path, "black", place)]) : [...drawn, pathOf(path, inkOf(path.ink), place)]), [...under]);
+  /** cx standing still without its hands, the whole tile's figure (mark-shapes.ts `figure`, at its default place and size). */
+  function figure() {
+    const Cx = window.CxCharacter;
+    if (Cx === undefined) return [];
+    still ??= Cx.mount(document.createElement("div"), { size: Cx.MARK_W, state: "ready", motion: "still" }).element;
+    const drawn = still.cloneNode(true);
+    drawn.querySelector(".cx-hands")?.remove();
+    const own = `-t${++cuts}`;
+    for (const named of drawn.querySelectorAll("[id]")) named.id += own;
+    for (const user of drawn.querySelectorAll("[mask], [clip-path]")) for (const key of ["mask", "clip-path"]) { const ref = user.getAttribute(key); if (ref !== null) user.setAttribute(key, ref.replace(/url\(#([^)]+)\)/, `url(#$1${own})`)); }
+    const k = 32.9 / Cx.MARK_W, box = Cx.BOX;
+    for (const [key, value] of Object.entries({ x: 12 + box.x * k, y: 12 + box.y * k, width: box.w * k, height: box.h * k })) drawn.setAttribute(key, String(value));
+    return [drawn];
+  }
+  function markOf(mark) {
+    const { box, glass } = MARK;
+    const ground = mark.ground === undefined ? [] : [el("rect", { x: box.x, y: box.y, width: box.size, height: box.size, fill: mark.ground })];
+    const shape = mark.on === "cx" ? pathsOf(figure(), mark.draw)
+      : mark.on === "board" ? pathsOf([el("path", { d: MARK.plate, fill: "currentColor" })], mark.draw)
+      : mark.on === "book" ? pathsOf([el("path", { d: MARK.book, fill: "currentColor", "fill-rule": "evenodd" })], mark.draw, MARK.onCover)
+      : mark.on === "glass" ? [...cutOf([el("g", { transform: glass.under }, ...pathsOf([], mark.draw))], [el("circle", { cx: 16.6, cy: 16.6, r: glass.clear, fill: "black" })]),
+          el("path", { d: glass.lens, fill: "currentColor", "fill-rule": "evenodd" }), el("path", { d: glass.handle, fill: "none", stroke: "currentColor", "stroke-width": glass.width, "stroke-linecap": "round" })]
+      : pathsOf([], mark.draw);
+    return el("svg", { viewBox: `${box.x} ${box.y} ${box.size} ${box.size}`, "aria-hidden": "true" }, ...ground, ...shape);
+  }
+  /** A source's tile: the plugin's drawn mark; pi's own mark for a package that names none of ours; cx in the tile for cx; else the name's first letter. */
+  function tileOf(from) {
+    const one = from === "" ? { mark: { on: "cx" } } : sources.get(from);
+    if (one?.mark?.draw !== undefined || one?.mark?.on !== undefined) return h("span", { class: "t-tile", "aria-hidden": "true" }, markOf(one.mark));
+    if (one?.pi === true) return h("span", { class: "t-tile t-logo", "aria-hidden": "true" }, el("svg", { viewBox: MARK.pi.viewBox, fill: "currentColor", "aria-hidden": "true" }, ...MARK.pi.paths.map((d) => el("path", { d }))));
+    return h("span", { class: "t-tile", "aria-hidden": "true" }, [...fromName(from).replace(/^@/, "")][0]?.toUpperCase() ?? "");
   }
 
   // ---- The done cards the page has read, kept in a file of the tab of their own, apart from the seller's picks ----
@@ -452,7 +559,8 @@
   }
 
   // ---- What the tab holds ----
-  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map() };
+  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
+    src: undefined }; // The source in force, none is every source
   let reading = false, again = false, first = true;
   /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
   const unread = new Map();
@@ -488,7 +596,11 @@
     const read = new Map(S.cards);
     let listed;
     try {
-      listed = (await board.list()).filter((one) => /\.md$/i.test(one.file));
+      const whole = await board.list();
+      listed = whole.filter((one) => /\.md$/i.test(one.file));
+      const named = whole.find((one) => one.file === SOURCES);
+      if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
+      if (named !== undefined) sourcesAt = named.modified;
       await doneRead;
       const now = new Set(listed.map((one) => one.file));
       for (const file of [...read.keys()]) if (!now.has(file)) read.delete(file);
@@ -514,6 +626,7 @@
     } catch { /* the board said no: what was read stands */ }
     if (S.view === "card") { reading = false; again = false; loaded(); return; }
     await picked;
+    await sourcesRead;
     await openedFirst;
     if (!first) await readOpened();
     reading = false;
@@ -545,15 +658,21 @@
   const startOf = (at) => new Date(at).setHours(0, 0, 0, 0);
   /** The group of time a card is in, by when it was written or done: today, within three days, older. */
   function groupOf(at) { const ago = Math.round((startOf(Date.now()) - startOf(at)) / (24 * 60 * 60 * 1000)); return ago <= 0 ? "today" : ago <= 3 ? "three" : "older"; }
+  // The source in force narrows both views, and stands until the seller clears it, with none of its cards left too.
+  const srcNow = () => S.src;
+  const inSrc = (c) => srcNow() === undefined || c.from === srcNow();
   const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seenAs(c) ? "seen" : "new") : groupOf(at));
   const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
   /** What waits: a column after a column, each in its order. */
-  function waiting() {
-    const column = (c) => KEYS[P.by].indexOf(keyOf(P.by, c));
-    return [...S.cards.values()].filter((c) => c.done === undefined)
-      .sort((a, b) => column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at);
+  /** Every card that waits, whatever the source in force: what the tab's count and the third press count. */
+  function waitingAll() {
+    const open = [...S.cards.values()].filter((c) => c.done === undefined), keys = KEYS[P.by];
+    const column = (c) => keys.indexOf(keyOf(P.by, c));
+    return open.sort((a, b) => column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at);
   }
-  const done = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
+  const waiting = () => waitingAll().filter(inSrc);
+  const doneAll = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
+  const done = () => doneAll().filter(inSrc);
 
   // ---- What the seller does ----
   /** The file as it is now, its marks set: what cx wrote to it since it was drawn stays. */
@@ -575,7 +694,7 @@
     const at = waiting().indexOf(c);
     S.busy.add(c.file);
     moved(c, "read");
-    draw(); focusAfter(at); sayIt(W.said.read());
+    draw(); focusAfter(at); sayIt(thenNone(W.said.read()));
     try { await mark(c, "read"); } catch { S.cards.set(c.file, c); /* the card is back as it was */ }
     S.busy.delete(c.file);
     draw();
@@ -613,7 +732,7 @@
     S.failed.delete(c.file);
     S.fields.delete(c.file);
     S.asking.delete(c.file);
-    sayIt(W.said.answered());
+    sayIt(thenNone(W.said.answered()));
     // Sent, and the mark not written: the file still says what the card said, so the card stands as it was read.
     try { await mark(c, "answered", words, answers); } catch { S.cards.set(c.file, c); }
     S.busy.delete(c.file);
@@ -669,7 +788,7 @@
     S.busy.add(c.file);
     moved(c, "dismissed");
     S.gone.set(c.file, { title: c.title, at });
-    draw(); sayIt(W.said.dismissed());
+    draw(); sayIt(thenNone(W.said.dismissed()));
     try { await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.gone.delete(c.file); /* the card is back as it was */ }
     S.busy.delete(c.file);
     draw();
@@ -742,11 +861,19 @@
   const idOf = (file) => `c-${[...new TextEncoder().encode(file)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
   const status = h("p", { class: "unseen", role: "status" });
   const sayIt = (words) => { status.textContent = ""; setTimeout(() => { status.textContent = words; }, 50); };
+  // What a reader is told of a view the third press changed, in the page's own counts; and after the press that settled the last
+  // card of the source in force, that none is left.
+  // The view's words for none with a source's name: what stands before the name and after it. English names the source last ("from"), the
+  // copy seat's words; Chinese first, against a Chinese name's end and a space after a Latin one's.
+  const aroundName = (name, words) => (zh() ? ["", `${/[\u4e00-\u9fff]$/.test(name) ? "" : " "}${words}`] : [`${words} from `, ""]);
+  const noneOf = () => { if (srcNow() === undefined || waitingAll().length === 0) return W.none(); const name = fromName(srcNow()); return aroundName(name, W.none()).join(name); };
+  const seenSaid = () => { if (S.view === "history") return `${W.history()}${w(": ", "：")}${W.items(done().length)}`; const list = waiting(), asks = list.filter((c) => c.asks).length; return W.count(asks, list.length - asks) || noneOf(); };
+  const thenNone = (words) => (srcNow() !== undefined && waiting().length === 0 ? `${words}${w(". ", "。")}${noneOf()}` : words);
   function focusAfter(at) {
     if (S.view === "card") { document.getElementById(idOf(S.alone))?.focus(); return; }
     const list = waiting();
     const to = list[Math.min(at, list.length - 1)];
-    (to ? document.getElementById(idOf(to.file)) : document.querySelector(".t-top > .t-quiet"))?.focus();
+    (to ? document.getElementById(idOf(to.file)) : document.querySelector(".t-left > button") ?? document.querySelector(".t-top > .t-quiet"))?.focus();
   }
   const markPress = (glyph, word, name, press, off) => h("button", { type: "button", class: "t-mark", title: word, "aria-label": name, disabled: off, onclick: press }, icon(...GLYPH[glyph]));
   const quiet = (glyph, words, press) => h("button", { type: "button", class: "t-quiet", onclick: press }, glyph && icon(...GLYPH[glyph]), h("span", {}, words));
@@ -974,7 +1101,7 @@
     return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))));
   }
   /** A view's top bar, its two presses and its one button, drawn whatever the count of cards. */
-  const top = (view, button) => keep(`top:${view}`, [S.menu, P.by, P.in, Kit.lang].join("|"), () => h("div", { class: "t-top" }, controls(), button()));
+  const top = (view, button, cards) => keep(`top:${view}`, [S.menu, P.by, P.in, Kit.lang, srcKey(cards)].join("|"), () => h("div", { class: "t-top" }, controls(cards), button()));
   /** One of the two presses: it prints the way in force after its mark; its menu ticks the one in force. */
   function control(pick) {
     const open = S.menu === pick, id = `sort-${pick}`, name = pick === "by" ? W.split() : W.inside();
@@ -997,7 +1124,46 @@
           else if (event.key === "Tab") { S.menu = undefined; setTimeout(draw, 0); }
         } }, h("div", { role: "group", "aria-label": name }, WAYS.filter((way) => pick === "by" || way !== P.by).map(item))));
   }
-  const controls = () => h("span", { class: "t-ctls" }, control("by"), control("in"));
+  // The third press. It is drawn where the view's cards come from two sources or more, or while a source is in force. It prints its
+  // name, and with a source in force that source's tile and name after it; its menu lists the sources by tile and name, each with how many
+  // of the view's cards it wrote. A clear key stands after it while a source is in force: one press shows every source again, and the two
+  // picks beside it are as they were.
+  /** Every source again, the keyboard on the third press, and what is seen said; the third press itself goes where one source is left. */
+  function every() { S.src = undefined; stay.clear(); S.menu = undefined; draw(); (document.getElementById("sort-src") ?? document.querySelector(".t-top > .t-quiet"))?.focus(); sayIt(seenSaid()); }
+  /** The line where the source in force has no card in this view: whose cards are done, in the view's own words for none, and the way to
+   *  the cards of every source. Where no source has a card left the page says its own line, with no name. */
+  const leftLine = (words, n) => keep(`left:${S.view}`, [srcNow(), words(), n, Kit.lang, sources.size].join("|"), () => {
+    const name = fromName(srcNow()), [before, after] = aroundName(name, words());
+    return h("p", { class: "board-empty t-left" }, h("span", { class: "t-whose" }, before && h("span", { class: "t-nil" }, before), h("span", { class: "t-from", title: name }, name), after && h("span", { class: "t-nil" }, after)), h("button", { type: "button", onclick: every }, W.everyCard(n)));
+  });
+  const countsOf = (cards) => { const counts = new Map(); for (const c of cards) counts.set(c.from, (counts.get(c.from) ?? 0) + 1); return counts; };
+  const srcKey = (cards) => JSON.stringify([srcNow(), [...countsOf(cards)], sources.size]);
+  function sourceControl(cards) {
+    const counts = countsOf(cards), now = srcNow();
+    const froms = fromsOf([...cards, ...(now === undefined ? [] : [{ from: now }])]);
+    if (froms.length < 2 && now === undefined) return undefined;
+    const open = S.menu === "src", id = "sort-src", name = W.source();
+    const shut = () => { S.menu = undefined; draw(); document.getElementById(id)?.focus(); };
+    const item = (to, words, n) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(now === to), onclick: () => { S.src = to; stay.clear(); shut(); sayIt(seenSaid()); } },
+      h("span", { class: "t-ticked" }, now === to && icon(...GLYPH.tick)), to !== undefined && tileOf(to), h("span", { class: "t-from" }, words), h("span", { class: "t-n" }, String(n)));
+    const show = () => { S.menu = "src"; draw(); document.querySelector(`#${id}-menu [aria-checked="true"]`)?.focus(); };
+    return h("div", { class: `t-sort t-src${now === undefined ? "" : " t-on"}` },
+      h("button", { type: "button", class: "t-sortbtn", id, title: `${name}${w(": ", "：")}${now === undefined ? W.all() : fromName(now)}`, "aria-label": `${name}${w(": ", "：")}${now === undefined ? W.all() : fromName(now)}`, "aria-haspopup": "menu", "aria-expanded": String(open),
+        onclick: () => { if (open) shut(); else show(); }, onkeydown: (event) => { if (event.key === "ArrowDown" && !open) { event.preventDefault(); show(); } } },
+        h("span", { class: "t-says" }, icon(...GLYPH.funnel),
+          now === undefined ? h("span", {}, name)
+            : [h("span", { class: zh() ? "t-label t-wide" : "t-label" }, `${name}${w(":", "：")}`), tileOf(now), h("span", { class: "t-from" }, fromName(now))]),
+        icon(...GLYPH.down)),
+      now !== undefined && h("button", { type: "button", class: "t-clear", title: W.clear(), "aria-label": W.clear(), onclick: every }, icon(...GLYPH.out)),
+      open && h("div", { class: "t-menu t-srcs", role: "menu", id: `${id}-menu`, "aria-label": name,
+        onkeydown: (event) => {
+          const all = [...event.currentTarget.querySelectorAll("button")], at = all.indexOf(document.activeElement);
+          if (event.key === "Escape") { event.preventDefault(); shut(); }
+          else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); all[(at + (event.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
+          else if (event.key === "Tab") { S.menu = undefined; setTimeout(draw, 0); }
+        } }, h("div", { role: "group", "aria-label": name }, item(undefined, W.all(), cards.length), froms.map((from) => item(from, fromName(from), counts.get(from) ?? 0)))));
+  }
+  const controls = (cards) => h("span", { class: "t-ctls" }, control("by"), control("in"), sourceControl(cards));
   /** A column's heading: its name and how many cards it holds. In 已处理 a kind has a name of its own, since the tab's counts say "to answer". */
   const headOf = (key, count, past) => (P.by === "kind" && !past ? [W.count(key === "asks" ? count : 0, key === "tells" ? count : 0)]
     : P.by === "kind" ? [h("span", {}, W.kinds[key]()), h("span", { class: "t-n" }, String(count))]
@@ -1013,19 +1179,22 @@
   function nowView() {
     const list = waiting();
     // A column a key; a dismissed card's line stays in its column.
-    const cols = new Map(KEYS[P.by].map((key) => [key, []]));
+    const keys = KEYS[P.by];
+    const cols = new Map(keys.map((key) => [key, []]));
     const put = (c, row, counts) => cols.get(keyOf(P.by, c)).push({ row, counts });
-    const lines = [...S.gone.entries()].sort((a, b) => a[1].at - b[1].at);
+    const lines = [...S.gone.entries()].filter(([file]) => { const c = S.cards.get(file); return c === undefined || inSrc(c); }).sort((a, b) => a[1].at - b[1].at);
+    const leaves = lines.length > 0; // a dismissed card's line stands in its column
     const gone = (file) => { const c = S.cards.get(file); if (c !== undefined) put(c, goneLine(file), false); };
     list.forEach((c, k) => { while (lines.length > 0 && lines[0][1].at <= k) gone(lines.shift()[0]); put(c, card(c), true); });
     for (const [file] of lines) gone(file);
     // By kind, a column a kind only where both wait; by urgency or time, every column, one with no card standing empty where three fit.
-    const three = P.by !== "kind";
-    const both = !three && cols.get("asks").length > 0 && cols.get("tells").length > 0;
-    const shown = KEYS[P.by].filter((key) => three || cols.get(key).length > 0);
+    // With a source in force a kind that stands alone keeps its heading, its ground and its width, so the head says what these cards ask.
+    const three = P.by !== "kind", narrowed = srcNow() !== undefined;
+    const both = P.by === "kind" && cols.get("asks").length > 0 && cols.get("tells").length > 0;
+    const shown = keys.filter((key) => three || cols.get(key).length > 0);
     // The presses and the columns stand whatever the count of cards.
-    const out = [top("now", () => quiet("past", W.history(), () => { S.view = "history"; wantDone(); S.gone.clear(); stay.clear(); S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }))];
-    lay(three ? shown.length : both ? 2 : 1);
+    const out = [top("now", () => quiet("past", W.history(), () => { S.view = "history"; wantDone(); S.gone.clear(); stay.clear(); S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }), waitingAll())];
+    lay(three ? shown.length : both || (narrowed && list.length > 0) ? 2 : 1);
     const column = (key) => {
       const rows = cols.get(key), count = rows.filter((one) => one.counts).length;
       const part = keep(`part:${P.by}:${key}`, "", () => h("section", { class: "t-part" }, h("div", { class: "t-parthead" }, h("h2", { class: "bp-head" })), h("ul", { class: "t-list" })));
@@ -1037,13 +1206,16 @@
     };
     // The welcome is for an Inbox that never had a card: done cards not read yet are cards it had.
     const had = S.cards.size > 0 || unread.size > 0;
-    if (list.length === 0 && S.gone.size === 0) out.push(keep("empty", [had, Kit.lang].join("|"), () => had ? h("p", { class: "board-empty" }, W.none()) : voidOf()));
+    const others = narrowed ? waitingAll().length : 0;
+    if (list.length === 0 && !leaves && others > 0) out.push(leftLine(W.none, others));
+    else if (list.length === 0 && !leaves) out.push(keep("empty", [had, Kit.lang].join("|"), () => had ? h("p", { class: "board-empty" }, W.none()) : voidOf()));
     else {
       const all = keep("all", "", () => h("div", { class: "t-all" }));
       const parts = keep("parts", "", () => h("div", { class: "t-parts" }));
       sync(parts, shown.map(column));
       sync(all, [parts]);
       out.push(all);
+      if (list.length === 0 && others > 0) out.push(leftLine(W.none, others));
     }
     return out;
   }
@@ -1075,14 +1247,14 @@
   function historyView() {
     const find = S.find.trim().toLowerCase();
     const all = done();
-    const out = [top("past", () => quiet("back", W.back(), () => { S.view = "now"; S.find = ""; S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); })),
+    const out = [top("past", () => quiet("back", W.back(), () => { S.view = "now"; S.find = ""; S.menu = undefined; draw(); document.querySelector(".t-top > .t-quiet")?.focus(); }), doneAll()),
       // The field is one element while 已处理 stands, so the browser keeps its words, caret and selection across a draw.
       keep("find", Kit.lang, () => { const field = h("input", { type: "search", class: "entry-field", "aria-label": W.search(), placeholder: W.search(), autocomplete: "off", value: S.find, oninput: () => { S.find = field.value; draw(); } }); return h("div", { class: "t-find" }, field); })];
     const found = find ? all.filter((c) => c.title.toLowerCase().includes(find)) : all;
     const today = midnight();
     const keys = KEYS[P.by];
-    lay(keys.length);
-    if (found.length === 0) { if (unread.size === 0) out.push(keep("past-empty", [Boolean(find), Kit.lang].join("|"), () => h("p", { class: "board-empty" }, find ? W.notFound() : W.noneDone()))); return out; }
+    lay(Math.min(keys.length, 3));
+    if (found.length === 0) { if (unread.size === 0) out.push(!find && srcNow() !== undefined && doneAll().length > 0 ? leftLine(W.noneDone, doneAll().length) : keep("past-empty", [Boolean(find), Kit.lang].join("|"), () => h("p", { class: "board-empty" }, find ? W.notFound() : W.noneDone()))); return out; }
     const rows = (name, cards) => { const list = keep(name, "", () => h("ul", { class: "t-rows" })); sync(list, cards.map(pastCard)); return list; };
     const column = (key) => {
       const mine = found.filter((c) => keyOf(P.by, c, c.doneAt) === key).sort((a, b) => FIRST[P.in](a, b) || b.doneAt - a.doneAt);
@@ -1166,9 +1338,23 @@
     for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box);
     // A draw while a mark's small card is open (a card landing, the board pulled wider) leaves it open.
     if (tipFor !== undefined) { const c = S.cards.get(tipFor); if (c !== undefined && S.view === "now") showTip(c, true); }
+    // A source's name cut with … says itself whole under a pointer (a list's row, a column's head; the press's own tip holds it).
+    for (const name of page.querySelectorAll(".t-srcs .t-from, .t-parthead .t-from")) { if (name.scrollWidth > name.clientWidth) name.title = name.textContent; else name.removeAttribute("title"); }
+    // The third press on a row of its own runs under 已处理 to the page's edge, so a name is cut only where the page is too narrow for it.
+    const third = page.querySelector(".t-src");
+    if (third) {
+      third.classList.remove("t-below");
+      const row = third.parentElement, past = page.querySelector(".t-top > .t-quiet");
+      if (past && third.offsetTop > row.firstElementChild.offsetTop) { third.style.setProperty("--t-past", `${past.getBoundingClientRect().right - row.getBoundingClientRect().right + 6}px`); third.classList.add("t-below"); }
+    }
+    // The board's frame is as tall as the page, so a page of one or two cards is made as tall as the open list of sources.
+    const listed = document.getElementById("sort-src-menu");
+    // The list keeps inside the board: where it would pass the page's right edge it is drawn that much further left.
+    if (listed) { listed.style.marginLeft = ""; const over = listed.getBoundingClientRect().right - (page.getBoundingClientRect().right - 8); if (over > 0) listed.style.marginLeft = `${-Math.ceil(over)}px`; }
+    page.style.minHeight = listed ? `${Math.ceil(listed.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 8)}px` : "";
     // The card's own tab holds no count of the Inbox's.
     if (S.view === "card") return;
-    const list = waiting();
+    const list = waitingAll(); // The tab's count is the whole Inbox's, whatever the source in force
     const asks = list.filter((c) => c.asks).length, tells = list.length - asks;
     const words = W.count(asks, tells);
     const said = `${asks + tells} ${words}`;
@@ -1188,8 +1374,10 @@
   board.on("files", () => { if (S.view !== "card") void load(); });
   board.on("context", () => draw());
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
-  // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
-  addEventListener("resize", () => draw());
+  // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark. The board takes a page out of
+  // sight by giving it no room, and says nothing to it: at that moment the source in force goes, so the seller who comes back sees every
+  // card, with no filtered list drawn first. Two tabs side by side leave it in sight, and the source stands.
+  addEventListener("resize", () => { if (innerWidth === 0 && S.src !== undefined) { S.src = undefined; S.menu = undefined; stay.clear(); } draw(); });
   // A press anywhere else shuts a press's menu.
   addEventListener("click", (event) => {
     if (S.menu !== undefined && !event.target.closest?.(".t-sort")) { S.menu = undefined; draw(); }
@@ -1203,6 +1391,8 @@
     const file = wanted, c = S.cards.get(file);
     if (c === undefined) { if (unread.has(file)) wantDone(); return; }
     wanted = undefined;
+    // A card the board brings is shown whatever source is in force: another source's filter goes, so the press lands on its card.
+    if (srcNow() !== c.from) S.src = undefined;
     if (c.done !== undefined) { S.view = "history"; S.find = ""; S.shown.add(file); if (agoOf(c) > 7) S.weeks.add(`${keyOf(P.by, c, c.doneAt)}:${weekOf(c)}`); } else S.view = "now";
     draw();
     const to = document.getElementById(idOf(file));

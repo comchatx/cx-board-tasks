@@ -25,7 +25,7 @@ async function session() {
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
   await modelRuntime.setRuntimeApiKey(faux.getModel().provider, "stand-in");
-  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash"], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
+  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "write"], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
   return session;
 }
 const cards = (): readonly string[] => { try { return readdirSync(inbox).sort().map((name) => readFileSync(join(inbox, name), "utf8")); } catch { return []; } };
@@ -63,6 +63,46 @@ it("runs `move <file>` on pi as a command of the package's, with no turn and no 
     expect(cards()).toEqual([]);
     expect(readFileSync(join(org, "inbox", "20261207-091500-blue kettle.md"), "utf8")).toBe("---\ntitle: \"Blue kettle\"\naddedBy: \"acct-1\"\n---\n");
     expect(faux.state.callCount).toBe(0);
+  } finally {
+    pi.dispose();
+    delete process.env[PERSON_FACTS];
+  }
+});
+
+it("on pi, a run that began from a scheduled run says so on the card it leaves and on the card cx wrote in it, and a run of the seller's says nothing", async () => {
+  const pi = await session();
+  try {
+    const written = join(inbox, "20261216-080000-restock.md");
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("write", { path: written, content: "---\ntitle: \"Restock\"\n---\n\nOrder 40.\n" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxText("It is in your Inbox.")]),
+    ]);
+    await pi.sendCustomMessage({ customType: "cx-schedule.run", content: "Check the stock.", display: true }, { triggerTurn: true });
+    await pi.waitForIdle();
+    expect(readFileSync(written, "utf8")).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n");
+    faux.setResponses([fauxAssistantMessage([fauxText("## Stock\n\n40 are left.")])]);
+    await pi.sendCustomMessage({ customType: "cx-schedule.run", content: "Count the stock.", display: true }, { triggerTurn: true });
+    await pi.waitForIdle();
+    faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
+    await pi.prompt("hi");
+    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 are left.\n", "---\ntitle: \"Hello.\"\n---\n"].sort());
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a card moved to the organisation's Inbox keeps where it came from, and the organisation's file of sources gets its entry", async () => {
+  const org = join(cwd, "board", "acct-org");
+  const guard = "@comchatx/cx-featured-offer", entry = { name: "Amazon Buy Box Guard", nameZh: "亚马逊 Buy Box 守护", mark: { on: "glass", draw: [{ d: "M2 2h4", width: 1.9 }] } };
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(join(inbox, "20261216-091500-buybox-atvpdkikx0der-b000000001.md"), `---\nfrom: "${guard}"\ntitle: "Buy Box lost"\nlevel: 3\n---\n`);
+  writeFileSync(join(inbox, "inbox-sources.json"), `${JSON.stringify({ [guard]: entry })}\n`);
+  process.env[PERSON_FACTS] = `The person in this session asks to be called "Ann". Their board directory is ${join(cwd, "board", "acct-1")}/.\nThey are a member of an organization, whose board every member sees and changes alike; its directory is ${org}/.`;
+  const pi = await session();
+  try {
+    await pi.prompt("/move 20261216-091500-buybox-atvpdkikx0der-b000000001.md");
+    expect(readFileSync(join(org, "inbox", "20261216-091500-buybox-atvpdkikx0der-b000000001.md"), "utf8")).toBe(`---\nfrom: "${guard}"\ntitle: "Buy Box lost"\nlevel: 3\naddedBy: "acct-1"\n---\n`);
+    expect(JSON.parse(readFileSync(join(org, "inbox", "inbox-sources.json"), "utf8"))).toEqual({ [guard]: entry });
   } finally {
     pi.dispose();
     delete process.env[PERSON_FACTS];

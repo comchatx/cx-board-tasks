@@ -205,3 +205,31 @@ it("moves a card from the person's Inbox to the organisation's, by another numbe
   expect(readFileSync(join(person, "secret.md"), "utf8")).toBe(card);
   expect(readdirSync(join(org, "inbox")).sort()).toEqual(["a-2.md", "a.md", "b.md"]);
 });
+
+const scheduled = (text: string) => ({ role: "custom", customType: "cx-schedule.run", content: text, display: true });
+
+it("a run that began from a scheduled run leaves its card saying cx-schedule; a run of the seller's says nothing", () => {
+  expect(settle([[scheduled("Check the stock."), said("40 are left.")]])).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"40 are left.\"\n---\n"]);
+  rmSync(join(person, "inbox"), { recursive: true });
+  expect(settle([[user("Check the stock."), said("40 are left.")]])).toEqual(["---\ntitle: \"40 are left.\"\n---\n"]);
+});
+
+it("in a scheduled run, a card cx wrote by a tool naming its path is given cx-schedule where it has no from; one by a command, or one that names its source, is left", () => {
+  const inbox = join(person, "inbox");
+  mkdirSync(inbox, { recursive: true });
+  const byTool = join(inbox, "a.md"), byCommand = join(inbox, "b.md"), named = join(inbox, "c.md");
+  writeFileSync(byTool, "---\ntitle: \"A\"\n---\n\nWords.\n");
+  writeFileSync(byCommand, "---\ntitle: \"B\"\n---\n");
+  writeFileSync(named, "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n");
+  settle([[scheduled("Check."), called("write", { path: byTool, content: "" }), result("write"), called("edit", { path: named }), result("edit"), called("bash", { command: `printf x > '${byCommand}'` }), result("bash"), said("Done.")]]);
+  expect([readFileSync(byTool, "utf8"), readFileSync(byCommand, "utf8"), readFileSync(named, "utf8")]).toEqual([
+    "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"A\"\n---\n\nWords.\n", "---\ntitle: \"B\"\n---\n", "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n"]);
+  // cx carded itself, so the run leaves no card of its own.
+  expect(readdirSync(inbox).filter((name) => name.endsWith(".md")).sort()).toEqual(["a.md", "b.md", "c.md"]);
+});
+
+it("names the source first in the card's head, and gives a source to an answer with no line of words", () => {
+  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 left.\n");
+  expect(cardOf("---", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\n---\n---\n");
+  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
+});
