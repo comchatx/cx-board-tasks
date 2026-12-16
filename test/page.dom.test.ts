@@ -360,18 +360,18 @@ it("takes an answered card from the list at the press, before its answer is sent
   expect(made.held.get("b.md")!.text).toContain("\ndone: answered\n");
 });
 
-it("brings a card back as it was when its mark is not written: a tick and a dismiss with no line of their own, an answer with its words and its line", async () => {
+it("brings a card back as it was when its mark is not written, saying on it that it did not go through, an answer with its words and its own line", async () => {
   const made = open({ "a.md": TELL, "b.md": ASK });
   await settle();
   made.refuse["write"] = ["unavailable", "unavailable"];
   cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
   expect(cards()).toEqual(["Restock the blue kettle? asks"]);
   await settle();
-  expect([cards(), document.querySelector(".t-fail")]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], null]);
+  expect([cards(), document.querySelector(".t-fail")?.textContent]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], "That did not go through. Try again."]);
   cardOf("b.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
   expect(document.querySelector(".t-gone")).not.toBeNull();
   await settle();
-  expect([cards(), document.querySelector(".t-gone"), document.querySelector(".t-fail")]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], null, null]);
+  expect([cards(), document.querySelector(".t-gone"), cardOf("b.md").querySelector(".t-fail")?.textContent]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], null, "That did not go through. Try again."]);
   made.refuse["send"] = ["unavailable"];
   cardOf("b.md").querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value = "Twenty";
   cardOf("b.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
@@ -426,7 +426,7 @@ it("keeps a card whose mark failed while a reload was out, and does not list it 
   expect(cards()).toEqual(BOTH);
 });
 
-it("does not list a card as done while its mark is out as a reload ends, and lists it once the mark is written", async () => {
+it("does not list a card as done while its mark is out as a reload ends, and leaves the done list as it was for its own press once written", async () => {
   const { made, fail, go } = await pressedInAReload();
   await go();
   expect([cards(), listedDone(made)]).toEqual([["Restock the blue kettle? asks"], {}]);
@@ -437,7 +437,7 @@ it("does not list a card as done while its mark is out as a reload ends, and lis
   await settle();
   made.tell("files");
   await settle();
-  expect([cards(), listedDone(made)]).toEqual([["Restock the blue kettle? asks"], { "a.md": 5000 }]);
+  expect([cards(), listedDone(made)]).toEqual([["Restock the blue kettle? asks"], {}]);
 });
 
 it.each(["before", "after"])("draws a card whose mark failed %s the reload ended as waiting on a page opened later", async (when) => {
@@ -575,7 +575,7 @@ it("keeps the words the seller selected selected, in their direction, when the p
   expect([active.selectionStart, active.selectionEnd, active.selectionDirection]).toEqual([1, 5, "forward"]);
 });
 
-for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" ? "does one undo for two presses while the first is on its way, its control held until it is" : `moves a card at its ${action}, before the file is read and written, and does it once`, async () => {
+for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" ? "does one undo for two presses while the first is on its way, its control held until it is" : `moves a card at its ${action}, before the file is written, and does it once`, async () => {
   const made = open({ "a.md": action === "tick" ? TELL : ASK });
   await settle();
   if (action === "undo") { cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click(); await settle(); }
@@ -589,7 +589,7 @@ for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" 
   if (action === "undo") expect(press().disabled).toBe(true);
   else expect([cards(), document.querySelector(".t-gone") !== null]).toEqual([[], action === "dismiss"]);
   first.click();
-  expect(made.board.read).toHaveBeenCalledTimes(1);
+  expect(made.board.read).toHaveBeenCalledTimes(action === "undo" ? 1 : 0);
   g.release();
   await settle();
   expect(made.board.write).toHaveBeenCalledTimes(action === "undo" ? 2 : 1);
@@ -1591,6 +1591,12 @@ it("writes nothing onto a card another member marked first, and draws it as that
   // Wang marks the card that tells done, and Li dismisses the one that asks, between this page's read and its presses.
   made.add("a.md", first("acct-wang", "read", TELL));
   made.add("b.md", first("acct-li", "dismissed", ASK));
+  // The board says the tab changed; the page has not drawn it yet when the presses come.
+  const list = made.board.list.getMockImplementation()!;
+  let pass!: () => void;
+  made.board.list.mockImplementationOnce(async () => { await new Promise<void>((done) => { pass = done; }); return list(); });
+  made.tell("files");
+  await settle();
   cardOf("a.md").querySelector<HTMLButtonElement>(".t-acts .t-mark:last-child")!.click();
   await settle();
   cardOf("b.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
@@ -1598,6 +1604,8 @@ it("writes nothing onto a card another member marked first, and draws it as that
   expect(made.asked.filter(([verb]) => verb === "write").map(([, file]) => file)).toEqual([]);
   expect([made.held.get("a.md")!.text, made.held.get("b.md")!.text]).toEqual([first("acct-wang", "read", TELL), first("acct-li", "dismissed", ASK)]);
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  pass();
   await settle();
   expect([...document.querySelectorAll(".t-done .t-when")].map((one) => one.textContent!.replace(/ · .*/, "")).sort()).toEqual(["李Dismissed", "王Done"]);
 });

@@ -1,0 +1,180 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+// A press is said when its write has answered, a write that fails is said on its card, and the cards are drawn as their reads answer.
+beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
+afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
+
+const ROOT = process.cwd();
+const PAGE = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
+const KIT = readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.js"), "utf8");
+const SCRIPT = /<script>([\s\S]*)<\/script>/.exec(PAGE)![1]!;
+const BODY = /<body[^>]*>([\s\S]*?)<script>/.exec(PAGE)![1]!;
+
+type Held = { readonly file: string; readonly answer: (ok: boolean) => void };
+
+/**
+ * The board over files kept here. A verb named in `slow` answers only when the test lets it go (`let`), each ask held in `out`; a file
+ * named in `never` is never answered; `refused` holds the files whose writes end `board_unreadable`.
+ */
+function open(files: Record<string, string>, locale = "en") {
+  let clock = 1_000;
+  const held = new Map(Object.entries(files).map(([file, text]) => [file, { text, modified: clock++ }]));
+  const slow = new Set<string>(), never = new Set<string>(), refused = new Set<string>(), failing = new Set<string>();
+  const out: Record<string, Held[]> = { read: [], write: [] };
+  const asked: [string, string?][] = [];
+  const counts: number[] = [];
+  const hearing: ((value?: unknown) => void)[] = [];
+  const answer = <T,>(verb: string, file: string, act: () => T): Promise<T> => {
+    asked.push([verb, file]);
+    if (never.has(file) && verb === "read") return new Promise<T>(() => {});
+    return new Promise<T>((done, fail) => {
+      const go = (ok: boolean): void => { if (!ok) { fail(new Error("board_unreadable")); return; } try { done(act()); } catch (error) { fail(error); } };
+      if (slow.has(verb)) out[verb]!.push({ file, answer: go });
+      else queueMicrotask(() => go(!(verb === "write" && refused.has(file)) && !(verb === "read" && failing.has(file))));
+    });
+  };
+  const board = {
+    context: { theme: "light", locale, width: 400, quote: false },
+    on: (name: string, listener: (value?: unknown) => void) => { if (name === "files") hearing.push(listener); },
+    open: vi.fn(async () => undefined),
+    list: vi.fn(async () => { asked.push(["list"]); return [...held].map(([file, one]) => ({ file, modified: one.modified, size: one.text.length })); }),
+    read: vi.fn((file: string) => answer("read", file, () => { const one = held.get(file); if (one === undefined) throw new Error("no_file"); return one.text; })),
+    write: vi.fn((file: string, text: string) => answer("write", file, () => { const modified = clock++; held.set(file, { text, modified }); return { modified, size: text.length }; })),
+    send: vi.fn(async () => "sent"), draft: vi.fn(), show: vi.fn(async () => undefined),
+    count: vi.fn(async (n: number) => { counts.push(n); return undefined; }),
+    box: vi.fn(() => document.createElement("div")),
+  };
+  document.documentElement.dataset["locale"] = locale;
+  document.body.className = "kit";
+  document.body.innerHTML = BODY;
+  Object.defineProperty(window, "cxBoard", { configurable: true, value: board });
+  new Function(KIT)();
+  new Function(SCRIPT)();
+  const tell = (files?: { file: string; modified: number }[]): void => { for (const one of hearing) one(files === undefined ? undefined : { files }); };
+  const release = (verb: string, ok = true): void => { const all = out[verb]!.splice(0); for (const one of all) one.answer(ok); };
+  return { board, held, slow, never, refused, failing, out, asked, counts, tell, release };
+}
+
+const settle = async (): Promise<void> => { for (let n = 0; n < 20; n += 1) await new Promise((done) => setTimeout(done, 0)); };
+const titles = (): string[] => [...document.querySelectorAll(".t-card .entry-title")].map((one) => one.textContent ?? "");
+const cardOf = (file: string): HTMLElement | null => document.querySelector<HTMLElement>(`.t-card[data-file="${file}"]`);
+const heard = (): string | null => document.querySelector(".unseen[role=status]")!.textContent;
+const markOf = (file: string): HTMLButtonElement => cardOf(file)!.querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!;
+const failOn = (file: string): string | null => cardOf(file)?.querySelector("[role=alert]")?.textContent ?? null;
+const TELL = (title: string, level = 1): string => `---\ntitle: ${title}\nlevel: ${String(level)}\n---\nWords.\n`;
+const ASK = (title: string): string => `---\ntitle: ${title}\nasks: true\n---\nWords?\n`;
+
+it("keeps a card whose 完成 could not be written in its place, says on it that it did not go through until the next press on it", async () => {
+  const made = open({ "a.md": TELL("Storage fees rose"), "b.md": TELL("Ads spend up") });
+  await settle();
+  made.refused.add("a.md");
+  markOf("a.md").click();
+  await settle();
+  expect([titles(), failOn("a.md")]).toEqual([["Ads spend up", "Storage fees rose"], "That did not go through. Try again."]);
+  made.refused.delete("a.md");
+  markOf("a.md").click();
+  await settle();
+  expect([titles(), failOn("a.md"), made.held.get("a.md")!.text.includes("\ndone: read\n")]).toEqual([["Ads spend up"], null, true]);
+});
+
+it("keeps a card whose 忽略 could not be written, with the failure said on it and no line to take back a dismissal that was not kept", async () => {
+  const made = open({ "b.md": ASK("Restock the blue kettle?") }, "zh");
+  await settle();
+  made.refused.add("b.md");
+  markOf("b.md").click();
+  await settle();
+  expect([titles(), failOn("b.md"), document.querySelector(".t-gone")]).toEqual([["Restock the blue kettle?"], "没有成功，请重试。", null]);
+});
+
+it("draws the cards as their reads answer, says the count once when every read has answered, and holds no card for one read that does not answer", async () => {
+  const files: Record<string, string> = {};
+  for (let n = 0; n < 51; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`);
+  const made = open(files);
+  made.slow.add("read");
+  await settle();
+  // The page's own files and the first cards answer; the rest stay out.
+  for (let round = 0; round < 3; round += 1) { const now = made.out["read"]!.splice(0, made.out["read"]!.length); for (const one of now) one.answer(true); await settle(); if (document.querySelectorAll(".t-card").length > 0) break; }
+  const early = document.querySelectorAll(".t-card").length;
+  expect([early > 0 && early < 51, made.counts]).toEqual([true, []]);
+  made.never.add("c25.md");
+  made.slow.delete("read");
+  for (const one of made.out["read"]!.splice(0)) if (one.file !== "c25.md") one.answer(true);
+  await settle();
+  expect([document.querySelectorAll(".t-card").length, made.counts]).toEqual([50, []]);
+});
+
+it("says the count once, true, when every read has answered, one that failed left for the next look, which reads it again", async () => {
+  const files: Record<string, string> = {};
+  for (let n = 0; n < 51; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`);
+  const made = open(files);
+  made.failing.add("c25.md");
+  await settle();
+  expect([document.querySelectorAll(".t-card").length, made.counts]).toEqual([50, [50]]);
+  made.failing.delete("c25.md");
+  made.tell();
+  await settle();
+  expect([document.querySelectorAll(".t-card").length, made.counts.at(-1)]).toEqual([51, 51]);
+});
+
+it("puts no card read later above the card under the pointer while the read is out, and draws it there once the pointer has left the list", async () => {
+  const files: Record<string, string> = {};
+  for (let n = 0; n < 40; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`, n === 2 ? 3 : 1);
+  const made = open(files);
+  made.slow.add("read");
+  await settle();
+  // The newest are read first: the page's files and c39 down to c24, the first wave.
+  for (let round = 0; round < 3 && document.querySelectorAll(".t-card").length === 0; round += 1) { for (const one of made.out["read"]!.splice(0)) one.answer(true); await settle(); }
+  const under = document.querySelector<HTMLElement>(".t-card")!;
+  under.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  made.slow.delete("read");
+  made.release("read");
+  await settle();
+  expect(titles().indexOf("Card 02") > titles().indexOf(under.querySelector(".entry-title")!.textContent!) || !titles().includes("Card 02")).toBe(true);
+  document.getElementById("page")!.dispatchEvent(new PointerEvent("pointerleave"));
+  await settle();
+  expect(titles()[0]).toBe("Card 02");
+});
+
+it("hears its own writes named back to it without reading the tab again", async () => {
+  const made = open({ "a.md": TELL("Storage fees rose"), "b.md": TELL("Ads spend up") });
+  await settle();
+  markOf("a.md").click();
+  await settle();
+  const before = made.asked.length;
+  made.tell([{ file: "a.md", modified: made.held.get("a.md")!.modified }]);
+  await settle();
+  expect(made.asked.slice(before)).toEqual([]);
+});
+
+it("keeps a card pressed 完成 in its row, its mark busy and nothing said, until its write has answered; then it leaves and is said", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const made = open({ "a.md": TELL("Storage fees rose"), "b.md": TELL("Ads spend up") });
+  await vi.advanceTimersByTimeAsync(50);
+  made.slow.add("write");
+  markOf("a.md").click();
+  await vi.advanceTimersByTimeAsync(100);
+  expect([titles(), cardOf("a.md")?.getAttribute("aria-busy") ?? null, heard()]).toEqual([["Ads spend up", "Storage fees rose"], null, ""]);
+  await vi.advanceTimersByTimeAsync(400);
+  expect([titles(), cardOf("a.md")!.getAttribute("aria-busy"), markOf("a.md").classList.contains("t-going"), heard()]).toEqual([["Ads spend up", "Storage fees rose"], "true", true, ""]);
+  made.release("write");
+  await vi.advanceTimersByTimeAsync(50);
+  expect([titles(), heard()]).toEqual([["Ads spend up"], "Marked as done"]);
+});
+
+it("asks the board about thirty times at most for twenty presses of 完成, the board saying something changed every second press", async () => {
+  const files: Record<string, string> = {};
+  for (let n = 0; n < 51; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`);
+  const made = open(files);
+  await settle();
+  const before = made.asked.length;
+  for (let n = 0; n < 20; n += 1) {
+    markOf(`c${String(50 - n).padStart(2, "0")}.md`).click();
+    await settle();
+    if (n % 2 === 1) { made.tell(); await settle(); }
+  }
+  const asks = made.asked.slice(before);
+  expect([document.querySelectorAll(".t-card").length, asks.length <= 30]).toEqual([31, true]);
+});
