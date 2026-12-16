@@ -186,3 +186,45 @@ it("asks the board about fifty times at most for twenty presses of 完成, the b
   const asks = made.asked.slice(before);
   expect([document.querySelectorAll(".t-card").length, asks.length <= 50]).toEqual([31, true]);
 });
+
+it("keeps a dismissed card's line and its 撤销 when taking it back is refused, says so on the line, and takes it back at the next press", async () => {
+  const made = open({ "b.md": ASK("Restock the blue kettle?") });
+  await settle();
+  markOf("b.md").click();
+  await settle();
+  made.refused.add("b.md");
+  document.querySelector<HTMLButtonElement>(".t-gone button")!.click();
+  await settle();
+  const line = document.querySelector<HTMLElement>("[data-for='b.md']");
+  expect([titles(), line?.querySelector(".t-gone button")?.hasAttribute("disabled"), line?.querySelector("[role=alert]")?.textContent ?? null]).toEqual([[], false, "That did not go through. Try again."]);
+  made.refused.delete("b.md");
+  document.querySelector<HTMLButtonElement>(".t-gone button")!.click();
+  await settle();
+  expect([titles(), document.querySelector(".t-gone"), made.held.get("b.md")!.text.includes("\ndone: ")]).toEqual([["Restock the blue kettle?"], null, false]);
+});
+
+for (const how of ["dismiss", "tick"] as const) it(`draws a card answered or finished elsewhere as its file has it at a ${how}: nothing said done, no 撤销, nothing written`, async () => {
+  const text = how === "dismiss" ? ASK("Restock the blue kettle?") : TELL("Storage fees rose");
+  const made = open({ "b.md": text });
+  await settle();
+  // Another tab answers or finishes the card before this page hears of it.
+  const other = text.replace("---\n", `---\ndone: ${how === "dismiss" ? "answered" : "read"}\ndoneAt: 2026-12-16T09:40:00.000Z\n${how === "dismiss" ? 'answer: "From second tab"\n' : ""}`);
+  made.held.set("b.md", { text: other, modified: 9_000 });
+  const writes = made.asked.filter(([verb]) => verb === "write").length;
+  markOf("b.md").click();
+  await settle();
+  expect([titles(), heard(), document.querySelector(".t-gone"), made.asked.filter(([verb]) => verb === "write").length - writes, made.held.get("b.md")!.text]).toEqual([[], "", null, 0, other]);
+});
+
+it("takes back at 撤销 only a dismissal its fresh read still finds, and draws any other mark as its file has it", async () => {
+  const made = open({ "b.md": ASK("Restock the blue kettle?") });
+  await settle();
+  markOf("b.md").click();
+  await settle();
+  // Another tab took it back and answered it meanwhile.
+  const other = `---\ntitle: Restock the blue kettle?\nasks: true\ndone: answered\ndoneAt: 2026-12-16T09:41:00.000Z\nanswer: "From second tab"\n---\nWords?\n`;
+  made.held.set("b.md", { text: other, modified: 9_100 });
+  document.querySelector<HTMLButtonElement>(".t-gone button")!.click();
+  await settle();
+  expect([titles(), document.querySelector(".t-gone"), heard(), made.held.get("b.md")!.text]).toEqual([[], null, "", other]);
+});

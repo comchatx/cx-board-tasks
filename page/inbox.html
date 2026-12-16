@@ -722,9 +722,9 @@
   async function mark(c, how, answer, answers) {
     const now = await board.read(c.file);
     // A card another hand answered, finished or dismissed first stands as that hand left it: the first mark holds, and this one writes nothing.
-    if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
+    if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return false; }
     // An answer is written only onto the questions it answers: a file whose questions are others by now stands as the disk has it.
-    if (answers !== undefined && JSON.stringify(readCard(c.file, c.modified, now).form) !== JSON.stringify(c.form)) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return; }
+    if (answers !== undefined && JSON.stringify(readCard(c.file, c.modified, now).form) !== JSON.stringify(c.form)) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return false; }
     const text = stamped(marked(now, { done: how, at: Date.now(), answer, answers }), c.at);
     const wrote = await board.write(c.file, text);
     mine.add(c.file);
@@ -732,6 +732,7 @@
     // A card done needs no opened mark; 撤销 gives it back.
     if (seen(c)) seenDone.add(c.file);
     S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+    return true;
   }
   /** The card as the press leaves it, drawn at the press: its time stays the file's, so a read before the write lands keeps it. */
   const moved = (c, how, answer, answers) => S.cards.set(c.file, readCard(c.file, c.modified, stamped(marked(c.text, { done: how, at: Date.now(), answer, answers }), c.at)));
@@ -743,7 +744,8 @@
     draw(); focusAfter(at + 1);
     // The card leaves, and is said done, once its write has answered; one that was not written stays, and says so.
     let kept = false;
-    try { await mark(c, "read"); kept = true; } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    // A mark another hand made first stands as the file has it, and nothing is said of this press.
+    try { kept = await mark(c, "read"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
     over(c.file);
     leave(c.file, kept ? W.said.read() : undefined);
   }
@@ -853,7 +855,7 @@
     under(c.file);
     draw(); focusAfter(at + 1);
     let kept = false;
-    try { await mark(c, "dismissed"); kept = true; } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    try { kept = await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
     over(c.file);
     // 撤销 stands where the card stood, for a dismissal that was kept.
     if (kept) S.gone.set(c.file, { title: c.title, at: waiting().filter((one) => before(one, c) < 0).length });
@@ -864,18 +866,31 @@
   async function undo(file) {
     if (S.busy.has(file)) return;
     S.back.add(file);
+    S.unkept.delete(file);
     const c = S.cards.get(file);
     S.busy.add(file);
     draw();
+    // The fresh read decides: a dismissal it still finds is taken back; any other mark stands as the file has it, and the line goes.
+    // Refused, the line and its 撤销 stay, with the failure said on it.
+    let gone = true;
     if (c !== undefined) {
-      try { const text = stamped(marked(await board.read(file), undefined), c.at); const wrote = await board.write(file, text); mine.add(file); own.set(file, wrote.modified); if (seenDone.delete(file)) { opened.set(file, wrote.modified); keepOpened(); } S.cards.set(file, readCard(file, wrote.modified, text)); sayIt(W.said.back()); } catch { /* it stays done */ }
+      try {
+        const now = await board.read(file), found = readCard(file, c.modified, now);
+        if (found.done !== "dismissed") S.cards.set(file, found);
+        else {
+          const text = stamped(marked(now, undefined), c.at), wrote = await board.write(file, text);
+          mine.add(file); own.set(file, wrote.modified);
+          if (seenDone.delete(file)) { opened.set(file, wrote.modified); keepOpened(); }
+          S.cards.set(file, readCard(file, wrote.modified, text)); sayIt(W.said.back());
+        }
+      } catch { gone = false; S.unkept.add(file); S.back.delete(file); }
     }
-    S.gone.delete(file);
-    S.asking.delete(file);
+    if (gone) { S.gone.delete(file); S.asking.delete(file); }
     S.busy.delete(file);
     draw();
-    document.getElementById(idOf(file))?.focus();
+    (gone ? document.getElementById(idOf(file)) : document.querySelector(`[data-for="${CSS.escape(file)}"] button`))?.focus();
   }
+
 
   /** A level chosen by the seller is written into the card's file, as a press's mark is; the card moves to where its level puts it and the keyboard goes with it. */
   async function relevel(c, level) {
@@ -1164,10 +1179,11 @@
     if (c === undefined || text === "") return;
     if (!(await answer(c, text))) throw new Error("unsent");
   } })).get(file);
-  const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), Kit.lang].join("|"), () => goneOf(file));
+  const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), S.unkept.has(file), Kit.lang].join("|"), () => goneOf(file));
   function goneOf(file) {
     const { title } = S.gone.get(file);
-    return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))));
+    return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))),
+      S.unkept.has(file) && h("p", { class: "t-fail", role: "alert" }, W.unkept()));
   }
   /** A view's top bar, its two presses and its one button, drawn whatever the count of cards. */
   const top = (view, button, cards) => keep(`top:${view}`, [S.menu, P.by, P.in, Kit.lang, srcKey(cards)].join("|"), () => h("div", { class: "t-top" }, controls(cards), button()));
