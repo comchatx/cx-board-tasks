@@ -258,7 +258,13 @@
   .t-ctls:has(.t-src) { row-gap: var(--space-2); }
   /* On the second row the third press has the page's whole width: 已处理 stands on the first alone. `--t-past` is what it takes there. */
   .t-src.t-below { flex: 0 0 calc(100% + var(--t-past)); min-width: 0; max-width: none; }
-  .t-menu.t-srcs { min-width: 13rem; max-width: min(22rem, calc(100vw - 2 * var(--space-6))); max-height: 21rem; overflow-y: auto; }
+  /* With large text, where the name would still be cut on that row, the key wraps inside itself: the tile and the name on a second line
+     under 来源：, the name cut there with … where it is longer than that line. At the board's own text size nothing here applies. */
+  .t-src.t-two > .t-sortbtn { flex: 1 1 auto; }
+  .t-src.t-two .t-says { flex: 1 1 auto; flex-wrap: wrap; row-gap: var(--space-1); }
+  .t-src.t-two .t-says > .t-label { flex: 1 0 calc(100% - 1rem - var(--space-2)); }
+  .t-src.t-two .t-says > .t-from { flex: 1 1 0; }
+  .t-menu.t-srcs { min-width: min(13rem, calc(100vw - 2 * var(--space-6))); max-width: min(22rem, calc(100vw - 2 * var(--space-6))); max-height: 21rem; overflow-y: auto; }
   .t-menu.t-srcs button { flex: none; }
   .t-menu.t-srcs button > .t-n { margin-inline-start: auto; padding-inline-start: var(--space-4); color: var(--quiet); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
 </style>
@@ -1322,7 +1328,23 @@
   }
   // The count the board holds, set once it is answered; one refused is asked again at the next drawing.
   let counted, counting;
+  // The board takes a page out of sight by giving it no room, and says nothing to it. A frame from another site so hidden hears no
+  // `resize` and no ResizeObserver, but its root reads 0 wide while its timers still run (once a second). So while leaving has something to
+  // undo (a source chosen, cards opened and held in place), and only then, the root's width is read twice a second; at 0 the source goes
+  // and the held cards with it, once, so the seller who comes back sees every card in its place. Two tabs side by side leave it in sight,
+  // and a press in the chat is not leaving: both keep it.
+  let leaving = null;
+  function watchLeaving() {
+    if (S.src === undefined && stay.size === 0) { clearInterval(leaving); leaving = null; return; }
+    leaving ??= setInterval(() => {
+      if (document.documentElement.getBoundingClientRect().width !== 0) return;
+      clearInterval(leaving);
+      leaving = null;
+      S.src = undefined; S.menu = undefined; stay.clear(); draw();
+    }, 500);
+  }
   function draw() {
+    watchLeaving();
     // The Inbox draws nothing until its first read is whole; a card's own tab draws the card the board handed it.
     if (!S.ready && S.view !== "card") { page.replaceChildren(status); return; }
     const typing = document.activeElement?.matches?.(".t-card input, .t-card textarea") ? document.activeElement : undefined;
@@ -1344,16 +1366,27 @@
     // A source's name cut with … says itself whole under a pointer (a list's row, a column's head; the press's own tip holds it).
     for (const name of page.querySelectorAll(".t-srcs .t-from, .t-parthead .t-from")) { if (name.scrollWidth > name.clientWidth) name.title = name.textContent; else name.removeAttribute("title"); }
     // The third press on a row of its own runs under 已处理 to the page's edge, so a name is cut only where the page is too narrow for it.
+    // It takes that row where it has wrapped, and, with large text, where on the first row its source's name would be cut.
     const third = page.querySelector(".t-src");
     if (third) {
-      third.classList.remove("t-below");
-      const row = third.parentElement, past = page.querySelector(".t-top > .t-quiet");
-      if (past && third.offsetTop > row.firstElementChild.offsetTop) { third.style.setProperty("--t-past", `${past.getBoundingClientRect().right - row.getBoundingClientRect().right + 6}px`); third.classList.add("t-below"); }
+      third.classList.remove("t-below", "t-two");
+      const row = third.parentElement, past = page.querySelector(".t-top > .t-quiet"), name = third.querySelector(".t-says > .t-from");
+      // Large text: the board's root above its own 16 px. At the board's own size the key is laid out as signed.
+      const large = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16;
+      const cut = large && name !== null && name.scrollWidth > name.clientWidth + 0.5;
+      if (past && (third.offsetTop > row.firstElementChild.offsetTop || cut)) { third.style.setProperty("--t-past", `${past.getBoundingClientRect().right - row.getBoundingClientRect().right + 6}px`); third.classList.add("t-below");
+        if (large && name !== null && name.scrollWidth > name.clientWidth + 0.5) third.classList.add("t-two");
+      }
     }
     // The board's frame is as tall as the page, so a page of one or two cards is made as tall as the open list of sources.
     const listed = document.getElementById("sort-src-menu");
-    // The list keeps inside the board: where it would pass the page's right edge it is drawn that much further left.
-    if (listed) { listed.style.marginLeft = ""; const over = listed.getBoundingClientRect().right - (page.getBoundingClientRect().right - 8); if (over > 0) listed.style.marginLeft = `${-Math.ceil(over)}px`; }
+    // The list keeps inside the page: where it would pass the page's right edge it is drawn that much further left, never past its left edge.
+    if (listed) {
+      listed.style.marginLeft = "";
+      const box = listed.getBoundingClientRect(), edges = page.getBoundingClientRect();
+      const over = Math.min(box.right - (edges.right - 8), box.left - edges.left);
+      if (over > 0) listed.style.marginLeft = `${-Math.ceil(over)}px`;
+    }
     page.style.minHeight = listed ? `${Math.ceil(listed.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 8)}px` : "";
     // The card's own tab holds no count of the Inbox's.
     if (S.view === "card") return;
@@ -1379,12 +1412,6 @@
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());
-  // The board takes a page out of sight by giving it no room, and says nothing to it; Chrome sends such a frame no `resize`, but its root's
-  // size is seen to go to 0. At that moment the source in force goes, so the seller who comes back sees every card, with no filtered list
-  // drawn first. Two tabs side by side leave it in sight, and the source stands.
-  new ResizeObserver(([seen]) => {
-    if (seen.contentRect.width === 0 && S.src !== undefined) { S.src = undefined; S.menu = undefined; stay.clear(); draw(); }
-  }).observe(document.documentElement);
   // A press anywhere else shuts a press's menu.
   addEventListener("click", (event) => {
     if (S.menu !== undefined && !event.target.closest?.(".t-sort")) { S.menu = undefined; draw(); }

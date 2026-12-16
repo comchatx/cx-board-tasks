@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+// The stand-in DOM lays nothing out and reads every box 0 wide: the page's root is read as a board in sight leaves it.
+beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
 
 const ROOT = process.cwd();
 const PAGE = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
@@ -162,30 +165,18 @@ it("in Chinese, prints 来源： before the source and says none is left against
   expect([document.querySelector(".t-left .t-whose")!.textContent, document.querySelector(".t-left button")!.textContent]).toEqual(["定时任务暂无待处理", "查看全部 3 条"]);
 });
 
-it("clears the source in the moment the board takes the page out of sight, so it comes back showing every card; a page left in sight keeps it", async () => {
-  // Chrome sends a frame put out of layout no `resize`; what it sees is its root's size going to 0, by a ResizeObserver.
-  const watching: ((seen: { contentRect: { width: number } }[]) => void)[] = [];
-  const Real = window.ResizeObserver;
-  Object.defineProperty(window, "ResizeObserver", { configurable: true, writable: true, value: class {
-    constructor(private readonly told: (seen: { contentRect: { width: number } }[]) => void) {}
-    observe(target: Element): void { if (target === document.documentElement) watching.push(this.told); }
-    unobserve(): void {}
-    disconnect(): void {}
-  } });
-  try {
-    open(FILES);
-    await settle();
-    await choose("Amazon Buy Box Guard");
-    window.dispatchEvent(new Event("resize"));
-    for (const told of watching) told([{ contentRect: { width: 400 } }]);
-    await settle();
-    expect(titles()).toEqual(["Buy Box lost", "Floor price"]);
-    for (const told of watching) told([{ contentRect: { width: 0 } }]);
-    await settle();
-    expect([watching.length, titles(), press()!.getAttribute("aria-label")]).toEqual([1, ["Buy Box lost", "Floor price", "Stock counted", "Storage fees rose"], "Source: All"]);
-  } finally {
-    Object.defineProperty(window, "ResizeObserver", { configurable: true, writable: true, value: Real });
-  }
+it("clears the source when the board takes the page out of sight, its root read 0 wide, so it comes back showing every card; a page left in sight keeps it", async () => {
+  // The root as laid out: the stand-in DOM lays nothing out, so the test says how wide the board leaves the page.
+  let wide = 400;
+  document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: wide, bottom: 800, width: wide, height: 800, toJSON: () => ({}) }) as DOMRect;
+  open(FILES);
+  await settle();
+  await choose("Amazon Buy Box Guard");
+  await new Promise((done) => setTimeout(done, 1100));
+  expect(titles()).toEqual(["Buy Box lost", "Floor price"]);
+  wide = 0;
+  await new Promise((done) => setTimeout(done, 600));
+  expect([titles(), press()!.getAttribute("aria-label")]).toEqual([["Buy Box lost", "Floor price", "Stock counted", "Storage fees rose"], "Source: All"]);
 });
 
 it("a card the board brings from another source clears the source and comes forward with the keyboard on it; one of the source in force leaves it", async () => {
