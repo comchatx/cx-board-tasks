@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { inflateSync } from "node:zlib";
 
 /** Where Chrome is, `CHROME_PATH` first: the places macOS and Linux put it. */
 export function chromeAt(): string | undefined {
@@ -73,6 +74,22 @@ export async function chrome(path: string, width = 800, height = 600, scale = 1)
       // Enter types a return, as a keyboard's does, which is what presses a button.
       await on("Input.dispatchKeyEvent", { type: key === "Enter" ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}) });
       await on("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+    },
+    /** The colour drawn at one point of the window, as [red, green, blue]: a 1 px PNG, whose one row any filter leaves as drawn. */
+    colour: async (x: number, y: number): Promise<number[]> => {
+      const { data } = await on("Page.captureScreenshot", { format: "png", clip: { x, y, width: 1, height: 1, scale: 1 } }) as { data: string };
+      const png = Buffer.from(data, "base64");
+      const chunks: Buffer[] = [];
+      let kind = 0;
+      for (let at = 8; at < png.length; ) {
+        const length = png.readUInt32BE(at), type = png.toString("ascii", at + 4, at + 8), body = png.subarray(at + 8, at + 8 + length);
+        if (type === "IHDR") kind = body[9]!;
+        if (type === "IDAT") chunks.push(body);
+        at += 12 + length;
+      }
+      const row = inflateSync(Buffer.concat(chunks));
+      if (kind !== 2 && kind !== 6) throw new Error(`PNG colour type ${String(kind)}`);
+      return [row[1]!, row[2]!, row[3]!];
     },
     /** The whole page as drawn, as PNG bytes, however far it runs below the window. */
     shot: async (): Promise<Buffer> => {

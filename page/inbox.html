@@ -13,7 +13,9 @@
   `inbox-opened.json`. The board opens a card on a tab of its own with this page, and hands it the card's file.
 -->
 <style>
-  body.kit { container-type: inline-size; }
+  /* The columns are measured on a box inside the body: a body that is a container keeps its ground from reaching the canvas, and the
+     frame under a short page would show white in the dark theme. */
+  .t-room { container-type: inline-size; }
   /* The page is one width from its first draw, whatever the cards and the picks, so the presses at its head do not move; the columns
      under them keep 40rem each and start at the page's left. Nothing is drawn across a column or between columns. */
   #page { max-width: calc(120rem + 2 * var(--space-7)); margin: 0 auto; }
@@ -262,7 +264,7 @@
 </style>
 </head>
 <body class="kit">
-<div class="kit-page" id="page"></div>
+<div class="t-room"><div class="kit-page" id="page"></div></div>
 <script>
 (() => {
   "use strict";
