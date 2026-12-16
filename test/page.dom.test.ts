@@ -779,7 +779,7 @@ it("draws the two presses and the columns in both views with no card, one card o
   document.querySelector<HTMLButtonElement>("#sort-by")!.click();
   document.querySelectorAll<HTMLButtonElement>("#sort-by-menu [role=menuitemradio]")[2]!.click();
   await settle();
-  expect([one.held.get("inbox.json")?.text, presses(), document.querySelector(".t-heads"), cards()]).toEqual(['{"by":"time","in":"level"}\n', ["Grouping: Date", "Ordering: Urgency"], document.getElementById("page"), ["Storage fees rose tells"]]);
+  expect([one.held.get("inbox.json")?.text, presses(), document.querySelector(".t-heads"), cards()]).toEqual(['{"by":"time","in":"level","ins":{}}\n', ["Grouping: Date", "Ordering: Urgency"], document.getElementById("page"), ["Storage fees rose tells"]]);
   one.board.write.mockClear();
   const made = open({ "a.md": LEVELED("Hot", 3), "b.md": LEVELED("Cold", 1, true), "c.md": LEVELED("Warm", 2) });
   await settle();
@@ -791,7 +791,7 @@ it("draws the two presses and the columns in both views with no card, one card o
   await settle();
   expect(heads()).toEqual(["Very urgent1", "Urgent1", "Routine1"]);
   expect([...document.querySelectorAll(".t-sortbtn")].map((press) => press.getAttribute("aria-label"))).toEqual(["Grouping: Urgency", "Ordering: Newest"]);
-  expect(made.held.get("inbox.json")?.text).toBe('{"by":"level","in":"time"}\n');
+  expect(made.held.get("inbox.json")?.text).toBe('{"by":"level","in":"time","ins":{}}\n');
   expect(cards()).toEqual(["Hot tells", "Warm tells", "Cold asks"]);
   const again = open({ "a.md": LEVELED("Hot", 3), "b.md": LEVELED("Cold", 1, true), "inbox.json": '{"by":"time","in":"kind"}\n' });
   await settle();
@@ -1323,7 +1323,7 @@ it("groups by whether a card was opened, unread first, and orders by it, the unr
   document.querySelectorAll<HTMLButtonElement>("#sort-by-menu [role=menuitemradio]")[3]!.click();
   await settle();
   expect([[...document.querySelectorAll(".t-heads h2, .t-col > h2")].map((one) => one.textContent), cards()]).toEqual([["Unread2", "Read1"], ["Third tells", "Storage fees rose tells", "Second tells"]]);
-  expect(made.held.get("inbox.json")!.text).toBe('{"by":"read","in":"level"}\n');
+  expect(made.held.get("inbox.json")!.text).toBe('{"by":"read","in":"level","ins":{}}\n');
   document.querySelector<HTMLButtonElement>("#sort-by")!.click();
   document.querySelectorAll<HTMLButtonElement>("#sort-by-menu [role=menuitemradio]")[0]!.click();
   document.querySelector<HTMLButtonElement>("#sort-in")!.click();
@@ -1332,6 +1332,38 @@ it("groups by whether a card was opened, unread first, and orders by it, the unr
   ways.find((one) => one.textContent === "Unread")!.click();
   await settle();
   expect(cards()).toEqual(["Third tells", "Storage fees rose tells", "Second tells"]);
+});
+
+it("brings back with each grouping the ordering the seller chose under it, kept in inbox.json beside the pair in force a page that knows only the pair reads", async () => {
+  const made = open({ "a.md": TELL, "b.md": "---\ntitle: Second\n---\ny\n", "inbox-opened.json": '{"b.md":1001}\n' });
+  await settle();
+  const presses = (): (string | null)[] => [...document.querySelectorAll(".t-sortbtn")].map((press) => press.getAttribute("aria-label"));
+  const pick = async (menu: "by" | "in", name: string): Promise<void> => {
+    document.querySelector<HTMLButtonElement>(`#sort-${menu}`)!.click();
+    [...document.querySelectorAll<HTMLElement>(`#sort-${menu}-menu [role=menuitemradio]`)].find((one) => one.textContent === name)!.click();
+    await settle();
+  };
+  await pick("in", "Unread");
+  await pick("by", "Unread");
+  // Ordered by unread while grouped by it means nothing: the grouping's own ordering stands in for it.
+  expect(presses()).toEqual(["Grouping: Unread", "Ordering: Urgency"]);
+  await pick("by", "Type");
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Unread"]);
+  await pick("by", "Date");
+  await pick("in", "Type");
+  await pick("by", "Type");
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Unread"]);
+  await pick("by", "Date");
+  expect(presses()).toEqual(["Grouping: Date", "Ordering: Type"]);
+  const kept = JSON.parse(made.held.get("inbox.json")!.text);
+  expect(kept).toEqual({ by: "time", in: "kind", ins: { kind: "read", time: "kind" } });
+  // A later page reads it whole; one whose file holds only the pair, as an older page writes it, reads the pair.
+  open({ "a.md": TELL, "inbox.json": `${JSON.stringify({ ...kept, by: "kind", in: "level" })}\n` });
+  await settle();
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Unread"]);
+  open({ "a.md": TELL, "inbox.json": '{"by":"kind","in":"time"}\n' });
+  await settle();
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Newest"]);
 });
 
 it("keeps a card opened at its title where it stood under 类型 and 未读, its dot gone, until a press of the ordering or 已处理 takes the order again", async () => {

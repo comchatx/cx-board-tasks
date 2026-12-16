@@ -443,19 +443,22 @@
   const WAYS = ["kind", "level", "time", "read"], IN_FOR = { kind: "level", level: "time", time: "level", read: "level" };
   const KEYS = { kind: ["asks", "tells"], level: ["3", "2", "1"], time: ["today", "three", "older"], read: ["new", "seen"] };
   const PICKS = "inbox.json";
-  const P = { by: "kind", in: "level" };
+  // Each grouping keeps the sorting the seller chose under it (`ins`); `in` is the one in force, so a page that knows only `by` and `in`
+  // reads the file as before.
+  const P = { by: "kind", in: "level", ins: {} };
   function readPicks(text) {
     const kept = json(text);
     if (!WAYS.includes(kept?.by)) return;
     P.by = kept.by;
-    P.in = WAYS.includes(kept.in) && kept.in !== kept.by ? kept.in : IN_FOR[kept.by];
+    P.ins = Object.fromEntries(Object.entries(kept.ins ?? {}).filter(([by, sort]) => WAYS.includes(by) && WAYS.includes(sort) && sort !== by));
+    P.in = P.ins[P.by] ?? (WAYS.includes(kept.in) && kept.in !== kept.by ? kept.in : IN_FOR[kept.by]);
   }
   // Read beside the tab's first read, never before it; a tab without the file, or one it cannot read, has the default pairing.
   const picked = board.read(PICKS).then(readPicks, () => {});
   function choose(pick, to) {
     stay.clear();
-    if (pick === "by") { P.by = to; if (P.in === to) P.in = IN_FOR[to]; } else P.in = to;
-    void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in })}\n`).catch(() => {});
+    if (pick === "by") { P.by = to; P.in = P.ins[to] ?? (P.in === to ? IN_FOR[to] : P.in); } else { P.in = to; P.ins[P.by] = to; }
+    void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in, ins: P.ins })}\n`).catch(() => {});
   }
 
   // ---- Where a card came from ----
