@@ -365,11 +365,11 @@ it("brings a card back as it was when its mark is not written, saying on it that
   await settle();
   made.refuse["write"] = ["unavailable", "unavailable"];
   cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
-  expect(cards()).toEqual(["Restock the blue kettle? asks"]);
+  expect(cards()).toEqual(["Restock the blue kettle? asks", "Storage fees rose tells"]);
   await settle();
   expect([cards(), document.querySelector(".t-fail")?.textContent]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], "That did not go through. Try again."]);
   cardOf("b.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
-  expect(document.querySelector(".t-gone")).not.toBeNull();
+  expect(document.querySelector(".t-gone")).toBeNull();
   await settle();
   expect([cards(), document.querySelector(".t-gone"), cardOf("b.md").querySelector(".t-fail")?.textContent]).toEqual([["Restock the blue kettle? asks", "Storage fees rose tells"], null, "That did not go through. Try again."]);
   made.refuse["send"] = ["unavailable"];
@@ -426,10 +426,10 @@ it("keeps a card whose mark failed while a reload was out, and does not list it 
   expect(cards()).toEqual(BOTH);
 });
 
-it("does not list a card as done while its mark is out as a reload ends, and leaves the done list as it was for its own press once written", async () => {
+it("keeps a card whose mark is out in its place as a reload ends, lists it nowhere as done, and leaves the done list as it was for its own press once written", async () => {
   const { made, fail, go } = await pressedInAReload();
   await go();
-  expect([cards(), listedDone(made)]).toEqual([["Restock the blue kettle? asks"], {}]);
+  expect([cards(), listedDone(made)]).toEqual([BOTH, {}]);
   await fail();
   expect([cards(), listedDone(made)]).toEqual([BOTH, {}]);
   made.board.write.mockImplementation(async (file: string, text: string) => { const modified = 5000; made.held.set(file, { text, modified }); return { modified, size: text.length }; });
@@ -575,7 +575,7 @@ it("keeps the words the seller selected selected, in their direction, when the p
   expect([active.selectionStart, active.selectionEnd, active.selectionDirection]).toEqual([1, 5, "forward"]);
 });
 
-for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" ? "does one undo for two presses while the first is on its way, its control held until it is" : `moves a card at its ${action}, before the file is written, and does it once`, async () => {
+for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" ? "does one undo for two presses while the first is on its way, its control held until it is" : `keeps a card in its place at its ${action} until the file is written, and does it once`, async () => {
   const made = open({ "a.md": action === "tick" ? TELL : ASK });
   await settle();
   if (action === "undo") { cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click(); await settle(); }
@@ -587,7 +587,7 @@ for (const action of ["tick", "dismiss", "undo"] as const) it(action === "undo" 
   const first = press();
   first.click();
   if (action === "undo") expect(press().disabled).toBe(true);
-  else expect([cards(), document.querySelector(".t-gone") !== null]).toEqual([[], action === "dismiss"]);
+  else expect([cards().length, document.querySelector(".t-gone") !== null]).toEqual([1, false]);
   first.click();
   expect(made.board.read).toHaveBeenCalledTimes(action === "undo" ? 1 : 0);
   g.release();
@@ -1080,14 +1080,15 @@ it("draws the skill's own yes or no as a confirm, its question with Yes and No, 
   for (const word of ["The blue kettle's price", "Lower the price of the blue kettle to $24.99?", "It sells"]) expect(whole).toContain(word);
 });
 
-it("takes out at a press that card's element alone: every other card stays the element it was", async () => {
+it("takes out, once its press is written, that card's element alone: every other card stays the element it was", async () => {
   open({ "a.md": TELL, "b.md": "---\ntitle: Second\n---\ny\n", "c.md": "---\ntitle: Third\n---\nz\n", "d.md": ASK });
   await settle();
   const stay = ["b.md", "c.md", "d.md"];
   const before = stay.map(cardOf);
   cardOf("a.md").querySelector<HTMLButtonElement>(".t-mark:not(.t-copy)")!.click();
-  expect(cardOf("a.md")).toBeNull();
+  expect(cardOf("a.md")).not.toBeNull();
   await settle();
+  expect(cardOf("a.md")).toBeNull();
   document.querySelector<HTMLButtonElement>(`.t-card[data-file="d.md"] .t-mark:not(.t-copy)`)!.click();
   await settle();
   expect([cardOf("a.md"), cardOf("d.md"), ...stay.slice(0, 2).map((file, at) => cardOf(file) === before[at])]).toEqual([null, null, true, true]);
