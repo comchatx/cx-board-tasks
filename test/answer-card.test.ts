@@ -94,6 +94,14 @@ it("keeps the answer as it was under a title that does not say its line letter f
   expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n**Stock is low**\n\n40 left.\n"]);
 });
 
+it("keeps the indent of a code line under the title, taking only whole blank lines from the body's start", () => {
+  expect(settle([[user("Show the literal Markdown reference syntax"), said("Example:\n\n    [report]: reports/final.csv")]])).toEqual([
+    "---\nasked: [\"Show the literal Markdown reference syntax\"]\ntitle: \"Example:\"\n---\n\n    [report]: reports/final.csv\n",
+  ]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("?"), said("\n\n    indented first\n")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"indented first\"\n---\n\n    indented first\n"]);
+});
+
 it("labels no answer the board cannot read whole, nor one with a picture the card cannot hold; the card is left all the same", () => {
   const big = `Big\n\n${"x".repeat(5 * 1024 * 1024)}`;
   expect(settle([[user("?"), said(big)]])).toHaveLength(1);
