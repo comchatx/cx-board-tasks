@@ -779,7 +779,7 @@ it("draws the two presses and the columns in both views with no card, one card o
   document.querySelector<HTMLButtonElement>("#sort-by")!.click();
   document.querySelectorAll<HTMLButtonElement>("#sort-by-menu [role=menuitemradio]")[2]!.click();
   await settle();
-  expect([one.held.get("inbox.json")?.text, presses(), document.querySelector(".t-heads"), cards()]).toEqual(['{"by":"time","in":"level"}\n', ["Grouping: Date", "Ordering: Urgency"], document.getElementById("page"), ["Storage fees rose tells"]]);
+  expect([one.held.get("inbox.json")?.text, presses(), document.querySelector(".t-heads"), cards()]).toEqual(['{"by":"time","in":"level","ins":{}}\n', ["Grouping: Date", "Ordering: Urgency"], document.getElementById("page"), ["Storage fees rose tells"]]);
   one.board.write.mockClear();
   const made = open({ "a.md": LEVELED("Hot", 3), "b.md": LEVELED("Cold", 1, true), "c.md": LEVELED("Warm", 2) });
   await settle();
@@ -791,7 +791,7 @@ it("draws the two presses and the columns in both views with no card, one card o
   await settle();
   expect(heads()).toEqual(["Very urgent1", "Urgent1", "Routine1"]);
   expect([...document.querySelectorAll(".t-sortbtn")].map((press) => press.getAttribute("aria-label"))).toEqual(["Grouping: Urgency", "Ordering: Newest"]);
-  expect(made.held.get("inbox.json")?.text).toBe('{"by":"level","in":"time"}\n');
+  expect(made.held.get("inbox.json")?.text).toBe('{"by":"level","in":"time","ins":{}}\n');
   expect(cards()).toEqual(["Hot tells", "Warm tells", "Cold asks"]);
   const again = open({ "a.md": LEVELED("Hot", 3), "b.md": LEVELED("Cold", 1, true), "inbox.json": '{"by":"time","in":"kind"}\n' });
   await settle();
@@ -1323,7 +1323,7 @@ it("groups by whether a card was opened, unread first, and orders by it, the unr
   document.querySelectorAll<HTMLButtonElement>("#sort-by-menu [role=menuitemradio]")[3]!.click();
   await settle();
   expect([[...document.querySelectorAll(".t-heads h2, .t-col > h2")].map((one) => one.textContent), cards()]).toEqual([["Unread2", "Read1"], ["Third tells", "Storage fees rose tells", "Second tells"]]);
-  expect(made.held.get("inbox.json")!.text).toBe('{"by":"read","in":"level"}\n');
+  expect(made.held.get("inbox.json")!.text).toBe('{"by":"read","in":"level","ins":{}}\n');
   document.querySelector<HTMLButtonElement>("#sort-by")!.click();
   document.querySelectorAll<HTMLButtonElement>("#sort-by-menu [role=menuitemradio]")[0]!.click();
   document.querySelector<HTMLButtonElement>("#sort-in")!.click();
@@ -1332,6 +1332,38 @@ it("groups by whether a card was opened, unread first, and orders by it, the unr
   ways.find((one) => one.textContent === "Unread")!.click();
   await settle();
   expect(cards()).toEqual(["Third tells", "Storage fees rose tells", "Second tells"]);
+});
+
+it("brings back with each grouping the ordering the seller chose under it, kept in inbox.json beside the pair in force a page that knows only the pair reads", async () => {
+  const made = open({ "a.md": TELL, "b.md": "---\ntitle: Second\n---\ny\n", "inbox-opened.json": '{"b.md":1001}\n' });
+  await settle();
+  const presses = (): (string | null)[] => [...document.querySelectorAll(".t-sortbtn")].map((press) => press.getAttribute("aria-label"));
+  const pick = async (menu: "by" | "in", name: string): Promise<void> => {
+    document.querySelector<HTMLButtonElement>(`#sort-${menu}`)!.click();
+    [...document.querySelectorAll<HTMLElement>(`#sort-${menu}-menu [role=menuitemradio]`)].find((one) => one.textContent === name)!.click();
+    await settle();
+  };
+  await pick("in", "Unread");
+  await pick("by", "Unread");
+  // Ordered by unread while grouped by it means nothing: the grouping's own ordering stands in for it.
+  expect(presses()).toEqual(["Grouping: Unread", "Ordering: Urgency"]);
+  await pick("by", "Type");
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Unread"]);
+  await pick("by", "Date");
+  await pick("in", "Type");
+  await pick("by", "Type");
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Unread"]);
+  await pick("by", "Date");
+  expect(presses()).toEqual(["Grouping: Date", "Ordering: Type"]);
+  const kept = JSON.parse(made.held.get("inbox.json")!.text);
+  expect(kept).toEqual({ by: "time", in: "kind", ins: { kind: "read", time: "kind" } });
+  // A later page reads it whole; one whose file holds only the pair, as an older page writes it, reads the pair.
+  open({ "a.md": TELL, "inbox.json": `${JSON.stringify({ ...kept, by: "kind", in: "level" })}\n` });
+  await settle();
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Unread"]);
+  open({ "a.md": TELL, "inbox.json": '{"by":"kind","in":"time"}\n' });
+  await settle();
+  expect(presses()).toEqual(["Grouping: Type", "Ordering: Newest"]);
 });
 
 it("keeps a card opened at its title where it stood under 类型 and 未读, its dot gone, until a press of the ordering or 已处理 takes the order again", async () => {
@@ -1646,4 +1678,150 @@ it("names by their letter a member the board gives no name, in both languages: t
     await settle();
     expect(document.querySelector(".t-yours")!.textContent).toBe(`S${colon}Yes`);
   }
+});
+
+const ASKED = "---\nasked: [\"How many blue kettles are left?\",\"And the red one?\"]\ntitle: \"40 and 12\"\n---\n\nBlue 40, red 12.\n";
+const endedCard = (ended: string, extra = ""): string => `---\nasked: ["Count the red kettles"]\nended: "${ended}"\n${extra}title: "Count the red kettles"\n---\n`;
+
+it("draws what the seller asked over the card's title, a line a question, each said to a screen reader after 「你问：」; a card with none draws no line", async () => {
+  open({ "a.md": ASKED, "b.md": TELL }, "zh");
+  await settle();
+  const lines = [...cardOf("a.md").querySelectorAll(".t-qs > .t-q")];
+  expect(lines.map((one) => one.textContent)).toEqual(["你问：How many blue kettles are left?", "你问：And the red one?"]);
+  expect([lines[0]!.querySelector(".t-hide")!.textContent, cardOf("a.md").firstElementChild!.className, cardOf("a.md").getAttribute("style"), cardOf("b.md").querySelector(".t-qs")]).toEqual(["你问：", "t-qs", "--t-qn: 2", null]);
+  expect(cardOf("a.md").querySelector(".entry-title")!.textContent).toBe("40 and 12");
+});
+
+it("draws a card with no answer as the chat said that run: the question its title, the chat's line its words, 重试 after a Stop or an error and no key after an answer cut short or a conversation too long; no 引用 or 复制", async () => {
+  open({ "s.md": endedCard("stopped"), "e.md": endedCard("error"), "c.md": endedCard("cut"), "t.md": endedCard("tooLong", "model: \"Big One\"\n") }, "zh");
+  await settle();
+  const said = (file: string) => [cardOf(file).querySelector(".entry-title")!.textContent, cardOf(file).querySelector(".t-ended-words")!.textContent, [...cardOf(file).querySelectorAll(".t-keys button")].map((one) => one.textContent), cardOf(file).querySelector(".t-quote, .t-copy"), cardOf(file).querySelector(".t-qs")];
+  expect(["s.md", "e.md", "c.md", "t.md"].map(said)).toEqual([
+    ["Count the red kettles", "已停止", ["重试"], null, null],
+    ["Count the red kettles", "出错，已停止", ["重试"], null, null],
+    ["Count the red kettles", "回答过长，已截断。", [], null, null],
+    ["Count the red kettles", "对话长度已超出 Big One 的上限。", [], null, null],
+  ]);
+  expect(cardOf("s.md").querySelector(".t-keys button")!.getAttribute("aria-label")).toBe("重试“Count the red kettles”");
+});
+
+it("draws a card whose ended it does not know as a card of its title, with no line and no key", async () => {
+  open({ "x.md": endedCard("later") });
+  await settle();
+  expect([cardOf("x.md").querySelector(".entry-title")!.textContent, cardOf("x.md").querySelector(".t-ended-words, .t-keys"), cardOf("x.md").querySelectorAll(".t-q").length]).toEqual(["Count the red kettles", null, 0]);
+});
+
+it("draws the card of an empty answer as its question alone: no line over the title, no words, no 重试, its ✓ as any card that tells", async () => {
+  open({ "q.md": "---\nasked: [\"Which one?\",\"the red\"]\ntitle: \"Which one? the red\"\n---\n" });
+  await settle();
+  expect([cardOf("q.md").querySelector(".entry-title")!.textContent, cardOf("q.md").querySelector(".t-qs, .t-ended-words, .t-keys"), cardOf("q.md").querySelector(".t-mark:not(.t-copy):not(.t-quote)")!.getAttribute("aria-label")]).toEqual(["Which one? the red", null, "Mark as done “Which one? the red”"]);
+});
+
+it("重试 sends what the seller asked again as their own message, with no card named, and the card goes to 已处理", async () => {
+  const made = open({ "s.md": "---\nasked: [\"Count the red kettles\",\"and the blue\"]\nended: \"stopped\"\ntitle: \"Count the red kettles and the blue\"\n---\n" });
+  await settle();
+  expect([cardOf("s.md").querySelector(".entry-title")!.textContent, cardOf("s.md").querySelector(".t-qs")]).toEqual(["Count the red kettles and the blue", null]);
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect(made.asked.filter(([verb]) => verb === "send")).toEqual([["send", "Count the red kettles\n\nand the blue", undefined]]);
+  expect([cardOf("s.md"), made.held.get("s.md")!.text]).toEqual([null, expect.stringContaining("\ndone: read\n")]);
+});
+
+it("keeps the card where 重试's words were put in the chat's box and not sent, and where the send failed, saying so", async () => {
+  const made = open({ "s.md": endedCard("error") });
+  await settle();
+  made.board.send.mockResolvedValueOnce("drafted" as never);
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect([cardOf("s.md") !== null, made.held.get("s.md")!.text.includes("done:")]).toEqual([true, false]);
+  made.refuse["send"] = ["busy"];
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect([cardOf("s.md").querySelector(".t-fail")?.textContent, made.held.get("s.md")!.text.includes("done:")]).toEqual(["Your answer was not sent.", false]);
+});
+
+it("in 已处理 draws no count until every card it counts is read, then the counts; the rows come as they are read", async () => {
+  const files = Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`d${String(n).padStart(2, "0")}.md`, `---\ntitle: Done ${n}\ndone: read\ndoneAt: ${ago(24)}\n---\nx\n`]));
+  const first = open({ "a.md": TELL, ...files });
+  await settle();
+  const made = open({ "a.md": TELL, ...files, "inbox-done.json": first.held.get("inbox-done.json")!.text });
+  await settle();
+  const read = made.board.read.getMockImplementation()!;
+  let release: () => void = () => {};
+  const rest = new Promise<void>((done) => { release = done; });
+  let reads = 0;
+  made.board.read.mockImplementation(async (file) => { if (file.startsWith("d") && reads++ >= 16) await rest; return await read(file); });
+  const counts = (): string[] => [...document.querySelectorAll(".t-part:not(.t-none) .bp-head .t-n")].map((one) => one.textContent ?? "");
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect([document.querySelectorAll(".t-done").length, counts()]).toEqual([16, []]);
+  // A head whose count waits has its name alone: nothing drawn in the count's place.
+  expect([...document.querySelectorAll(".bp-head")].filter((one) => /false|undefined/.test(one.textContent ?? "")).length).toBe(0);
+  release();
+  await settle();
+  expect([document.querySelectorAll(".t-done").length, counts()]).toEqual([20, ["20"]]);
+});
+
+it("offers 重试 only while the board says the chat would offer its own: none at `again: false`, back when it turns, and offered where the board says nothing", async () => {
+  const made = open({ "s.md": endedCard("stopped") });
+  await settle();
+  const keys = (): number => cardOf("s.md").querySelectorAll(".t-keys button").length;
+  expect(keys()).toBe(1);
+  Object.assign(made.board.context, { again: false });
+  made.tell("context");
+  await settle();
+  expect(keys()).toBe(0);
+  Object.assign(made.board.context, { again: true });
+  made.tell("context");
+  await settle();
+  expect(keys()).toBe(1);
+});
+
+it("says the platform's balance refusals in the chat's own words, with 重试 as after an error", async () => {
+  open({ "b.md": endedCard("balance"), "o.md": endedCard("balanceOff") }, "zh");
+  await settle();
+  const said = (file: string) => [cardOf(file).querySelector(".t-ended-words")!.textContent, cardOf(file).querySelectorAll(".t-keys button").length];
+  expect([said("b.md"), said("o.md")]).toEqual([["余额不足", 1], ["已停止，这个模型未开启从余额付费。", 1]]);
+});
+
+it("重试 marks the card read first and sends after: a mark refused sends nothing, however often it is pressed", async () => {
+  const made = open({ "s.md": endedCard("error") });
+  await settle();
+  made.refuse["write"] = ["unavailable", "unavailable"];
+  for (const _ of [1, 2]) { cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click(); await settle(); }
+  expect([made.asked.filter(([verb]) => verb === "send"), cardOf("s.md").querySelector(".t-fail")?.textContent]).toEqual([[], "Your answer was not sent."]);
+  const from = made.asked.length;
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  const order = made.asked.slice(from).filter(([verb, file]) => verb === "send" || (verb === "write" && file === "s.md")).map(([verb]) => verb);
+  expect([order, cardOf("s.md")]).toEqual([["write", "send"], null]);
+});
+
+it("重试 takes its mark back where the send is refused or put in the chat's box, so the card waits again", async () => {
+  const made = open({ "s.md": endedCard("stopped") });
+  await settle();
+  made.refuse["send"] = ["busy"];
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect([cardOf("s.md").querySelector(".t-fail")?.textContent, made.held.get("s.md")!.text.includes("done:")]).toEqual(["Your answer was not sent.", false]);
+  made.board.send.mockResolvedValueOnce("drafted" as never);
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect([cardOf("s.md").querySelector(".t-fail"), made.held.get("s.md")!.text.includes("done:")]).toEqual([null, false]);
+});
+
+it("重试 sends what was sent, where the card keeps it apart from what the chat shows", async () => {
+  const made = open({ "s.md": `---\nasked: ["Why?\\n\\nsales.csv"]\nsent: ["<quote entry=\\"e1\\" at=\\"t\\">Spend up</quote>\\n\\nWhy?\\n\\n@sales.csv"]\nended: "error"\ntitle: "Why? sales.csv"\n---\n` });
+  await settle();
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect(made.asked.filter(([verb]) => verb === "send").map(([, text]) => text)).toEqual(['<quote entry="e1" at="t">Spend up</quote>\n\nWhy?\n\n@sales.csv']);
+});
+
+it("draws the question line over a card with a form, as over every other", async () => {
+  open({ "q.md": FORM(ONE).replace("---\ntitle:", "---\nasked: [\"Who should ship it?\"]\ntitle:") }, "zh");
+  await settle();
+  const card = cardOf("q.md");
+  expect(card.querySelector(".kit-asked")).not.toBeNull();
+  expect([card.classList.contains("t-asked-on"), [...card.querySelectorAll(":scope > .t-qs > .t-q")].map((one) => one.textContent)]).toEqual([true, ["你问：Who should ship it?"]]);
 });

@@ -6,6 +6,13 @@ import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRunt
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { answerCards, moveCommand, PERSON_FACTS } from "../extensions/answer-card.js";
 
+type Entry = { readonly id: string; readonly type: string; readonly targetId?: string; readonly label?: string; readonly message?: { readonly role: string; readonly stopReason?: string } };
+/** The session's labels, each as the role and the end of the entry it names, and its words. */
+const labelled = (entries: readonly Entry[]) => entries.filter((one) => one.type === "label").map((one) => {
+  const target = entries.find((other) => other.id === one.targetId);
+  return [`${target?.message?.role} ${target?.message?.stopReason}`, one.label];
+});
+
 // pi itself, in-process, on a scripted model: no vendor is called. Its own events drive the extension, a settle at a time.
 let cwd: string;
 let inbox: string;
@@ -30,7 +37,7 @@ async function session() {
 }
 const cards = (): readonly string[] => { try { return readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")).sort(); } catch { return []; } };
 
-it("leaves one card for each answer cx finishes in its own conversation, none where cx carded it itself", async () => {
+it("leaves one card for each answer cx finishes in its own conversation, beside a card cx wrote itself", async () => {
   const pi = await session();
   try {
     faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
@@ -45,7 +52,7 @@ it("leaves one card for each answer cx finishes in its own conversation, none wh
       fauxAssistantMessage([fauxText("It is in your Inbox.")]),
     ]);
     await pi.prompt("put it on a card");
-    expect(cards()).toEqual(["---\ntitle: \"Hello.\"\n---\n", "---\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n", "---\ntitle: Mine\n---\n"].sort());
+    expect(cards()).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n", "---\nasked: [\"how many?\"]\ntitle: \"Blue kettle\"\n---\n\n## Blue kettle\n\n40 are left.\n", "---\ntitle: Mine\n---\n", "---\nasked: [\"put it on a card\"]\ntitle: \"It is in your Inbox.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }
@@ -85,7 +92,7 @@ it("on pi, a run that began from a scheduled run says so on the card it leaves a
     await pi.waitForIdle();
     faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
     await pi.prompt("hi");
-    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 are left.\n", "---\ntitle: \"Hello.\"\n---\n"].sort());
+    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"It is in your Inbox.\"\n---\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n## Stock\n\n40 are left.\n", "---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }
@@ -133,5 +140,71 @@ it("on pi, a card moved to the organisation's Inbox keeps where it came from, an
   } finally {
     pi.dispose();
     delete process.env[PERSON_FACTS];
+  }
+});
+
+it("on pi, labels the answer's own entry with its card's path, and no entry where a run left no answer; the model reads no label", async () => {
+  const pi = await session();
+  try {
+    faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
+    await pi.prompt("hi");
+    faux.setResponses([fauxAssistantMessage([fauxText("Half")], { stopReason: "error", errorMessage: "boom" } as never)]);
+    await pi.prompt("how many?").catch(() => undefined);
+    let sent = "";
+    faux.setResponses([(context) => { sent = JSON.stringify(context); return fauxAssistantMessage([fauxText("40.")]); }]);
+    await pi.prompt("again");
+    const names = readdirSync(inbox).sort();
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([["assistant stop", `card:inbox/${names.find((one) => one.endsWith("-hello.md"))}`], ["assistant stop", `card:inbox/${names.find((one) => one.endsWith("-40.md"))}`]]);
+    expect(cards()).toContain("---\nasked: [\"how many?\"]\nended: \"error\"\ntitle: \"how many?\"\n---\n");
+    expect([sent.includes("Hello."), sent.includes("card:")]).toEqual([true, false]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a run the seller stops leaves a card of the question, saying it was stopped", async () => {
+  const pi = await session();
+  try {
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "sleep 5" })], { stopReason: "toolUse" })]);
+    const running = pi.prompt("count the red kettles").catch(() => undefined);
+    await new Promise((settled) => setTimeout(settled, 300));
+    await pi.abort();
+    await running;
+    await pi.waitForIdle();
+    expect(cards()).toEqual(["---\nasked: [\"count the red kettles\"]\nended: \"stopped\"\ntitle: \"count the red kettles\"\n---\n"]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, the answer's card stands beside a card cx only read and beside one it wrote by a shell from inside the board", async () => {
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(join(inbox, "old.md"), "---\ntitle: Old\n---\n");
+  const pi = await session();
+  try {
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("read", { path: join(inbox, "old.md") })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("First answer.")])]);
+    await pi.prompt("look");
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "cd board/acct-1 && echo manual > inbox/own.md" })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("It is on a card.")])]);
+    await pi.prompt("card it");
+    expect(cards()).toEqual(["---\nasked: [\"look\"]\ntitle: \"First answer.\"\n---\n", "---\ntitle: Old\n---\n", "manual\n", "---\nasked: [\"card it\"]\ntitle: \"It is on a card.\"\n---\n"].sort());
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a message the seller queued while cx answered settles with the first: one card, both questions, the last answer, the first unlabelled in the chat", async () => {
+  const pi = await session();
+  try {
+    faux.setResponses([
+      () => { void pi.followUp("and the red one?"); return fauxAssistantMessage([fauxText("40 blue.")]); },
+      fauxAssistantMessage([fauxText("12 red.")]),
+    ]);
+    await pi.prompt("how many blue?");
+    await pi.waitForIdle();
+    expect(cards()).toEqual(["---\nasked: [\"how many blue?\",\"and the red one?\"]\ntitle: \"12 red.\"\n---\n"]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[]).map(([target]) => target)).toEqual(["assistant stop"]);
+  } finally {
+    pi.dispose();
   }
 });
