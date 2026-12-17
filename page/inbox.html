@@ -947,8 +947,10 @@
   }
   /** 复制 puts the card's title and words on the clipboard and says 已复制 for a moment, to the eye and to a screen reader, as the chat's row does. */
   const COPIED_MS = 1500;
+  /** A card's title and words as one text, the title once: the words alone where they begin with it. */
+  const whole = (c) => (begins.has(c.file) ? c.body.trim() : `${c.title}\n\n${c.body.trim()}`);
   async function copy(c) {
-    const text = `${c.title}\n\n${c.body.trim()}`;
+    const text = whole(c);
     try { await navigator.clipboard.writeText(text); } catch { return; } // a board that does not let the page write the clipboard: no tick, nothing said
     S.copied = c.file;
     draw(); sayIt(W.copied());
@@ -1012,10 +1014,50 @@
       const rules = whole ? "markdown-body" : "markdown";
       const box = h("div", { ...attrs, class: `${attrs.class ?? ""} ${rules}`.trim() });
       box.innerHTML = drawn.html;
+      unsay(box, c);
       return box;
     }
     askWords(c);
-    return h("div", attrs, c.words.map((line) => h("p", { dir: "auto" }, line)));
+    const box = h("div", attrs, c.words.map((line) => h("p", { dir: "auto" }, line)));
+    unsay(box, c);
+    return box;
+  }
+  /** The cards whose drawn words begin with their title: 复制 and 引用 give their words alone, which say the title already. */
+  const begins = new Set();
+  /**
+   * What the title says is not said again under it: where the words' first block, as drawn, begins with the title letter for letter (runs
+   * of space as one), those letters go, and the block with them where nothing is left. Where a link or a picture stands in them, all stays.
+   */
+  function unsay(box, c) {
+    const first = box.firstElementChild, title = c.title;
+    begins.delete(c.file);
+    if (!first || title === "") return;
+    const walk = document.createTreeWalker(first, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    const taken = [];
+    let at = 0, space = true;
+    for (let node = walk.nextNode(); node && at < title.length; node = walk.nextNode()) {
+      if (node.nodeType === Node.ELEMENT_NODE) { if (/^(IMG|PICTURE|SVG)$/i.test(node.nodeName)) return; continue; }
+      const text = node.data;
+      let i = 0;
+      for (; i < text.length && at < title.length; i++) {
+        const blank = /\s/.test(text[i]);
+        if (blank && (space || title[at] === " ")) { if (!space && title[at] === " ") at++; space = true; continue; }
+        if (text[i] !== title[at]) return;
+        at++; space = false;
+      }
+      taken.push([node, i]);
+    }
+    if (at < title.length) return;
+    begins.add(c.file);
+    if (taken.some(([node]) => node.parentElement?.closest("a") && first.contains(node.parentElement.closest("a")))) return;
+    for (const [node, end] of taken) node.data = node.data.slice(end);
+    for (const [node] of taken) {
+      let gone = node.data === "" ? node : undefined;
+      while (gone && gone !== first) { const up = gone.parentNode; gone.remove(); gone = up !== first && up.childNodes.length === 0 ? up : undefined; }
+    }
+    if (first.textContent.trim() === "" && !first.querySelector("img, picture, svg, a")) { first.remove(); return; }
+    const rest = document.createTreeWalker(first, NodeFilter.SHOW_TEXT);
+    for (let node = rest.nextNode(); node; node = rest.nextNode()) { node.data = node.data.replace(/^\s+/, ""); if (node.data !== "") break; }
   }
   function askWords(c) {
     const drawn = S.drawn.get(c.file);
@@ -1091,7 +1133,7 @@
   const quotes = () => board.context?.quote === true;
   function quoteMark(c) {
     if (!quotes()) return undefined;
-    const text = `${c.title}\n\n${c.body.trim()}`;
+    const text = whole(c);
     return h("button", { type: "button", class: "t-mark t-quote", title: W.quote(), "aria-label": named(W.quote(), c.title),
       onclick: () => void board.quote({ text, card: c.file, title: c.title, whole: true }).catch(() => {}) }, icon(...GLYPH.quote));
   }

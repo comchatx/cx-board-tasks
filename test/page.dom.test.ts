@@ -1825,3 +1825,75 @@ it("draws the question line over a card with a form, as over every other", async
   expect(card.querySelector(".kit-asked")).not.toBeNull();
   expect([card.classList.contains("t-asked-on"), [...card.querySelectorAll(":scope > .t-qs > .t-q")].map((one) => one.textContent)]).toEqual([true, ["你问：Who should ship it?"]]);
 });
+
+/** Answers' cards as the extension writes them, the answer whole under its title, and their words as the chat's Markdown draws them. */
+const LINK = (href: string, words: string): string => `<a href="${href}" target="_blank" rel="noopener noreferrer">${words}</a>`;
+const SAID: Record<string, { title: string; body: string; html: string }> = {
+  "jack.md": { title: "这款蓝色水壶在美国站有货，售价 $24.10。", body: "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)", html: `<p>这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${LINK("https://www.amazon.com/dp/B0EXAMPLE1", "查看美国站商品页")}</p>` },
+  "ready.md": { title: "Ready.", body: "Ready. Ship now.", html: "<p>Ready. Ship now.</p>" },
+  "heading.md": { title: "Stock", body: "## Stock\n\n40 left.", html: "<h2>Stock</h2>\n<p>40 left.</p>\n" },
+  "marks.md": { title: "Stock is low for the blue kettle.", body: "**Stock is low** for the `blue kettle`. Reorder.", html: "<p><strong>Stock is low</strong> for the <code>blue kettle</code>. Reorder.</p>" },
+  "year.md": { title: "Q4 figures", body: "## 2024. Q4 figures\nSales rose.", html: "<h2>2024. Q4 figures</h2>\n<p>Sales rose.</p>\n" },
+  "up.md": { title: "Sales are up.", body: "# 2025. Sales are up.", html: "<h1>2025. Sales are up.</h1>\n" },
+  "sku.md": { title: "Here is the label.", body: "Here is the label. [SKU]: B012345678", html: "<p>Here is the label. [SKU]: B012345678</p>" },
+  "deal.md": { title: "See below.", body: "See below. [Amazon]: https://example.org/deal", html: `<p>See below. [Amazon]: ${LINK("https://example.org/deal", "https://example.org/deal")}</p>` },
+  "ref.md": { title: "[Open][ref]", body: "[Open][ref]\n\n[ref]: https://example.org/item", html: `<p>${LINK("https://example.org/item", "Open")}</p>` },
+  "inlink.md": { title: "See the U.S. page for it.", body: "See [the U.S. page](https://example.org/p) for it. It is $24.10.", html: `<p>See ${LINK("https://example.org/p", "the U.S. page")} for it. It is $24.10.</p>` },
+};
+const filed = (one: { title: string; body: string }): string => `---\ntitle: ${JSON.stringify(one.title)}\n---\n\n${one.body}\n`;
+function said(locale = "en", context: Record<string, unknown> = {}): Board {
+  const html = new Map(Object.values(SAID).map((one) => [one.body, one.html]));
+  return open(Object.fromEntries(Object.entries(SAID).map(([file, one]) => [file, filed(one)])), locale, {
+    markdown: vi.fn(async (text: string) => html.get(text.trim()) ?? null),
+    context: { theme: "light", locale, width: 400, quote: false, ...context },
+  });
+}
+/** A card's words as drawn, and the addresses of the links among them. */
+const drawnWords = (file: string, where = ".t-words"): [string, string[]] => {
+  const box = cardOf(file).querySelector(where)!;
+  return [box.textContent!.replace(/\s+/g, " ").trim(), [...box.querySelectorAll("a")].map((one) => one.getAttribute("href")!)];
+};
+
+it("draws an answer's words under its title without the title's own words at their start, and keeps every other word and link", async () => {
+  said();
+  await settle();
+  expect(drawnWords("jack.md")).toEqual(["库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页", ["https://www.amazon.com/dp/B0EXAMPLE1"]]);
+  expect(drawnWords("ready.md")).toEqual(["Ship now.", []]);
+  expect(drawnWords("heading.md")).toEqual(["40 left.", []]);
+  expect(drawnWords("marks.md")).toEqual(["Reorder.", []]);
+  expect(cardOf("heading.md").querySelector(".t-words h2")).toBeNull();
+  // Words that do not begin with the title, or a title that a link stands in, are drawn as they are.
+  expect(drawnWords("year.md")).toEqual(["2024. Q4 figures Sales rose.", []]);
+  expect(drawnWords("up.md")).toEqual(["2025. Sales are up.", []]);
+  expect(drawnWords("sku.md")).toEqual(["[SKU]: B012345678", []]);
+  expect(drawnWords("deal.md")).toEqual(["[Amazon]: https://example.org/deal", ["https://example.org/deal"]]);
+  expect(drawnWords("ref.md")).toEqual(["Open", ["https://example.org/item"]]);
+  expect(drawnWords("inlink.md")).toEqual(["See the U.S. page for it. It is $24.10.", ["https://example.org/p"]]);
+});
+
+it("draws the whole card's words without the title's own words too, the file left as written", async () => {
+  const made = said();
+  await settle();
+  made.tell("file", { file: "jack.md", modified: made.held.get("jack.md")!.modified, text: made.held.get("jack.md")!.text });
+  await settle();
+  expect(drawnWords("jack.md", ".t-page-words")).toEqual(["库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页", ["https://www.amazon.com/dp/B0EXAMPLE1"]]);
+  expect(made.held.get("jack.md")!.text).toBe(filed(SAID["jack.md"]!));
+});
+
+it("copies and quotes an answer's card with its title said once, and a card whose words do not begin with its title as before", async () => {
+  const writeText = vi.fn(async (_text: string) => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const quote = vi.fn(async (_given: unknown) => "quoted");
+  const made = said("en", { quote: true });
+  Object.assign(made.board, { quote });
+  made.tell("context", made.board.context);
+  await settle();
+  for (const file of ["jack.md", "ref.md", "inlink.md"]) {
+    cardOf(file).querySelector<HTMLButtonElement>(".t-copy")!.click();
+    cardOf(file).querySelector<HTMLButtonElement>(".t-quote")!.click();
+    await settle();
+  }
+  const { jack, ref, inlink } = { jack: SAID["jack.md"]!, ref: SAID["ref.md"]!, inlink: SAID["inlink.md"]! };
+  expect(writeText.mock.calls.map(([text]) => text)).toEqual([jack.body, `${ref.title}\n\n${ref.body}`, inlink.body]);
+  expect(quote.mock.calls.map(([given]) => (given as { text: string }).text)).toEqual([jack.body, `${ref.title}\n\n${ref.body}`, inlink.body]);
+});
