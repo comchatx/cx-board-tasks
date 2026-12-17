@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { SAID } from "./said.js";
+import { cardFile, SAID } from "./said.js";
 import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp, TAB } from "../extensions/answer-card.js";
 
 type Handler = (event: Record<string, unknown>, ctx: Record<string, unknown>) => void;
@@ -57,7 +57,7 @@ function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted =
 
 it("leaves the run's finished answer as a card that tells, under the person's Inbox, named by the board's rule", () => {
   expect(settle([[user("How many are left?"), called("bash", { command: "ls" }), result("bash"), said("40 are left.\n\nAt 6 a day, about 7 days.")]])).toEqual([
-    "---\nasked: [\"How many are left?\"]\ntitle: \"40 are left.\"\nbegins: true\n---\n\n40 are left.\n\nAt 6 a day, about 7 days.\n",
+    "---\nasked: [\"How many are left?\"]\ntitle: \"40 are left.\"\n---\n\nAt 6 a day, about 7 days.\n",
   ]);
   expect(readdirSync(join(person, "inbox"))).toEqual(["20261203-090507-40-are-left.md"]);
 });
@@ -69,16 +69,16 @@ it("takes the answer's own first heading as its title, the rest left as cx wrote
 });
 
 it("leaves a one-line answer as a card of its title alone", () => {
-  expect(settle([[user("thanks"), said("You're welcome.")]])).toEqual(["---\nasked: [\"thanks\"]\ntitle: \"You're welcome.\"\nbegins: true\n---\n\nYou're welcome.\n"]);
+  expect(settle([[user("thanks"), said("You're welcome.")]])).toEqual(["---\nasked: [\"thanks\"]\ntitle: \"You're welcome.\"\n---\n"]);
 });
 
 it("leaves one card for a settle of several runs, the last run's answer, with each message the seller sent in them", () => {
-  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"Second answer.\"\nbegins: true\n---\n\nSecond answer.\n"]);
+  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"Second answer.\"\n---\n"]);
 });
 
 it("bounds only a card's file name, by bytes, with room for its number and ending; a long word stays whole in the title", () => {
   const long = "A".repeat(300);
-  expect(settle([[user("?"), said(long)]])).toEqual([`---\nasked: ["?"]\ntitle: "${long}"\nbegins: true\n---\n\n${long}\n`]);
+  expect(settle([[user("?"), said(long)]])).toEqual([`---\nasked: ["?"]\ntitle: "${long}"\n---\n`]);
   expect(readdirSync(join(person, TAB))).toEqual([`20261203-090507-${"a".repeat(64)}.md`]);
   rmSync(join(person, TAB), { recursive: true });
   expect(settle([[user(long), said("Half", "aborted")]], true)).toEqual([`---\nasked: ["${long}"]\nended: "stopped"\ntitle: "${long}"\n---\n`]);
@@ -90,14 +90,14 @@ it("keeps the answer as it was under a title that does not say its line letter f
     expect(settle([[user("?"), said(answer)]])[0], answer).toMatch(new RegExp(`\\n---\\n\\n${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n$`));
   }
   rmSync(join(person, TAB), { recursive: true });
-  expect(settle([[user("?"), said("Stock is low\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\nbegins: true\n---\n\nStock is low\n\n40 left.\n"]);
+  expect(settle([[user("?"), said("Stock is low\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n40 left.\n"]);
   rmSync(join(person, TAB), { recursive: true });
-  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\nbegins: true\n---\n\n**Stock is low**\n\n40 left.\n"]);
+  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n**Stock is low**\n\n40 left.\n"]);
 });
 
 it("keeps the indent of a code line under the title, taking only whole blank lines from the body's start", () => {
   expect(settle([[user("Show the literal Markdown reference syntax"), said("Example:\n\n    [report]: reports/final.csv")]])).toEqual([
-    "---\nasked: [\"Show the literal Markdown reference syntax\"]\ntitle: \"Example:\"\nbegins: true\n---\n\nExample:\n\n    [report]: reports/final.csv\n",
+    "---\nasked: [\"Show the literal Markdown reference syntax\"]\ntitle: \"Example:\"\n---\n\n    [report]: reports/final.csv\n",
   ]);
   rmSync(join(person, TAB), { recursive: true });
   expect(settle([[user("?"), said("\n\n    indented first\n")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"indented first\"\n---\n\n    indented first\n"]);
@@ -122,14 +122,14 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
   const alone = '<quote entry="e1" at="2026-12-17T01:00:00Z">ACOS rose to 23%</quote>';
   const fromPage = 'Count them\n\n<board from="inbox" card="inbox/a.md"></board>';
   expect(settle([[user(quoted), user(fromPage), said("40.")]])).toEqual([
-    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\ntitle: "40."\nbegins: true\n---\n\n40.\n`,
+    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\ntitle: "40."\n---\n`,
   ]);
   rmSync(join(person, TAB), { recursive: true });
   // A quote alone shows its words, and 重试 sends it as it went.
   expect(settle([[user(alone), said("", "error")]])).toEqual([`---\nasked: ["ACOS rose to 23%"]\nsent: ${JSON.stringify([alone])}\nended: "error"\ntitle: "ACOS rose to 23%"\n---\n`]);
   rmSync(join(person, TAB), { recursive: true });
   expect(settle([[user("<skill name=\"demo\" location=\"/s/demo/SKILL.md\">\nInstructions\n</skill>\n\nplease"), said("Done.")]], false, () => {}, false, undefined, ["/skill:demo please"])).toEqual([
-    "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\nbegins: true\n---\n\nDone.\n",
+    "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\n---\n",
   ]);
 });
 it("leaves a card for a run the seller stopped: the question its title, and how it ended", () => {
@@ -175,11 +175,11 @@ it("labels the answer's own entry with its card's path on the board, naming no p
 });
 
 it("keeps both questions of a run where the seller sent a second while cx worked", () => {
-  expect(settle([[user("How many are left?"), called("bash", { command: "ls" }), result("bash"), user("And the red one?"), said("40 and 12.")]])).toEqual(["---\nasked: [\"How many are left?\",\"And the red one?\"]\ntitle: \"40 and 12.\"\nbegins: true\n---\n\n40 and 12.\n"]);
+  expect(settle([[user("How many are left?"), called("bash", { command: "ls" }), result("bash"), user("And the red one?"), said("40 and 12.")]])).toEqual(["---\nasked: [\"How many are left?\",\"And the red one?\"]\ntitle: \"40 and 12.\"\n---\n"]);
 });
 
 it("leaves a greeting's answer as a card with the greeting it answered, and labels it", () => {
-  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello!\"\nbegins: true\n---\n\nHello! What shall I look at?\n"]);
+  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello!\"\n---\n\nHello! What shall I look at?\n"]);
   expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello.md"]]);
 });
 
@@ -211,14 +211,14 @@ it("leaves the answer's card every time: beside a card cx wrote, by any tool, a 
     rmSync(inbox, { recursive: true, force: true });
     mkdirSync(inbox, { recursive: true });
     expect(settle([[user("a"), call, result("x"), said(reply)]], false, wrote).filter((text) => text.includes("asked:")), `${JSON.stringify(call)} ${reply}`).toEqual([
-      reply === "" ? "---\nasked: [\"a\"]\ntitle: \"a\"\n---\n" : `---\nasked: ["a"]\ntitle: ${JSON.stringify(reply)}\nbegins: true\n---\n\n${reply}\n`,
+      reply === "" ? "---\nasked: [\"a\"]\ntitle: \"a\"\n---\n" : `---\nasked: ["a"]\ntitle: ${JSON.stringify(reply)}\n---\n`,
     ]);
   }
 });
 
 it("leaves one card for the turn the helper's result wakes, as for any answer, asking nothing: pi-subagents wakes cx by a message of its own", () => {
   expect(settle([[{ role: "custom", customType: "subagent-result", content: "The helper finished.", display: true }, said("## Restock plan\n\nSend 120 of the blue kettle by 20 December.")]])).toEqual([
-    "---\ntitle: \"Restock plan\"\nbegins: true\n---\n\n## Restock plan\n\nSend 120 of the blue kettle by 20 December.\n",
+    "---\ntitle: \"Restock plan\"\n---\n\n## Restock plan\n\nSend 120 of the blue kettle by 20 December.\n",
   ]);
 });
 
@@ -258,7 +258,7 @@ it("reads the answer from pi's own message shapes", () => {
 });
 
 it("draws a title without the Markdown marks its first line carries", () => {
-  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\nbegins: true\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
+  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
   expect(cardOf("- *First*, reorder from [Supplier A](https://example.com/a).").title).toBe("First, reorder from Supplier A.");
   expect(cardOf("> 1. ~~Old~~ __new__ price").title).toBe("Old new price");
   expect(cardOf("snake_case_name stays").title).toBe("snake_case_name stays");
@@ -266,7 +266,7 @@ it("draws a title without the Markdown marks its first line carries", () => {
 
 it("takes the first heading's words as the title, its marks dropped, and leaves the words the Inbox would show", () => {
   expect(cardOf("Intro line.\n\n## Blue kettle stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n## Blue kettle stock\n\n- 40 left\n" });
-  expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\nbegins: true\n---\n\n## **Blue kettle** stock\n\n- 40 left\n");
+  expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n## **Blue kettle** stock\n\n- 40 left\n");
 });
 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
@@ -279,11 +279,11 @@ const titled = (answer: string): readonly [string, string] => { const card = car
 
 it("takes the first sentence of the first line with words as the title, by the words' own language, and keeps the answer whole under it", () => {
   expect(titled("这款水壶有货。还剩 40 件。")).toEqual(["这款水壶有货。", "这款水壶有货。还剩 40 件。\n"]);
-  expect(titled("这款水壶有货，还剩 40 件")).toEqual(["这款水壶有货，还剩 40 件", "这款水壶有货，还剩 40 件\n"]);
+  expect(titled("这款水壶有货，还剩 40 件")).toEqual(["这款水壶有货，还剩 40 件", ""]);
   expect(titled("The U.S. store sells it at $24.10 since version 0.6.2 of the listing. Reorder by Friday.")[0]).toBe("The U.S. store sells it at $24.10 since version 0.6.2 of the listing.");
   expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now.", "- Reorder 40 now. The price holds.\n- Check the red kettle.\n"]);
   expect(titled("1. Reorder 40 now.\n2. Check the red kettle.")[0]).toBe("Reorder 40 now.");
-  expect(titled("Done.")).toEqual(["Done.", "Done.\n"]);
+  expect(titled("Done.")).toEqual(["Done.", ""]);
   expect(titled("**库存不足。**这款水壶还剩 4 件。")[0]).toBe("库存不足。");
   const link = "[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
   expect(titled(`这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${link}`)[0]).toBe("这款蓝色水壶在美国站有货，售价 $24.10。");
@@ -331,9 +331,9 @@ it("moves a card from the person's Inbox to the organisation's, by another numbe
 });
 
 it("a run that began from a scheduled run leaves its card saying cx-schedule; a run of the seller's says nothing", () => {
-  expect(settle([[scheduled("Check the stock."), said("40 are left.")]])).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"40 are left.\"\nbegins: true\n---\n\n40 are left.\n"]);
+  expect(settle([[scheduled("Check the stock."), said("40 are left.")]])).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"40 are left.\"\n---\n"]);
   rmSync(join(person, "inbox"), { recursive: true });
-  expect(settle([[user("Check the stock."), said("40 are left.")]])).toEqual(["---\nasked: [\"Check the stock.\"]\ntitle: \"40 are left.\"\nbegins: true\n---\n\n40 are left.\n"]);
+  expect(settle([[user("Check the stock."), said("40 are left.")]])).toEqual(["---\nasked: [\"Check the stock.\"]\ntitle: \"40 are left.\"\n---\n"]);
 });
 
 it("in a scheduled run, a card new in the Inbox that the run wrote, by write or by a shell, is given cx-schedule where it has no from; one that names its source, or that no tool of the run wrote, is left", () => {
@@ -368,12 +368,12 @@ it("in a scheduled run, a card that stood before the run keeps its source, wheth
 });
 
 it("names the source first in the card's head, and gives a source to an answer with no line of words", () => {
-  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\nbegins: true\n---\n\n## Stock\n\n40 left.\n");
+  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n## Stock\n\n40 left.\n");
   expect(cardOf("---", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\n---\n---\n");
-  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\nbegins: true\n---\n\n## Stock\n" });
-  expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\nbegins: true\n---\n\nStock\n" });
+  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n\n## Stock\n" });
+  expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
 });
 
-it("writes each answer's card as the Inbox's tests draw it: the whole answer, its first sentence as the title, and `begins` where the title is its first line's", () => {
-  for (const one of SAID) expect(cardOf(one.answer).text, one.answer).toBe(one.card);
+it("writes each answer's card as the Inbox's tests draw it: the first sentence as the title, and the answer whole under it but for a first line that is the title as written", () => {
+  for (const one of SAID) expect(cardOf(one.answer), one.answer).toEqual({ title: one.title, text: cardFile(one) });
 });

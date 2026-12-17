@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { JACK, OLD, SAID } from "./said.js";
+import { cardFile, SAID } from "./said.js";
 
 // The stand-in DOM lays nothing out and reads every box 0 wide: the page's root is read as a board in sight leaves it.
 beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
@@ -1827,75 +1827,46 @@ it("draws the question line over a card with a form, as over every other", async
   expect([card.classList.contains("t-asked-on"), [...card.querySelectorAll(":scope > .t-qs > .t-q")].map((one) => one.textContent)]).toEqual([true, ["你问：Who should ship it?"]]);
 });
 
-const fileOf = (answer: string): string => `a${String(SAID.findIndex((one) => one.answer === answer))}.md`;
-function said(locale = "en", context: Record<string, unknown> = {}): Board {
-  const drawn = new Map([...SAID.map((one) => [one.answer, one.drawn] as const), ...Object.values(OLD).map((one) => [one.card.replace(/^---\n[\s\S]*?\n---\n/, "").trim(), one.drawn] as const)]);
-  return open({ ...Object.fromEntries(SAID.map((one) => [fileOf(one.answer), one.card])), ...Object.fromEntries(Object.entries(OLD).map(([file, one]) => [file, one.card])) }, locale, {
+const fileOf = (n: number): string => `said-${String(n)}.md`;
+/** The answers' cards as the extension writes them, drawn as the chat's Markdown draws their words. */
+function answers(context: Record<string, unknown> = {}): Board {
+  const drawn = new Map(SAID.map((one) => [one.words, one.drawn] as const));
+  return open(Object.fromEntries(SAID.map((one, n) => [fileOf(n), cardFile(one)])), "en", {
     markdown: vi.fn(async (text: string) => drawn.get(text.trim()) ?? null),
-    context: { theme: "light", locale, width: 400, quote: false, ...context },
+    context: { theme: "light", locale: "en", width: 400, quote: false, ...context },
   });
 }
-/** A card's words as drawn, and the addresses of the links among them. */
-const drawnWords = (file: string, where = ".t-words"): [string, string[]] => {
-  const box = cardOf(file).querySelector(where)!;
-  return [box.textContent!.replace(/\s+/g, " ").trim(), [...box.querySelectorAll("a")].map((one) => one.getAttribute("href")!)];
-};
+const shown = (card: HTMLElement, where: string): string => card.querySelector(where)!.textContent!.replace(/\s+/g, " ").trim();
 
-it("draws an answer's words under its title without the title's own words at their start, on the writer's word, and keeps every other word and link", async () => {
-  said();
+it("draws an answer's card with its first sentence as the title and every word of the answer under it, closed and open", async () => {
+  const made = answers();
   await settle();
   await settle();
-  const words = (answer: string) => drawnWords(fileOf(answer));
-  expect(words(JACK)).toEqual(["库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页", ["https://www.amazon.com/dp/B0EXAMPLE1"]]);
-  expect(words("Ready. Ship now.")).toEqual(["Ship now.", []]);
-  expect(words("## Stock\n\n40 left.")).toEqual(["40 left.", []]);
-  expect(cardOf(fileOf("## Stock\n\n40 left.")).querySelector(".t-words h2")).toBeNull();
-  expect(words("**Stock is low** for the `blue kettle`. Reorder.")).toEqual(["Reorder.", []]);
-  expect(words("10\n100 units shipped.")).toEqual(["100 units shipped.", []]);
-  expect(words("Stock\nStockholm is out.")).toEqual(["Stockholm is out.", []]);
-  // Words that do not begin with the title, or a title that a link stands in, are drawn as they are.
-  expect(words("## 2024. Q4 figures\nSales rose.")).toEqual(["2024. Q4 figures Sales rose.", []]);
-  expect(words("# 2025. Sales are up.")).toEqual(["2025. Sales are up.", []]);
-  expect(words("Here is the label. [SKU]: B012345678")).toEqual(["[SKU]: B012345678", []]);
-  expect(words("See below. [Amazon]: https://example.org/deal")).toEqual(["[Amazon]: https://example.org/deal", ["https://example.org/deal"]]);
-  expect(words("[Open][ref]\n\n[ref]: https://example.org/item")).toEqual(["Open", ["https://example.org/item"]]);
-  expect(words("See [the U.S. page](https://example.org/p) for it. It is $24.10.")).toEqual(["See the U.S. page for it. It is $24.10.", ["https://example.org/p"]]);
-  // Cards that do not say `begins`, those written before among them, are drawn exactly as they are.
-  expect([drawnWords("old-10.md")[0], drawnWords("old-stock.md")[0], drawnWords("old-uk.md")[0], drawnWords("old-092.md")[0]]).toEqual(["100 units shipped.", "Stockholm is out.", "UK orders ship today.", ""]);
-});
-
-it("draws the whole card's words without the title's own words too, the file left as written", async () => {
-  const made = said();
-  await settle();
-  for (const answer of [JACK, "10\n100 units shipped."]) {
-    const file = fileOf(answer);
-    made.tell("file", { file, modified: made.held.get(file)!.modified, text: made.held.get(file)!.text });
-    await settle();
-    await settle();
-    expect(made.held.get(file)!.text).toBe(SAID.find((one) => one.answer === answer)!.card);
+  for (const [n, one] of SAID.entries()) {
+    expect([cardOf(fileOf(n)).querySelector(".entry-title")!.textContent, shown(cardOf(fileOf(n)), ".t-words")], one.answer).toEqual([one.title, one.shown]);
   }
-  expect(drawnWords(fileOf("10\n100 units shipped."), ".t-page-words")).toEqual(["100 units shipped.", []]);
-  made.tell("file", { file: "old-10.md", modified: made.held.get("old-10.md")!.modified, text: OLD["old-10.md"]!.card });
-  await settle();
-  await settle();
-  expect(drawnWords("old-10.md", ".t-page-words")).toEqual(["100 units shipped.", []]);
+  expect([...cardOf(fileOf(0)).querySelectorAll(".t-words a")].map((one) => one.getAttribute("href"))).toEqual(["https://www.amazon.com/dp/B0EXAMPLE1"]);
+  for (const n of [0, 7, 11]) {
+    made.tell("file", { file: fileOf(n), modified: made.held.get(fileOf(n))!.modified, text: made.held.get(fileOf(n))!.text });
+    await settle();
+    await settle();
+    expect([shown(cardOf(fileOf(n)), ".t-page-title"), shown(cardOf(fileOf(n)), ".t-page-words")]).toEqual([SAID[n]!.title, SAID[n]!.shown]);
+  }
 });
 
-it("copies and quotes an answer's card with its title said once, and every other card's title and words as before", async () => {
+it("copies and quotes an answer's card as its title and every word under it", async () => {
   const writeText = vi.fn(async (_text: string) => undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   const quote = vi.fn(async (_given: unknown) => "quoted");
-  const made = said("en", { quote: true });
+  const made = answers({ quote: true });
   Object.assign(made.board, { quote });
-  made.tell("context", made.board.context);
   await settle();
-  const files = [fileOf(JACK), fileOf("UK\nUK orders ship today."), fileOf("[Open][ref]\n\n[ref]: https://example.org/item"), "old-uk.md", "old-10.md"];
-  for (const file of files) {
-    cardOf(file).querySelector<HTMLButtonElement>(".t-copy")!.click();
-    cardOf(file).querySelector<HTMLButtonElement>(".t-quote")!.click();
+  for (const n of SAID.keys()) {
+    cardOf(fileOf(n)).querySelector<HTMLButtonElement>(".t-copy")!.click();
+    cardOf(fileOf(n)).querySelector<HTMLButtonElement>(".t-quote")!.click();
     await settle();
   }
-  const given = [JACK, "UK\nUK orders ship today.", "[Open][ref]\n\n[ref]: https://example.org/item", "UK\n\nUK orders ship today.", "10\n\n100 units shipped."];
+  const given = SAID.map((one) => `${one.title}\n\n${one.words}`);
   expect(writeText.mock.calls.map(([text]) => text)).toEqual(given);
   expect(quote.mock.calls.map(([one]) => (one as { text: string }).text)).toEqual(given);
 });
