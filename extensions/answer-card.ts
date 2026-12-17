@@ -37,13 +37,16 @@ export function organizationDir(facts: string | undefined = process.env[PERSON_F
   return named === undefined || named.trim() === "" ? undefined : named.trim();
 }
 
+/** Words with the blank lines before them and the blanks after them gone; the spaces before the first word stay, as a code line's indent. */
+const unblank = (words: string): string => words.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+
 const parts = (message: Message): readonly Part[] => (typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content ?? []);
 
 /** The answer a run ends with, as cx wrote it: its last reply, where that reply finished with words. */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
-  const text = parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join("").trim();
+  const text = unblank(parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join(""));
   return text === "" ? undefined : text;
 }
 
@@ -163,8 +166,8 @@ function parted(answer: string): { readonly title: string; readonly words: strin
   if (at < 0) return undefined;
   const title = plain(lines[at]!);
   const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
-  const words = rest.join("\n").trim();
-  return { title, words, whole: at === 0 && lines[0]!.trim() === title };
+  const words = unblank(rest.join("\n"));
+  return { title, words, whole: at === 0 && lines[0]!.trimEnd() === title };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */
