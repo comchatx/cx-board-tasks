@@ -73,17 +73,15 @@ export function plain(line: string): string {
 }
 
 /**
- * The card's file: the answer's first heading is its title, else the first sentence of its first line with words, each as plain words;
- * the rest is its words as cx wrote them. Its head names where it came from where `from` is given, and nothing else of the package's own.
+ * The card's file: the whole answer as cx wrote it, under a title: its first heading, else the first sentence of its first line with
+ * words, as plain words. `begins` says the words begin with that title, so the Inbox draws it once. Its head names where it came from where
+ * `from` is given, and nothing else of the package's own.
  */
 export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
-  const card = parted(answer);
+  const card = titleOf(answer);
   const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${askedHead(asked)}`;
   if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
-  // Unless the answer's first line is its title as written, the whole answer stands under the title: the file holds the answer as it came,
-  // and the Inbox says the title once where the words it draws begin with it.
-  const words = card.whole ? card.words : answer;
-  return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
+  return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n${card.begins ? "begins: true\n" : ""}---\n\n${answer}\n` };
 }
 
 /** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again. */
@@ -176,12 +174,13 @@ function sentenceEnd(words: string): number {
   return words.length;
 }
 
+const CODE = /^(?: {4}|\t)/;
+
 /**
- * The answer's title and the words under it, and whether the answer's first line, as written, is the title letter for letter and holds
- * no bracket: only then does `cardOf` leave the line out of the card's words. The first heading is the title, else the first sentence of the first line with
- * words. None where no line has words.
+ * The answer's title, and whether the answer begins with it: its first line holds the title, and is no line of code. The first heading is
+ * the title, else the first sentence of the first line with words. None where no line has words.
  */
-function parted(answer: string): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
+function titleOf(answer: string): { readonly title: string; readonly begins: boolean } | undefined {
   const lines = answer.split(/\r?\n/);
   const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
   const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
@@ -189,9 +188,7 @@ function parted(answer: string): { readonly title: string; readonly words: strin
   const line = lines[at]!;
   const lead = LEAD.exec(line)![0];
   const title = heading >= 0 ? plain(line) : plain(line.slice(0, lead.length + sentenceEnd(line.slice(lead.length))));
-  const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
-  // A line with a bracket may be a reference link, which reads as plain words but draws as a link: it stays in the words.
-  return { title, words: unblank(rest.join("\n")), whole: at === 0 && lines[0]!.trimEnd() === title && !line.includes("[") };
+  return { title, begins: at === 0 && !CODE.test(line) };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */

@@ -446,6 +446,8 @@
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
       from: keys.get("from") ?? "", // The package that wrote the card; none is cx with no plugin behind it
+      // Its writer says its words begin with its title (`begins: true`): the page draws the title once. No other card says so.
+      begins: keys.get("begins") === "true" && keys.has("title"),
     };
   }
   /**
@@ -947,8 +949,8 @@
   }
   /** 复制 puts the card's title and words on the clipboard and says 已复制 for a moment, to the eye and to a screen reader, as the chat's row does. */
   const COPIED_MS = 1500;
-  /** A card's title and words as one text, the title once: the words alone where they begin with it. */
-  const whole = (c) => (begins.has(c.file) ? c.body.trim() : `${c.title}\n\n${c.body.trim()}`);
+  /** A card's title and words as one text, the title once: the words as they are where they begin with it (`begins`). */
+  const whole = (c) => (c.begins ? c.body.trim() : `${c.title}\n\n${c.body.trim()}`);
   async function copy(c) {
     const text = whole(c);
     try { await navigator.clipboard.writeText(text); } catch { return; } // a board that does not let the page write the clipboard: no tick, nothing said
@@ -1022,16 +1024,14 @@
     unsay(box, c);
     return box;
   }
-  /** The cards whose drawn words begin with their title: 复制 and 引用 give their words alone, which say the title already. */
-  const begins = new Set();
   /**
-   * What the title says is not said again under it: where the words' first block, as drawn, begins with the title letter for letter (runs
-   * of space as one), those letters go, and the block with them where nothing is left. Where a link or a picture stands in them, all stays.
+   * What the title says is not said again under it, on a card whose writer says its words begin with the title (`begins`): the title's
+   * letters go from the start of the words' first block as drawn (runs of space as one), and the block with them where nothing is left.
+   * Where a link or a picture stands in them, or the drawing does not begin with them, all stays. Any other card is drawn as it is.
    */
   function unsay(box, c) {
     const first = box.firstElementChild, title = c.title;
-    begins.delete(c.file);
-    if (!first || title === "") return;
+    if (!c.begins || !first || title === "") return;
     const walk = document.createTreeWalker(first, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     const taken = [];
     let at = 0, space = true;
@@ -1048,7 +1048,6 @@
       taken.push([node, i]);
     }
     if (at < title.length) return;
-    begins.add(c.file);
     if (taken.some(([node]) => node.parentElement?.closest("a") && first.contains(node.parentElement.closest("a")))) return;
     for (const [node, end] of taken) node.data = node.data.slice(end);
     for (const [node] of taken) {
