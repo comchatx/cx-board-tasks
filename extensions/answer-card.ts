@@ -178,19 +178,20 @@ function sentenceEnd(words: string): number {
 }
 
 /**
- * The answer's title and the words under it, none where no line has words. A heading is the title and the answer stays whole under it;
- * else the first sentence is, and its words are said once: they leave the card's words, but for a sentence that holds a link or a
- * picture, or a line of code, which stays as written.
+ * The answer's title and the words under it, none where no line has words. The first heading is the title, else the first sentence of
+ * the first line with words. What the title says is said once: its line or sentence leaves the card's words, but for one that holds a link
+ * or a picture, or is code, and for a heading further down, whose words stay whole so the text keeps its place.
  */
 function parted(answer: string): { readonly title: string; readonly words: string } | undefined {
   const lines = answer.split(/\r?\n/);
   const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
-  const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
+  const first = lines.findIndex((one) => plain(one) !== "");
+  const at = heading >= 0 ? heading : first;
   if (at < 0) return undefined;
   const line = lines[at]!;
-  if (heading >= 0) return { title: plain(line), words: answer };
+  if (heading > first) return { title: plain(line), words: answer };
   const lead = LEAD.exec(line)![0];
-  const end = sentenceEnd(line.slice(lead.length));
+  const end = heading >= 0 ? line.length - lead.length : sentenceEnd(line.slice(lead.length));
   const said = line.slice(lead.length, lead.length + end);
   const title = plain(said);
   if (new RegExp(LINK.source, "iu").test(said) || CODE.test(line) || lines.slice(0, at).some((one) => FENCE.test(one))) return { title, words: answer };

@@ -219,7 +219,7 @@ it("leaves the answer's card every time: beside a card cx wrote, by any tool, a 
 
 it("leaves one card for the turn the helper's result wakes, as for any answer, asking nothing: pi-subagents wakes cx by a message of its own", () => {
   expect(settle([[{ role: "custom", customType: "subagent-result", content: "The helper finished.", display: true }, said("## Restock plan\n\nSend 120 of the blue kettle by 20 December.")]])).toEqual([
-    "---\ntitle: \"Restock plan\"\n---\n\n## Restock plan\n\nSend 120 of the blue kettle by 20 December.\n",
+    "---\ntitle: \"Restock plan\"\n---\n\nSend 120 of the blue kettle by 20 December.\n",
   ]);
 });
 
@@ -267,7 +267,8 @@ it("draws a title without the Markdown marks its first line carries", () => {
 
 it("takes the first heading's words as the title, its marks dropped, and leaves the words the Inbox would show", () => {
   expect(cardOf("Intro line.\n\n## Blue kettle stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n## Blue kettle stock\n\n- 40 left\n" });
-  expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n## **Blue kettle** stock\n\n- 40 left\n");
+  expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n- 40 left\n");
+  expect(cardOf("## [Blue kettle](https://www.amazon.com/dp/B0EXAMPLE1) stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n## [Blue kettle](https://www.amazon.com/dp/B0EXAMPLE1) stock\n\n- 40 left\n");
 });
 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
@@ -366,8 +367,8 @@ it("in a scheduled run, a card that stood before the run keeps its source, wheth
 });
 
 it("names the source first in the card's head, and gives a source to an answer with no line of words", () => {
-  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n## Stock\n\n40 left.\n");
+  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 left.\n");
   expect(cardOf("---", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\n---\n---\n");
-  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n\n## Stock\n" });
+  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
   expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
 });
