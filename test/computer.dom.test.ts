@@ -174,14 +174,21 @@ it("hides a card at × only while the ask is on its way, then draws what the boa
   tell(made, [ONE]);
   await settle();
   expect(computer()).toBeNull();
+  // Kept at two files: the board reads again before it answers, so its list holds none when the ask settles.
+  tell(made, []);
   answer(undefined);
   await settle();
   expect(computer()).toBeNull();
-  // The board kept it at two files; its next list holds none, and a third file brings it back at three: the board's number decides.
-  tell(made, []);
-  await settle();
-  expect(computer()).toBeNull();
+  // A third file brings it back at three, above the two the board kept: the board's number decides.
   tell(made, [ONE]);
+  await settle();
+  expect(computer()).not.toBeNull();
+  // Kept, and a file failed again before the board answered: its list, read before the answer, holds the card, and no other comes.
+  away.mockImplementationOnce(() => new Promise((done) => { answer = done; }));
+  computer()!.querySelector<HTMLButtonElement>(".t-mark[aria-label^='Dismiss']")!.click();
+  await settle();
+  tell(made, [told({ id: ID, count: 4, files: ["reports/a.csv", "reports/b.csv", "c.csv", "d.csv"] })]);
+  answer(undefined);
   await settle();
   expect(computer()).not.toBeNull();
   away.mockImplementationOnce(async () => { throw new Error("no_press"); });

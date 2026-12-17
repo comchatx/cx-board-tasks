@@ -524,7 +524,7 @@
   /** The source the filter names them by: no package is named so. */
   const COMPUTER = " computer";
   const say = (two) => (zh() ? two.zh : two.en);
-  /** Cards whose × is on its way, and those the board kept until it next hands its cards: what it hands then decides, as it always does. */
+  /** Cards whose × is on its way: hidden until the ask settles, then the cards the board hands decide, as they always do. */
   const away = new Set();
   let handedFrom, handedMade = [];
   function handedOf() {
@@ -1208,15 +1208,16 @@
   /** Its keys, as the board hands them: 设置's place it names, or words for the message box; the one into 设置 first, main's button. */
   const handedKeys = (c) => c.keys.length > 0 && h("div", { class: "t-keys" }, c.keys.map((key, at) => h("button", { type: "button", class: at === 0 && key.name === "settings" ? "primary" : undefined,
     onclick: () => { void Promise.resolve(key.name === "settings" ? board.settings(key.place) : board.draft(say(key.text))).catch(() => {}); see(c); } }, say(key.word))));
-  /** × puts the card away for this person: it is hidden while the ask is on its way; kept, the board's next cards decide; refused, it stands again. */
+  /** × puts the card away for this person: it is hidden while the ask is on its way; settled, the board's cards decide (kept, the board has read again before it answers); refused, it stands again. */
   async function putAway(c) {
     const at = waiting().indexOf(c);
     away.add(c.file);
     draw(); focusAfter(at);
     let kept = false;
     try { await board.away(c.file); kept = true; } catch { /* refused: it stands again */ }
-    if (!kept) { away.delete(c.file); draw(); return; }
-    keptAway.add(c.file);
+    away.delete(c.file);
+    draw();
+    if (!kept) return;
     sayIt(thenNone(W.said.dismissed()));
   }
   /** A handed card among those that wait: its title opens it where it is, every file listed; its level is the board's, not the seller's. */
@@ -1694,11 +1695,7 @@
     void load();
   });
   let handedHeld = new Set(handedNow().map((c) => c.file));
-  /** Cards the board kept away and has not handed its cards since. */
-  const keptAway = new Set();
   board.on("context", () => {
-    for (const id of keptAway) away.delete(id);
-    keptAway.clear();
     const now = handedNow().filter((c) => c.asks && c.done === undefined), fresh = now.filter((c) => !handedHeld.has(c.file)).sort((a, b) => b.at - a.at);
     handedHeld = new Set(handedNow().map((c) => c.file));
     if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
