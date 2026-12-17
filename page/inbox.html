@@ -289,6 +289,20 @@
   .entry.t-card.t-ended { height: auto; }
   .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
   .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  /* A card the board hands: as tall as its words, the files it names in the chat's file box between the line under its
+     title and its words, its keys at its foot, where a card that asks has its answer. */
+  .entry.t-card.t-keyed { height: auto; }
+  .entry.t-card.t-keyed > .t-words { margin-bottom: 0; -webkit-line-clamp: 3; line-clamp: 3; }
+  .entry.t-card.t-keyed > .t-files + .t-words { margin-top: var(--space-4); }
+  .entry.t-card.t-keyed > .t-keys { margin-top: var(--space-4); }
+  .t-files { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+  .t-files > .file-ref { flex: 0 1 auto; min-width: 0; }
+  .t-files > .file-ref > .file-ref-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-files > .t-rest { flex: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
+  .t-files.t-every { flex-direction: column; align-items: flex-start; }
+  .t-files.t-every > .file-ref { max-width: 100%; }
+  .t-files.t-every > .file-ref > .file-ref-name { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .t-done > .t-files { margin-top: var(--space-2); }
   /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
   .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }
   .entry.t-card.t-new.t-asked-on::before { translate: 0 var(--t-qh); }
@@ -334,6 +348,7 @@
     ended: { stopped: () => w("Stopped", "已停止"), error: () => w("Stopped by an error", "出错，已停止"), cut: () => w("The answer ran too long and was cut off.", "回答过长，已截断。"),
       tooLong: (model) => w(`This conversation is too long for ${model}.`, `对话长度已超出 ${model} 的上限。`),
       balance: () => w("Balance too low", "余额不足"), balanceOff: () => w("Stopped. This model is not set to answer from your balance.", "已停止，这个模型未开启从余额付费。") },
+    rest: (n) => w(`and ${n - 1} more`, `等 ${n} 个`), openFile: (name) => named(w("Open", "打开"), name),
     retry: () => w("Try again", "重试"), retryIt: (title) => named(w("Try again", "重试"), title), youAsked: () => w("You asked: ", "你问："),
     said: { read: () => w("Marked as done", "已标为完成"), dismissed: () => w("Dismissed", "已忽略"), answered: () => w("Sent to cx", "已交给 cx"), back: () => w("Back on the list", "已恢复") },
     count: (asks, tells) => [asks > 0 && w(`${asks} to answer`, `${asks} 条待作答`), tells > 0 && w(`${tells} to read`, `${tells} 条待查看`)].filter(Boolean).join(w(", ", "，")),
@@ -505,6 +520,27 @@
   const readSources = () => board.read(SOURCES).then((text) => { const kept = json(text); if (kept !== null && typeof kept === "object" && !Array.isArray(kept)) for (const [name, one] of Object.entries(kept)) sources.set(name, one); }, () => {});
   let sourcesRead = readSources(), sourcesAt;
   const fromName = (from) => (from === "" ? "cx" : (zh() ? sources.get(from)?.nameZh : undefined) ?? sources.get(from)?.name ?? from);
+  // ---- Cards the board hands in its context (`context.cards`), which are no file of the tab, each in both languages ----
+  /** The source the filter names them by: no package is named so. */
+  const COMPUTER = " computer";
+  const say = (two) => (zh() ? two.zh : two.en);
+  /** Cards whose × is on its way: hidden until the ask settles, then the cards the board hands decide, as they always do. */
+  const away = new Set();
+  let handedFrom, handedMade = [];
+  function handedOf() {
+    const given = board.context?.cards;
+    if (given === handedFrom) return handedMade;
+    handedFrom = given;
+    handedMade = (Array.isArray(given) ? given : []).map((one) => {
+      sources.set(COMPUTER, { name: one.source.name.en, nameZh: one.source.name.zh, mark: one.source.mark });
+      return { file: one.id, handed: one, count: one.count, modified: one.count, at: one.since, asks: one.asks === true, level: [1, 2, 3].includes(one.level) ? one.level : 1,
+        get title() { return say(one.title); }, get body() { return say(one.ended?.body ?? one.body); }, get words() { return [this.body]; },
+        files: one.files, keys: [...one.keys].sort((a, b) => Number(b.name === "settings") - Number(a.name === "settings")), from: COMPUTER,
+        done: one.ended === undefined ? undefined : "resolved", doneAt: one.ended?.at ?? one.since, how: one.ended?.word, text: "", asked: [], lines: [], model: "" };
+    });
+    return handedMade;
+  }
+  const handedNow = () => handedOf().filter((c) => !away.has(c.file));
   /** The sources of some cards, cx first, then by their names as the page prints them. */
   const fromsOf = (cards) => [...new Set(cards.map((c) => c.from))].sort((a, b) => Number(b === "") - Number(a === "") || fromName(a).localeCompare(fromName(b), zh() ? "zh" : "en", { numeric: true }));
   // A mark as the Plugins page draws it (main's src/web/mark-shapes.ts `drawMark`, its shapes and numbers copied): the 24-unit grid is
@@ -601,7 +637,7 @@
   const openedFirst = readOpened();
   /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
   const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).then((wrote) => { openedAt = wrote.modified; own.set(OPENED, wrote.modified); }, () => {});
-  const seen = (c) => opened.get(c.file) === c.modified;
+  const seen = (c) => (c.handed !== undefined ? (opened.get(c.file) ?? -1) >= c.count : opened.get(c.file) === c.modified);
   /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
    *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
   const stay = new Set();
@@ -748,12 +784,12 @@
   const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
   /** What waits: a column after a column, each in its order. */
   /** Every card that waits, whatever the source in force: what the tab's count and the third press count. */
-  function waitingAll() { return [...S.cards.values()].filter((c) => c.done === undefined).sort(before); }
+  function waitingAll() { return [...S.cards.values(), ...handedNow()].filter((c) => c.done === undefined).sort(before); }
   /** The list's order: a column after a column, each in its order, newest first. */
   function before(a, b) { const keys = KEYS[P.by], column = (c) => keys.indexOf(keyOf(P.by, c)); return column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at; }
 
   const waiting = () => waitingAll().filter(inSrc);
-  const doneAll = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
+  const doneAll = () => [...S.cards.values(), ...handedNow()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
   const done = () => doneAll().filter(inSrc);
 
   // ---- What the seller does ----
@@ -1007,6 +1043,7 @@
    * tab's reads, the icon's count and the seller's presses.
    */
   function wordsOf(c, attrs, whole = false) {
+    if (c.handed !== undefined) return h("div", attrs, h("p", {}, c.body));
     const drawn = S.drawn.get(c.file);
     if (drawn?.modified === c.modified && drawn.html !== null) {
       const rules = whole ? "markdown-body" : "markdown";
@@ -1018,6 +1055,7 @@
     return h("div", attrs, c.words.map((line) => h("p", { dir: "auto" }, line)));
   }
   function askWords(c) {
+    if (c.handed !== undefined) return;
     const drawn = S.drawn.get(c.file);
     if (drawn?.modified !== c.modified && !S.drawing.has(c.file) && S.drawing.size < DRAWING && typeof board.markdown === "function") {
       S.drawing.add(c.file);
@@ -1162,8 +1200,44 @@
   // 重试 stands where the chat gives it: after a Stop or an error, the balance's refusals among them, not after an answer cut short or a conversation too long, and only while the chat would offer it.
   const keysOf = (c) => ["stopped", "error", "balance", "balanceOff"].includes(c.ended) && mayRetry() && h("div", { class: "t-keys" }, h("button", { type: "button", "aria-label": W.retryIt(c.title), disabled: S.busy.has(c.file), onclick: () => void retry(c) }, W.retry()));
 
+  /** A handed card's files: the first, and how many in all, on the card; every one where it is opened. A press opens the file as any file of the tree. */
+  function filesOf(c, every) {
+    const box = (path) => { const name = path.slice(path.lastIndexOf("/") + 1), one = Kit.file(name, path); one.setAttribute("aria-label", W.openFile(name)); one.title = path; one.addEventListener("click", () => setTimeout(() => see(c), 0)); return one; };
+    return c.files.length > 0 && h("div", { class: every ? "t-files t-every" : "t-files" }, (every ? c.files : c.files.slice(0, 1)).map(box), !every && c.count > 1 && h("span", { class: "t-rest" }, W.rest(c.count)));
+  }
+  /** Its keys, as the board hands them: 设置's place it names, or words for the message box; the one into 设置 first, main's button. */
+  const handedKeys = (c) => c.keys.length > 0 && h("div", { class: "t-keys" }, c.keys.map((key, at) => h("button", { type: "button", class: at === 0 && key.name === "settings" ? "primary" : undefined,
+    onclick: () => { void Promise.resolve(key.name === "settings" ? board.settings(key.place) : board.draft(say(key.text))).catch(() => {}); see(c); } }, say(key.word))));
+  /** × puts the card away for this person: it is hidden while the ask is on its way; settled, the board's cards decide (kept, the board has read again before it answers); refused, it stands again. */
+  async function putAway(c) {
+    const at = waiting().indexOf(c);
+    away.add(c.file);
+    draw(); focusAfter(at);
+    let kept = false;
+    try { await board.away(c.file); kept = true; } catch { /* refused: it stands again */ }
+    away.delete(c.file);
+    draw();
+    if (!kept) return;
+    sayIt(thenNone(W.said.dismissed()));
+  }
+  /** A handed card among those that wait: its title opens it where it is, every file listed; its level is the board's, not the seller's. */
+  function handedCard(c) {
+    const id = idOf(c.file), every = S.shown.has(c.file), more = c.files.length > 1;
+    return h("li", {}, h("article", { class: `entry t-card t-asks t-keyed${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file },
+      h("div", { class: "t-head" },
+        h("h3", { class: "entry-title" }, h("button", { type: "button", class: "t-name", dir: "auto", "aria-expanded": more ? String(every) : undefined, "aria-label": seen(c) ? undefined : W.unreadName(c.title),
+          onclick: () => { if (every) S.shown.delete(c.file); else if (more) S.shown.add(c.file); see(c); draw(); } }, h("span", {}, c.title))),
+        h("span", { class: "t-acts" }, copyMark(c))),
+      h("div", { class: "t-meta" }, h("span", { class: "t-level", role: "img", "aria-label": W.levelSaid[c.level - 1]() }, bars(c.level)), h("time", { class: "t-when", datetime: new Date(c.at).toISOString() }, clock(c.at))),
+      filesOf(c, every),
+      wordsOf(c, { class: "t-words entry-body", dir: "auto" }),
+      handedKeys(c),
+      markPress("out", W.dismiss(), W.dismissIt(c.title), () => void putAway(c))));
+  }
+
   /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
   function card(c) {
+    if (c.handed !== undefined) return keep(`card:${c.file}`, [JSON.stringify(c.handed), Kit.lang, seen(c), S.shown.has(c.file), S.copied === c.file].join("|"), () => handedCard(c));
     if (c.form !== undefined) {
       let asked = S.asking.get(c.file);
       if (asked === undefined || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
@@ -1420,11 +1494,12 @@
     const asForm = c.form !== undefined && !(c.done === "answered" && c.answers === undefined);
     const questions = !asForm ? [] : c.form.form === "comchatx.confirm/1" ? [{ words: c.form.title }] : c.form.questions;
     const said = (at) => (c.done !== "answered" ? W.unanswered() : c.answers?.form === "comchatx.confirm/1" ? (c.answers.confirmed ? W.asked().yes : W.asked().no) : told(c.answers?.answers?.[at]));
-    const when = h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt)));
+    const when = h("span", { class: "t-when" }, who(c.by), W.at(c.how !== undefined ? say(c.how) : W.how[c.done](), day(c.doneAt)));
     return h("li", { id, class: "entry t-done" },
       h("button", { type: "button", class: "t-open", "aria-expanded": String(open), onclick: () => { if (open) S.shown.delete(c.file); else S.shown.add(c.file); draw(); document.getElementById(id)?.querySelector("button")?.focus(); } },
         h("span", { class: "entry-title", dir: "auto" }, c.title)),
       open && questionsOf(c),
+      open && c.handed !== undefined && filesOf(c, true),
       open && !asForm && (c.ended === undefined ? wordsOf(c, { class: "t-past-words", dir: "auto" }) : endedWords(c, "t-past-words")),
       open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
       open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.title) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
@@ -1619,7 +1694,13 @@
     if (Array.isArray(named) && named.length > 0 && named.every((one) => one.tab === undefined && (S.cards.get(one.file)?.modified === one.modified || own.get(one.file) === one.modified))) return;
     void load();
   });
-  board.on("context", () => draw());
+  let handedHeld = new Set(handedNow().map((c) => c.file));
+  board.on("context", () => {
+    const now = handedNow().filter((c) => c.asks && c.done === undefined), fresh = now.filter((c) => !handedHeld.has(c.file)).sort((a, b) => b.at - a.at);
+    handedHeld = new Set(handedNow().map((c) => c.file));
+    if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
+    draw();
+  });
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());
