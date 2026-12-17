@@ -18,7 +18,7 @@ const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -54,17 +54,27 @@ export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
   const text = parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join("").trim();
-  if (text === "") return undefined;
+  return text === "" ? undefined : ownAnswer(messages, text) ? text : undefined;
+}
+
+/** Whether a settled run ended on a finished reply with no text, one cx neither carded nor asked in, nor started a helper in. */
+export function emptyAnswer(messages: readonly Message[]): boolean {
+  const last = messages.findLast((one) => one.role === "assistant");
+  return last?.stopReason === "stop" && parts(last).filter((one) => one.type === "text").every((one) => (one.text ?? "").trim() === "") && ownAnswer(messages, "");
+}
+
+/** Whether the run's reply is the answer the Inbox keeps: see `answerOf`. */
+function ownAnswer(messages: readonly Message[], text: string): boolean {
   let handedOn = false;
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;
-      if (ASKING.has(one.name ?? "") || NAMES_TAB.test(JSON.stringify(one.arguments ?? {}))) return undefined;
+      if (ASKING.has(one.name ?? "") || NAMES_TAB.test(JSON.stringify(one.arguments ?? {}))) return false;
       if (one.name === HAND_OUT_TOOL && !startsNothing(one.arguments)) handedOn = true;
     }
   }
-  return handedOn && parted(text)?.words === "" ? undefined : text;
+  return !(handedOn && (text === "" || parted(text)?.words === ""));
 }
 
 /**
@@ -87,11 +97,36 @@ export function plain(line: string): string {
  * The card's file: the answer's first heading is its title, else its first line with words, each as plain words; the rest is its
  * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Its head names where it came from where `from` is given, and nothing else of the package's own.
  */
-export function cardOf(answer: string, from?: string): { readonly title: string; readonly text: string } {
+export function cardOf(answer: string, from?: string, asked: readonly string[] = []): { readonly title: string; readonly text: string } {
   const card = parted(answer);
-  const source = from === undefined ? "" : `from: ${JSON.stringify(from)}\n`;
-  if (card === undefined) return { title: "", text: from === undefined ? `${answer}\n` : `---\n${source}---\n${answer}\n` };
-  return { title: card.title, text: `---\n${source}title: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
+  const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${asked.length === 0 ? "" : `asked: ${JSON.stringify(asked)}\n`}`;
+  if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
+  return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
+}
+
+/** How a run ended with no answer, as the chat says it; the Inbox draws the chat's own line for it in the reader's language. */
+export type Ended = "stopped" | "error" | "cut" | "tooLong";
+
+/** The seller's words in a run, a message at a time, in order. */
+export const askedOf = (messages: readonly Message[]): string[] =>
+  messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join("").trim()).filter((one) => one !== "");
+
+/** How a settled run ended, where it ended with no answer to leave: a Stop, a conversation too long for its model, an answer cut short or an error. */
+export function endedOf(messages: readonly Message[], aborted: boolean, tooLong: boolean): Ended | undefined {
+  if (aborted) return "stopped";
+  if (tooLong) return "tooLong";
+  const last = messages.findLast((one) => one.role === "assistant");
+  return last?.stopReason === "length" ? "cut" : last?.stopReason === "error" ? "error" : last?.stopReason === "aborted" ? "stopped" : undefined;
+}
+
+/**
+ * The card of a run that ended with no answer, or with an empty one: what the seller asked is its title, each message's words in a line,
+ * and its head says how the run ended where the chat says so.
+ */
+export function endedCard(asked: readonly string[], ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
+  const title = asked.join(" ").replace(/\s+/g, " ").trim();
+  const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
+  return { title, text: `---\nasked: ${JSON.stringify(asked)}\n${how}title: ${JSON.stringify(title)}\n---\n` };
 }
 
 /** The answer's title and the words under it, as `cardOf` writes them; none where no line has words. */
@@ -112,8 +147,7 @@ export const stamp = (at: number): string => new Date(at).toISOString().replace(
 export const slugOf = (title: string): string => (title.toLowerCase().match(/[a-z0-9]+/g) ?? []).slice(0, 4).join("-") || "answer";
 
 /** Writes the card under the person's Inbox, by a name no other card holds, whole or not at all. */
-export function writeCard(person: string, answer: string, at: number, from?: string): string {
-  const card = cardOf(answer, from);
+export function writeCard(person: string, card: { readonly title: string; readonly text: string }, at: number): string {
   const dir = join(person, TAB);
   mkdirSync(dir, { recursive: true });
   const base = `${stamp(at)}-${slugOf(card.title)}`;
@@ -229,14 +263,25 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   let before: Set<string> | undefined;
   const boards = (cwd: string): string[] => [personDir(cwd), organizationDir()].filter((one): one is string => one !== undefined);
   pi.on("agent_start", (_event, ctx) => { before ??= cardsIn(boards(ctx.cwd)); });
+  /** pi's own word in the run that it gave up on a conversation too long for its model. */
+  let tooLong = false;
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
+  pi.on("session_compact_failed", (event) => { if (event.reason === "overflow" && !event.aborted) tooLong = true; });
   pi.on("agent_settled", (event, ctx) => {
-    const messages = run, began = before;
+    const messages = run, began = before, long = tooLong;
     run = [];
     before = undefined;
-    if (event.aborted) return;
+    tooLong = false;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
+    const asked = askedOf(messages);
+    const ended = endedOf(messages, event.aborted, long);
+    if (ended !== undefined && asked.length > 0) {
+      const last = messages.findLast((one) => one.role === "assistant");
+      const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
+      writeCard(person, endedCard(asked, ended, model), now());
+    }
+    if (event.aborted) return;
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
     if (from !== undefined) {
       for (const file of began === undefined ? [] : cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {
@@ -244,7 +289,14 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       }
     }
     const answer = answerOf(messages);
-    if (answer !== undefined) writeCard(person, answer, now(), from);
+    // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
+    if (answer === undefined && asked.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
+    if (answer !== undefined) {
+      const file = writeCard(person, cardOf(answer, from, asked), now());
+      // The answer's own entry names its card, so the chat can stand the card in the answer's place.
+      const leaf = ctx.sessionManager.getLeafEntry();
+      if (leaf?.type === "message" && leaf.message.role === "assistant") pi.setLabel(leaf.id, `card:${TAB}/${basename(file)}`);
+    }
     writeSources(person, TAB);
   });
 }

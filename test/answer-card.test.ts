@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp, TAB } from "../extensions/answer-card.js";
 
-type Handler = (event: Record<string, unknown>, ctx: { readonly cwd: string }) => void;
+type Handler = (event: Record<string, unknown>, ctx: Record<string, unknown>) => void;
 
 const AT = Date.UTC(2026, 11, 3, 9, 5, 7);
 let cwd: string;
@@ -21,17 +21,31 @@ afterEach(() => { rmSync(cwd, { recursive: true, force: true }); delete process.
 const user = (text: string) => ({ role: "user", content: text });
 const said = (text: string, stopReason = "stop") => ({ role: "assistant", stopReason, content: [{ type: "text", text }] });
 const called = (name: string, args: Record<string, unknown>) => ({ role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: "c1", name, arguments: args }] });
+const scheduled = (text: string) => ({ role: "custom", customType: "cx-schedule.run", content: text, display: true });
 const result = (name: string) => ({ role: "toolResult", toolName: name, toolCallId: "c1", content: [{ type: "text", text: "ok" }] });
 
-/** The extension on a stand-in of pi's events: each run's `agent_end`, then one `agent_settled`. */
-function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted = false, during: () => void = () => {}): readonly string[] {
+/** The labels the extension put on entries, as pi's `setLabel` took them, at the last settle. */
+let labels: [string, string | undefined][] = [];
+/**
+ * The extension on a stand-in of pi's events: each run's `agent_end`, then one `agent_settled`. The session's last entry is the last
+ * run's last message, as pi records it; `overflow` is pi's word that it gave up on a conversation too long for its model.
+ */
+function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted = false, during: () => void = () => {}, overflow = false): readonly string[] {
   const on = new Map<string, Handler>();
-  answerCards({ on: (name: string, handler: Handler) => { on.set(name, handler); } } as never, { now: () => AT });
-  on.get("agent_start")?.({}, { cwd });
+  labels = [];
+  const last = runs.at(-1)?.at(-1);
+  const ctx = {
+    cwd,
+    sessionManager: { getLeafEntry: () => last === undefined ? undefined : { type: "message", id: "leaf-1", message: last } },
+    modelRegistry: { find: (provider: string, id: string) => provider === "platform" && id === "big-1" ? { name: "Big One" } : undefined },
+  };
+  answerCards({ on: (name: string, handler: Handler) => { on.set(name, handler); }, setLabel: (id: string, label: string | undefined) => { labels.push([id, label]); } } as never, { now: () => AT });
+  on.get("agent_start")?.({}, ctx);
   // What the run's tools did, between its start and its end.
   during();
-  for (const messages of runs) on.get("agent_end")?.({ messages }, { cwd });
-  on.get("agent_settled")?.({ aborted }, { cwd });
+  for (const messages of runs) on.get("agent_end")?.({ messages }, ctx);
+  if (overflow) on.get("session_compact_failed")?.({ reason: "overflow", aborted: false, errorMessage: "Context overflow recovery failed" }, ctx);
+  on.get("agent_settled")?.({ aborted }, ctx);
   let files: string[] = [];
   try { files = readdirSync(join(person, "inbox")); } catch { /* no Inbox folder: no card */ }
   return files.map((name) => readFileSync(join(person, "inbox", name), "utf8"));
@@ -39,37 +53,79 @@ function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted =
 
 it("leaves the run's finished answer as a card that tells, under the person's Inbox, named by the board's rule", () => {
   expect(settle([[user("How many are left?"), called("bash", { command: "ls" }), result("bash"), said("40 are left.\n\nAt 6 a day, about 7 days.")]])).toEqual([
-    "---\ntitle: \"40 are left.\"\n---\n\nAt 6 a day, about 7 days.\n",
+    "---\nasked: [\"How many are left?\"]\ntitle: \"40 are left.\"\n---\n\nAt 6 a day, about 7 days.\n",
   ]);
   expect(readdirSync(join(person, "inbox"))).toEqual(["20261203-090507-40-are-left.md"]);
 });
 
 it("takes the answer's own first heading as its title, the rest left as cx wrote it", () => {
   const answer = "Some lines first.\n\n## Blue kettle stock\n\n- 40 left";
-  expect(settle([[user("?"), said(answer)]])).toEqual(["---\ntitle: \"Blue kettle stock\"\n---\n\nSome lines first.\n\n- 40 left\n"]);
+  expect(settle([[user("?"), said(answer)]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Blue kettle stock\"\n---\n\nSome lines first.\n\n- 40 left\n"]);
   expect(cardOf(answer).title).toBe("Blue kettle stock");
 });
 
 it("leaves a one-line answer as a card of its title alone", () => {
-  expect(settle([[user("thanks"), said("You're welcome.")]])).toEqual(["---\ntitle: \"You're welcome.\"\n---\n"]);
+  expect(settle([[user("thanks"), said("You're welcome.")]])).toEqual(["---\nasked: [\"thanks\"]\ntitle: \"You're welcome.\"\n---\n"]);
 });
 
-it("leaves one card for a settle of several runs, the last run's answer", () => {
-  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\ntitle: \"Second answer.\"\n---\n"]);
+it("leaves one card for a settle of several runs, the last run's answer, with each message the seller sent in them", () => {
+  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"Second answer.\"\n---\n"]);
 });
 
-it("leaves no card for an aborted run", () => {
-  expect(settle([[user("a"), said("Half an answer.")]], true)).toEqual([]);
+it("leaves a card for a run the seller stopped: the question its title, and how it ended", () => {
+  expect(settle([[user("How many are left?"), said("Half an answer.", "aborted")]], true)).toEqual(["---\nasked: [\"How many are left?\"]\nended: \"stopped\"\ntitle: \"How many are left?\"\n---\n"]);
+  expect(labels).toEqual([]);
 });
 
-it("leaves no card for a run that ended in an error or was cut at its length", () => {
-  expect(settle([[user("a"), said("Partial.", "error")]])).toEqual([]);
-  expect(settle([[user("a"), said("Partial.", "length")]])).toEqual([]);
+it("leaves a card for a run that ended in an error or was cut at its length, saying which, and labels no entry", () => {
+  expect(settle([[user("## Stock\n\nHow many?"), said("Partial.", "error")]])).toEqual(["---\nasked: [\"## Stock\\n\\nHow many?\"]\nended: \"error\"\ntitle: \"## Stock How many?\"\n---\n"]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("a"), said("Partial.", "length")]])).toEqual(["---\nasked: [\"a\"]\nended: \"cut\"\ntitle: \"a\"\n---\n"]);
+  expect(labels).toEqual([]);
 });
 
-it("leaves no card where the run ends with no text", () => {
-  expect(settle([[user("a"), said("  \n ")]])).toEqual([]);
-  expect(settle([[user("a"), { role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "x" }] }]])).toEqual([]);
+it("leaves a card for a conversation too long for its model, naming the model as pi names it", () => {
+  const failed = { ...said("", "error"), provider: "platform", model: "big-1", errorMessage: "prompt is too long" };
+  expect(settle([[user("Again?"), failed]], false, () => {}, true)).toEqual(["---\nasked: [\"Again?\"]\nended: \"tooLong\"\nmodel: \"Big One\"\ntitle: \"Again?\"\n---\n"]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("Again?"), { ...failed, model: "gone-1" }]], false, () => {}, true)).toEqual(["---\nasked: [\"Again?\"]\nended: \"tooLong\"\nmodel: \"gone-1\"\ntitle: \"Again?\"\n---\n"]);
+});
+
+it("leaves no card for a run with nothing the seller said in it", () => {
+  expect(settle([[scheduled("Check the stock."), said("Partial.", "error")]])).toEqual([]);
+  expect(settle([[user("   "), said("Partial.", "error")]], true)).toEqual([]);
+});
+
+it("labels the answer's own entry with its card's path on the board, naming no package", () => {
+  settle([[user("How many are left?"), said("40 are left.")]]);
+  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-40-are-left.md"]]);
+});
+
+it("keeps both questions of a run where the seller sent a second while cx worked", () => {
+  expect(settle([[user("How many are left?"), called("bash", { command: "ls" }), result("bash"), user("And the red one?"), said("40 and 12.")]])).toEqual(["---\nasked: [\"How many are left?\",\"And the red one?\"]\ntitle: \"40 and 12.\"\n---\n"]);
+});
+
+it("leaves a greeting's answer as a card with the greeting it answered, and labels it", () => {
+  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello! What shall I look at?\"\n---\n"]);
+  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello-what-shall-i.md"]]);
+});
+
+it("labels nothing where the answer left no card", () => {
+  settle([[user("a"), called("ask_user_question", { title: "Go?" }), result("ask_user_question"), said("I asked you on a card.")]]);
+  expect(labels).toEqual([]);
+});
+
+it("leaves the question's card where the run ends with no text, with no line under it and no label", () => {
+  expect(settle([[user("a"), said("  \n ")]])).toEqual(["---\nasked: [\"a\"]\ntitle: \"a\"\n---\n"]);
+  expect(labels).toEqual([]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("Which one?"), user("the red"), { role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "x" }] }]])).toEqual(["---\nasked: [\"Which one?\",\"the red\"]\ntitle: \"Which one? the red\"\n---\n"]);
+});
+
+it("leaves no card for an empty answer where cx carded or asked in the run or started a helper, nor where the seller said nothing", () => {
+  expect(settle([[user("a"), called("ask_user_question", { title: "Go?" }), result("ask_user_question"), said("")]])).toEqual([]);
+  expect(settle([[user("a"), called("subagent", { agent: "helper", task: "Aged stock" }), result("subagent"), said("")]])).toEqual([]);
+  expect(settle([[scheduled("Check the stock."), said("")]])).toEqual([]);
 });
 
 it("leaves no card where cx wrote or changed a card itself in the run, by any tool", () => {
@@ -105,11 +161,11 @@ it("leaves no card for a turn that started a helper and replied in one long para
   const start = called("subagent", { agent: "helper", task: "Aged stock\nList units over 180 days." });
   const paragraph = "40 units are left across the two warehouses, about 7 days at last week's pace; the 180-day units, which a helper is now listing, are most of the rest, and none of them is stranded.";
   expect(settle([[user("?"), start, result("subagent"), said(paragraph)]])).toEqual([]);
-  expect(settle([[user("?"), said(paragraph)]])).toEqual([`---\ntitle: ${JSON.stringify(paragraph)}\n---\n`]);
+  expect(settle([[user("?"), said(paragraph)]])).toEqual([`---\nasked: ["?"]\ntitle: ${JSON.stringify(paragraph)}\n---\n`]);
 });
 
-it("leaves one card for the turn the helper's result wakes, as for any answer", () => {
-  expect(settle([[user("The helper finished."), said("## Restock plan\n\nSend 120 of the blue kettle by 20 December.")]])).toEqual([
+it("leaves one card for the turn the helper's result wakes, as for any answer, asking nothing: pi-subagents wakes cx by a message of its own", () => {
+  expect(settle([[{ role: "custom", customType: "subagent-result", content: "The helper finished.", display: true }, said("## Restock plan\n\nSend 120 of the blue kettle by 20 December.")]])).toEqual([
     "---\ntitle: \"Restock plan\"\n---\n\nSend 120 of the blue kettle by 20 December.\n",
   ]);
 });
@@ -117,14 +173,14 @@ it("leaves one card for the turn the helper's result wakes, as for any answer", 
 it("keeps the card of a turn that answered and also started a helper", () => {
   const start = called("subagent", { agent: "helper", task: "Aged stock\nList units over 180 days." });
   expect(settle([[user("?"), start, result("subagent"), said("40 are left.\n\nA helper is listing the aged units.")]])).toEqual([
-    "---\ntitle: \"40 are left.\"\n---\n\nA helper is listing the aged units.\n",
+    "---\nasked: [\"?\"]\ntitle: \"40 are left.\"\n---\n\nA helper is listing the aged units.\n",
   ]);
 });
 
 it("keeps a one-line answer's card where cx only looked at or steered a helper in the turn", () => {
   for (const action of ["status", "steer", "resume"]) {
     expect(settle([[user("?"), called("subagent", { action, id: "r1" }), result("subagent"), said("Still gathering the reports.")]])).toEqual([
-      "---\ntitle: \"Still gathering the reports.\"\n---\n",
+      "---\nasked: [\"?\"]\ntitle: \"Still gathering the reports.\"\n---\n",
     ]);
     rmSync(join(person, TAB), { recursive: true, force: true });
   }
@@ -209,12 +265,10 @@ it("moves a card from the person's Inbox to the organisation's, by another numbe
   expect(readdirSync(join(org, "inbox")).sort()).toEqual(["a-2.md", "a.md", "b.md"]);
 });
 
-const scheduled = (text: string) => ({ role: "custom", customType: "cx-schedule.run", content: text, display: true });
-
 it("a run that began from a scheduled run leaves its card saying cx-schedule; a run of the seller's says nothing", () => {
   expect(settle([[scheduled("Check the stock."), said("40 are left.")]])).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"40 are left.\"\n---\n"]);
   rmSync(join(person, "inbox"), { recursive: true });
-  expect(settle([[user("Check the stock."), said("40 are left.")]])).toEqual(["---\ntitle: \"40 are left.\"\n---\n"]);
+  expect(settle([[user("Check the stock."), said("40 are left.")]])).toEqual(["---\nasked: [\"Check the stock.\"]\ntitle: \"40 are left.\"\n---\n"]);
 });
 
 it("in a scheduled run, a card new in the Inbox that the run wrote, by write or by a shell, is given cx-schedule where it has no from; one that names its source, or that no tool of the run wrote, is left", () => {
