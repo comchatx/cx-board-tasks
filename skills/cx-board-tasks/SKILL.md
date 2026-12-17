@@ -11,7 +11,7 @@ The seller reads each card on its own, later, without the chat beside it, so a c
 
 ## A card
 
-A card is a Markdown file anywhere under `inbox/`, named as the `cx-board` skill says. It opens with front matter, then your words for the seller. The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens nothing. On a board that cannot draw them so, they stand as plain paragraphs, the marks of formatting printed as typed:
+A card is a Markdown file anywhere under `inbox/`, named as the `cx-board` skill says. It opens with front matter, then your words for the seller. The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens its page in a new tab. On a board that cannot draw them so, they stand as plain paragraphs, the marks of formatting printed as typed:
 
 ```markdown
 ---
