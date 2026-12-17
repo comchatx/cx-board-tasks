@@ -436,10 +436,12 @@
     // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
     const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
+    // What was sent, where it is not what the chat shows (a quote, a file, a page's words): 重试 sends it again as it went.
+    const sent = (() => { const one = json(keys.get("sent") ?? ""); return Array.isArray(one) && one.length > 0 && one.every((q) => typeof q === "string") ? one : asked; })();
     return {
       file, modified, at: Number.isFinite(written) ? written : modified, text, title, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
       // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
-      asked, lines: title === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
+      asked, sent, lines: title === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
       asks: form !== undefined || keys.get("asks") === "true" || ASKING.has(keys.get("kind")),
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
@@ -1127,20 +1129,33 @@
   /** The chat's own line for how a run with no answer ended. */
   const endedWords = (c, cls) => h("div", { class: `${cls} t-ended-words`, "data-ended": c.ended }, h("p", {}, W.ended[c.ended](c.model)));
   /** 重试 sends what the seller asked again, as their own message, and the card goes to 已处理; the new answer is a card of its own. */
+  /**
+   * One press, one message: the card is marked read first and the question sent after, so a mark refused sends nothing and a send is
+   * never made again because a mark after it failed. A send refused or put in the chat's box takes the mark back, and the card stays.
+   */
   async function retry(c) {
     if (S.busy.has(c.file)) return;
     const at = waiting().indexOf(c);
     S.busy.add(c.file);
     S.failed.delete(c.file);
-    let said;
-    try { said = await board.send(c.asked.join("\n\n")); } catch { S.busy.delete(c.file); S.failed.add(c.file); draw(); return; }
-    // Put in the chat's message box and not sent: the card stays, as a card answered into the box does.
-    if (said === "drafted") { S.busy.delete(c.file); draw(); return; }
-    moved(c, "read");
-    draw(); if (document.hasFocus()) focusAfter(at);
-    try { await mark(c, "read"); } catch { S.cards.set(c.file, c); }
+    draw();
+    let kept = false;
+    try { kept = await mark(c, "read"); } catch { S.failed.add(c.file); }
+    // A mark another hand made first stands as the file has it, and nothing is sent.
+    let said = kept ? "" : undefined;
+    if (kept) { try { said = await board.send(c.sent.join("\n\n")); } catch { said = undefined; } }
+    if (kept && said !== "sent") {
+      if (said === undefined) S.failed.add(c.file);
+      try {
+        const now = await board.read(c.file), text = stamped(marked(now, undefined), c.at), wrote = await board.write(c.file, text);
+        mine.add(c.file); own.set(c.file, wrote.modified);
+        if (seenDone.delete(c.file)) { opened.set(c.file, wrote.modified); keepOpened(); }
+        S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+      } catch { /* the mark stands: the card is in 已处理, as one read */ }
+    }
     S.busy.delete(c.file);
     draw();
+    if (said === "sent" && document.hasFocus()) focusAfter(at);
   }
   /** Whether the chat would offer its own 重试 now, as the board says (`again`); a board that says nothing offers it. */
   const mayRetry = () => board.context?.again !== false;
@@ -1230,8 +1245,9 @@
     if (asked === undefined || asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
     else { asked.under.replaceChildren(...meta(c).childNodes); asked.modified = c.modified; }
     asked.titled();
-    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true" },
-      asked.element, moveMark(c), quoteMark(c), copyMark(c),
+    const qs = c.lines.length > 0;
+    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+      qs && questionsOf(c), asked.element, moveMark(c), quoteMark(c), copyMark(c),
       (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
       markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
   }
@@ -1318,11 +1334,12 @@
   /** A column's heading: its name and how many cards it holds. In 已处理 a kind has a name of its own, since the tab's counts say "to answer". */
   const headOf = (key, count, past) => {
     if (P.by === "kind" && !past) return [W.count(key === "asks" ? count : 0, key === "tells" ? count : 0)];
-    const n = count !== undefined && h("span", { class: "t-n" }, String(count));
-    return P.by === "kind" ? [h("span", {}, W.kinds[key]()), n]
-      : P.by === "time" ? [h("span", {}, W.groups[key]()), n]
-      : P.by === "read" ? [h("span", {}, W.reads[key]()), n]
-      : [h("span", { class: "t-level" }, bars(Number(key))), h("span", {}, W.levelWords[Number(key) - 1]()), n];
+    // A head whose count waits has no second child.
+    const n = count === undefined ? [] : [h("span", { class: "t-n" }, String(count))];
+    return P.by === "kind" ? [h("span", {}, W.kinds[key]()), ...n]
+      : P.by === "time" ? [h("span", {}, W.groups[key]()), ...n]
+      : P.by === "read" ? [h("span", {}, W.reads[key]()), ...n]
+      : [h("span", { class: "t-level" }, bars(Number(key))), h("span", {}, W.levelWords[Number(key) - 1]()), ...n];
   };
   /** The page's columns: `n` of them, headings and grounds where there is more than one. The page is one width whatever `n`, so the presses do not move. */
   function lay(n) {
