@@ -73,16 +73,14 @@ export function plain(line: string): string {
 }
 
 /**
- * The card's file: the answer's first heading is its title, else its first line with words, each as plain words; the rest is its
- * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Its head names where it came from where `from` is given, and nothing else of the package's own.
+ * The card's file: the answer's first heading is its title, else the first sentence of its first line with words, as plain words; the
+ * rest is its words as cx wrote them. Its head names where it came from where `from` is given, and nothing else of the package's own.
  */
 export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
   const card = parted(answer);
   const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${askedHead(asked)}`;
   if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
-  // Unless the answer's first line is its title as written, the whole answer stands under the title: a mark, a link's address, a picture or a line before it is never dropped.
-  const words = card.whole ? card.words : answer;
-  return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
+  return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
 }
 
 /** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again. */
@@ -155,19 +153,51 @@ export function endedCard(asked: Asked, ended?: Ended, model?: string): { readon
   return { title, text: `---\n${askedHead(asked)}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
 
+/** A line's indent and its heading, quote and list marks: they stay before what is left of the line under the title. */
+const LEAD = /^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)*/;
+/** What a title cannot hold: a link or a picture, in Markdown, as an autolink or as an address. */
+const LINK = /!?\[[^\]]*\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>|\bhttps?:\/\/\S+/giu;
+/** Where a sentence never ends: inside a link, a picture, an address or a code span. */
+const WHOLE = new RegExp(`${LINK.source}|\`[^\`]*\``, "giu");
+const FENCE = /^[ \t]*(?:```|~~~)/;
+const CODE = /^(?: {4}|\t)/;
+
+/** Where the first sentence of a line's words ends, by the runtime's own sentences in the words' language: past the marks that close it. */
+function sentenceEnd(words: string): number {
+  const kept = [...words.matchAll(WHOLE)].map((one) => [one.index, one.index + one[0].length] as const);
+  const segments = new Intl.Segmenter(/\p{Script=Han}/u.test(words) ? "zh" : "en", { granularity: "sentence" }).segment(words);
+  for (const { index, segment } of segments) {
+    const end = index + segment.length;
+    const inside = kept.find(([from, to]) => end > from && end < to);
+    // A link's opening bracket is taken into the sentence before it, as a quotation mark that closes it: the sentence ends at the link.
+    if (inside !== undefined && /^!?\[$/.test(words.slice(inside[0], end)) && plain(words.slice(0, inside[0])) !== "") return inside[0];
+    if (inside !== undefined || plain(words.slice(0, end)) === "") continue;
+    return end + (/^[*_~]*/.exec(words.slice(end))?.[0].length ?? 0);
+  }
+  return words.length;
+}
+
 /**
- * The answer's title and the words under it, and whether the answer's first line, as written, is the title letter for letter: only then
- * does `cardOf` leave the line out of the card's words. None where no line has words.
+ * The answer's title and the words under it, none where no line has words. A heading is the title and the answer stays whole under it;
+ * else the first sentence is, and its words are said once: they leave the card's words, but for a sentence that holds a link or a
+ * picture, or a line of code, which stays as written.
  */
-function parted(answer: string): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
+function parted(answer: string): { readonly title: string; readonly words: string } | undefined {
   const lines = answer.split(/\r?\n/);
   const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
   const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
   if (at < 0) return undefined;
-  const title = plain(lines[at]!);
-  const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
-  const words = unblank(rest.join("\n"));
-  return { title, words, whole: at === 0 && lines[0]!.trimEnd() === title };
+  const line = lines[at]!;
+  if (heading >= 0) return { title: plain(line), words: answer };
+  const lead = LEAD.exec(line)![0];
+  const end = sentenceEnd(line.slice(lead.length));
+  const said = line.slice(lead.length, lead.length + end);
+  const title = plain(said);
+  if (new RegExp(LINK.source, "iu").test(said) || CODE.test(line) || lines.slice(0, at).some((one) => FENCE.test(one))) return { title, words: answer };
+  const left = line.slice(lead.length + end).trim();
+  const kept = left === "" ? [] : [`${lead}${left}`];
+  const after = kept.length === 0 && lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1;
+  return { title, words: unblank([...lines.slice(0, at), ...kept, ...lines.slice(after)].join("\n")) };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */

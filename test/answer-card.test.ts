@@ -83,15 +83,17 @@ it("bounds only a card's file name, by bytes, with room for its number and endin
   expect(settle([[user(long), said("Half", "aborted")]], true)).toEqual([`---\nasked: ["${long}"]\nended: "stopped"\ntitle: "${long}"\n---\n`]);
 });
 
-it("keeps the answer as it was under a title that does not say its line letter for letter: a link's address, emphasis in a name, a picture", () => {
-  for (const answer of ["Download [report](reports/final.csv)", "Saved to __init__.py", "![chart](chart.png) Sales", "![](image.png)\nActual title", "**Stock is low** for the `blue kettle`.\n\nWords."]) {
+it("keeps the answer as it was under the title where its first sentence holds a link or a picture, and else says the title's words once", () => {
+  for (const answer of ["Download [report](reports/final.csv)", "![chart](chart.png) Sales", "See [the U.S. page](https://www.amazon.com/dp/B0EXAMPLE1?th=1) for it. It is $24.10."]) {
     rmSync(join(person, TAB), { recursive: true, force: true });
     expect(settle([[user("?"), said(answer)]])[0], answer).toMatch(new RegExp(`\\n---\\n\\n${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n$`));
   }
   rmSync(join(person, TAB), { recursive: true });
   expect(settle([[user("?"), said("Stock is low\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n40 left.\n"]);
   rmSync(join(person, TAB), { recursive: true });
-  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n**Stock is low**\n\n40 left.\n"]);
+  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n40 left.\n"]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("?"), said("![](image.png)\nActual title")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Actual title\"\n---\n\n![](image.png)\n"]);
 });
 
 it("keeps the indent of a code line under the title, taking only whole blank lines from the body's start", () => {
@@ -178,8 +180,8 @@ it("keeps both questions of a run where the seller sent a second while cx worked
 });
 
 it("leaves a greeting's answer as a card with the greeting it answered, and labels it", () => {
-  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello! What shall I look at?\"\n---\n"]);
-  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello-what-shall-i.md"]]);
+  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello!\"\n---\n\nWhat shall I look at?\n"]);
+  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello.md"]]);
 });
 
 it("labels nothing where the run left no answer", () => {
@@ -257,7 +259,7 @@ it("reads the answer from pi's own message shapes", () => {
 });
 
 it("draws a title without the Markdown marks its first line carries", () => {
-  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
+  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\nWords.\n" });
   expect(cardOf("- *First*, reorder from [Supplier A](https://example.com/a).").title).toBe("First, reorder from Supplier A.");
   expect(cardOf("> 1. ~~Old~~ __new__ price").title).toBe("Old new price");
   expect(cardOf("snake_case_name stays").title).toBe("snake_case_name stays");
@@ -269,8 +271,29 @@ it("takes the first heading's words as the title, its marks dropped, and leaves 
 });
 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
-  expect(cardOf("---\n**Done.**\n\nThe rest.")).toEqual({ title: "Done.", text: "---\ntitle: \"Done.\"\n---\n\n---\n**Done.**\n\nThe rest.\n" });
+  expect(cardOf("---\n**Done.**\n\nThe rest.")).toEqual({ title: "Done.", text: "---\ntitle: \"Done.\"\n---\n\n---\n\nThe rest.\n" });
   expect(cardOf("***\n---").title).toBe("");
+});
+
+const titled = (answer: string): readonly [string, string] => { const card = cardOf(answer); return [card.title, card.text.replace(/^---\n[\s\S]*?\n---\n\n?/, "")]; };
+
+it("takes the first sentence of the first line with words as the title, by the words' own language, and leaves the rest under it as written", () => {
+  expect(titled("这款水壶有货。还剩 40 件。")).toEqual(["这款水壶有货。", "还剩 40 件。\n"]);
+  expect(titled("这款水壶有货，还剩 40 件")).toEqual(["这款水壶有货，还剩 40 件", ""]);
+  expect(titled("The U.S. store sells it at $24.10 since version 0.6.2 of the listing. Reorder by Friday.")).toEqual(["The U.S. store sells it at $24.10 since version 0.6.2 of the listing.", "Reorder by Friday.\n"]);
+  expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now.", "- The price holds.\n- Check the red kettle.\n"]);
+  expect(titled("1. Reorder 40 now.\n2. Check the red kettle.")).toEqual(["Reorder 40 now.", "2. Check the red kettle.\n"]);
+  expect(titled("Done.")).toEqual(["Done.", ""]);
+  expect(titled("**库存不足。**这款水壶还剩 4 件。")).toEqual(["库存不足。", "这款水壶还剩 4 件。\n"]);
+});
+
+it("leaves a short answer's link under its first sentence, where the link can be pressed", () => {
+  const link = "[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
+  expect(titled(`这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${link}`)).toEqual(["这款蓝色水壶在美国站有货，售价 $24.10。", `库存还剩 40 件，按现在的销量够卖一周。${link}\n`]);
+  expect(titled(`库存还剩 40 件。${link}`)).toEqual(["库存还剩 40 件。", `${link}\n`]);
+  expect(titled("The blue kettle is in stock at $24.10. Stock covers a week. [See it](https://www.amazon.com/dp/B0EXAMPLE1?th=1)")).toEqual(["The blue kettle is in stock at $24.10.", "Stock covers a week. [See it](https://www.amazon.com/dp/B0EXAMPLE1?th=1)\n"]);
+  expect(titled("Stock is at https://example.com/a?b=1 today. Reorder.")).toEqual(["Stock is at https://example.com/a?b=1 today.", "Stock is at https://example.com/a?b=1 today. Reorder.\n"]);
+  expect(titled("```\nls -la\n```")).toEqual(["ls -la", "```\nls -la\n```\n"]);
 });
 
 // The facts line as the computer writes it for a member of an organisation: the person's own board, then the organisation's on a line of its own.

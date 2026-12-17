@@ -50,7 +50,7 @@ it("says in what order the cards stand, as the page draws them, and gives no car
 });
 
 it("tells cx the Inbox draws a card's words as the chat draws its answers, and as plain paragraphs on a board that cannot", () => {
-  expect(skill).toContain("The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens nothing.");
+  expect(skill).toContain("The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens its page in a new tab.");
   expect(skill).toContain("On a board that cannot draw them so, they stand as plain paragraphs, the marks of formatting printed as typed");
   expect(skill).toContain("It sells **6 a day** and 40 are left:\n\n- at $24.99");
 });

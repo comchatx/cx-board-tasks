@@ -111,6 +111,11 @@ export async function chrome(path: string, width = 800, height = 600, scale = 1)
       const { data } = await on("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }) as { data: string };
       return Buffer.from(data, "base64");
     },
+    /** The address of each page the browser holds, a tab a link opened among them. */
+    pages: async (): Promise<string[]> => {
+      const { targetInfos } = await send("Target.getTargets") as { targetInfos: { type: string; url: string }[] };
+      return targetInfos.filter((one) => one.type === "page").map((one) => one.url);
+    },
     close: async (): Promise<void> => {
       await send("Browser.close").catch(() => {});
       await new Promise((done) => { if (child.exitCode !== null) done(undefined); else child.once("exit", done); });
