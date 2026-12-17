@@ -160,7 +160,7 @@ it("keeps a card opened by its id and the count it spoke of in inbox-opened.json
   expect(computer()!.classList.contains("t-new")).toBe(true);
 });
 
-it("asks the board to put the card away at ×: it goes at the press and stays away until handed with more files; refused, it stands again", async () => {
+it("hides a card at × only while the ask is on its way, then draws what the board hands: three seen, two kept, a third back is drawn; refused, it stands again", async () => {
   const made = given([ONE]);
   await settle();
   const away = (made.board as unknown as { away: ReturnType<typeof vi.fn> }).away;
@@ -170,14 +170,20 @@ it("asks the board to put the card away at ×: it goes at the press and stays aw
   await settle();
   expect(away.mock.calls).toEqual([[ID]]);
   expect(computer()).toBeNull();
+  // A list told while the ask is out still holds the card: it stays hidden until the answer.
+  tell(made, [ONE]);
+  await settle();
+  expect(computer()).toBeNull();
   answer(undefined);
+  await settle();
+  expect(computer()).toBeNull();
+  // The board kept it at two files; its next list holds none, and a third file brings it back at three: the board's number decides.
+  tell(made, []);
   await settle();
   expect(computer()).toBeNull();
   tell(made, [ONE]);
   await settle();
-  expect(computer()).toBeNull();
-  tell(made, [told({ id: ID, count: 4, files: ["reports/a.csv", "reports/b.csv", "c.csv", "d.csv"] })]);
-  await settle();
+  expect(computer()).not.toBeNull();
   away.mockImplementationOnce(async () => { throw new Error("no_press"); });
   computer()!.querySelector<HTMLButtonElement>(".t-mark[aria-label^='Dismiss']")!.click();
   await settle();
