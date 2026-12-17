@@ -37,7 +37,7 @@ async function session() {
 }
 const cards = (): readonly string[] => { try { return readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")).sort(); } catch { return []; } };
 
-it("leaves one card for each answer cx finishes in its own conversation, none where cx carded it itself", async () => {
+it("leaves one card for each answer cx finishes in its own conversation, beside a card cx wrote itself", async () => {
   const pi = await session();
   try {
     faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
@@ -52,7 +52,7 @@ it("leaves one card for each answer cx finishes in its own conversation, none wh
       fauxAssistantMessage([fauxText("It is in your Inbox.")]),
     ]);
     await pi.prompt("put it on a card");
-    expect(cards()).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n", "---\nasked: [\"how many?\"]\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n", "---\ntitle: Mine\n---\n"].sort());
+    expect(cards()).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n", "---\nasked: [\"how many?\"]\ntitle: \"Blue kettle\"\n---\n\n## Blue kettle\n\n40 are left.\n", "---\ntitle: Mine\n---\n", "---\nasked: [\"put it on a card\"]\ntitle: \"It is in your Inbox.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }
@@ -92,7 +92,7 @@ it("on pi, a run that began from a scheduled run says so on the card it leaves a
     await pi.waitForIdle();
     faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
     await pi.prompt("hi");
-    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 are left.\n", "---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n"].sort());
+    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"It is in your Inbox.\"\n---\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n## Stock\n\n40 are left.\n", "---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }
@@ -178,7 +178,7 @@ it("on pi, a run the seller stops leaves a card of the question, saying it was s
   }
 });
 
-it("on pi, a card cx only read leaves the answer's card; one cx wrote by a shell from inside the board leaves no second card", async () => {
+it("on pi, the answer's card stands beside a card cx only read and beside one it wrote by a shell from inside the board", async () => {
   mkdirSync(inbox, { recursive: true });
   writeFileSync(join(inbox, "old.md"), "---\ntitle: Old\n---\n");
   const pi = await session();
@@ -187,7 +187,7 @@ it("on pi, a card cx only read leaves the answer's card; one cx wrote by a shell
     await pi.prompt("look");
     faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "cd board/acct-1 && echo manual > inbox/own.md" })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("It is on a card.")])]);
     await pi.prompt("card it");
-    expect(cards()).toEqual(["---\nasked: [\"look\"]\ntitle: \"First answer.\"\n---\n", "---\ntitle: Old\n---\n", "manual\n"].sort());
+    expect(cards()).toEqual(["---\nasked: [\"look\"]\ntitle: \"First answer.\"\n---\n", "---\ntitle: Old\n---\n", "manual\n", "---\nasked: [\"card it\"]\ntitle: \"It is on a card.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }

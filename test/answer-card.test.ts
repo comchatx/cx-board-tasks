@@ -63,7 +63,7 @@ it("leaves the run's finished answer as a card that tells, under the person's In
 
 it("takes the answer's own first heading as its title, the rest left as cx wrote it", () => {
   const answer = "Some lines first.\n\n## Blue kettle stock\n\n- 40 left";
-  expect(settle([[user("?"), said(answer)]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Blue kettle stock\"\n---\n\nSome lines first.\n\n- 40 left\n"]);
+  expect(settle([[user("?"), said(answer)]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Blue kettle stock\"\n---\n\nSome lines first.\n\n## Blue kettle stock\n\n- 40 left\n"]);
   expect(cardOf(answer).title).toBe("Blue kettle stock");
 });
 
@@ -84,12 +84,14 @@ it("bounds only a card's file name, by bytes, with room for its number and endin
 });
 
 it("keeps the answer as it was under a title that does not say its line letter for letter: a link's address, emphasis in a name, a picture", () => {
-  for (const answer of ["Download [report](reports/final.csv)", "Saved to __init__.py", "![chart](chart.png) Sales", "**Stock is low** for the `blue kettle`.\n\nWords."]) {
+  for (const answer of ["Download [report](reports/final.csv)", "Saved to __init__.py", "![chart](chart.png) Sales", "![](image.png)\nActual title", "**Stock is low** for the `blue kettle`.\n\nWords."]) {
     rmSync(join(person, TAB), { recursive: true, force: true });
     expect(settle([[user("?"), said(answer)]])[0], answer).toMatch(new RegExp(`\\n---\\n\\n${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n$`));
   }
   rmSync(join(person, TAB), { recursive: true });
-  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n40 left.\n"]);
+  expect(settle([[user("?"), said("Stock is low\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n40 left.\n"]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n**Stock is low**\n\n40 left.\n"]);
 });
 
 it("labels no answer the board cannot read whole, nor one with a picture the card cannot hold; the card is left all the same", () => {
@@ -108,10 +110,14 @@ it("labels no entry but the answer's own", () => {
 
 it("keeps what the seller asked as the chat shows it, and what was sent where that differs: no board or quote marker, no skill's text, a file by its name", () => {
   const quoted = '<quote board="acct-1" card="inbox/a.md" from="Ads">Spend up</quote>\n\nWhy?\n\n@"sales 1.csv"\n@b.csv';
+  const alone = '<quote entry="e1" at="2026-12-17T01:00:00Z">ACOS rose to 23%</quote>';
   const fromPage = 'Count them\n\n<board from="inbox" card="inbox/a.md"></board>';
   expect(settle([[user(quoted), user(fromPage), said("40.")]])).toEqual([
     `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\ntitle: "40."\n---\n`,
   ]);
+  rmSync(join(person, TAB), { recursive: true });
+  // A quote alone shows its words, and 重试 sends it as it went.
+  expect(settle([[user(alone), said("", "error")]])).toEqual([`---\nasked: ["ACOS rose to 23%"]\nsent: ${JSON.stringify([alone])}\nended: "error"\ntitle: "ACOS rose to 23%"\n---\n`]);
   rmSync(join(person, TAB), { recursive: true });
   expect(settle([[user("<skill name=\"demo\" location=\"/s/demo/SKILL.md\">\nInstructions\n</skill>\n\nplease"), said("Done.")]], false, () => {}, false, undefined, ["/skill:demo please"])).toEqual([
     "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\n---\n",
@@ -168,8 +174,8 @@ it("leaves a greeting's answer as a card with the greeting it answered, and labe
   expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello-what-shall-i.md"]]);
 });
 
-it("labels nothing where the answer left no card", () => {
-  settle([[user("a"), called("ask_user_question", { title: "Go?" }), result("ask_user_question"), said("I asked you on a card.")]]);
+it("labels nothing where the run left no answer", () => {
+  settle([[user("a"), said("Partial.", "error")]]);
   expect(labels).toEqual([]);
 });
 
@@ -180,78 +186,35 @@ it("leaves the question's card where the run ends with no text, with no line und
   expect(settle([[user("Which one?"), user("the red"), { role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "x" }] }]])).toEqual(["---\nasked: [\"Which one?\",\"the red\"]\ntitle: \"Which one? the red\"\n---\n"]);
 });
 
-it("leaves no card for an empty answer where cx carded or asked in the run or started a helper, nor where the seller said nothing", () => {
-  expect(settle([[user("a"), called("ask_user_question", { title: "Go?" }), result("ask_user_question"), said("")]])).toEqual([]);
-  expect(settle([[user("a"), called("subagent", { agent: "helper", task: "Aged stock" }), result("subagent"), said("")]])).toEqual([]);
-  expect(settle([[scheduled("Check the stock."), said("")]])).toEqual([]);
-});
-
-it("leaves no card where a new card of cx's stands in the Inbox after the run, written by write or by a shell with a relative path", () => {
+it("leaves the answer's card every time: beside a card cx wrote, by any tool, a question it asked on a card, or a helper it started", () => {
   const inbox = join(person, TAB);
-  const cases: [Record<string, unknown>, () => void][] = [
-    [called("write", { path: join(inbox, "20261203-090000-stock.md"), content: "x" }), () => writeFileSync(join(inbox, "20261203-090000-stock.md"), "x")],
-    [called("bash", { command: "cd board/acct-1 && echo manual > inbox/own.md" }), () => writeFileSync(join(inbox, "own.md"), "manual")],
-  ];
-  for (const [call, wrote] of cases) {
-    rmSync(inbox, { recursive: true, force: true });
-    mkdirSync(inbox, { recursive: true });
-    expect(settle([[user("a"), call, result("x"), said("Done; the card is in your Inbox.")]], false, wrote).filter((text) => text.includes("asked:")), JSON.stringify(call)).toEqual([]);
-  }
-});
-
-it("leaves the card where cx only read or edited a card that stood before, or where a card that came meanwhile is another's", () => {
-  const inbox = join(person, TAB), old = join(inbox, "old.md");
-  const cases: [Record<string, unknown>, () => void][] = [
-    [called("read", { path: "board/acct-1/inbox/old.md" }), () => {}],
-    [called("edit", { path: "board/acct-1/inbox/old.md", edits: [] }), () => writeFileSync(old, "changed")],
-    [called("bash", { command: "ls" }), () => writeFileSync(join(inbox, "helper.md"), "---\nfrom: \"@comchatx/cx-subagents\"\n---\nx")],
-    [called("read", { path: "notes.md" }), () => writeFileSync(join(inbox, "somebody.md"), "x")],
-  ];
-  for (const [call, came] of cases) {
-    rmSync(inbox, { recursive: true, force: true });
-    mkdirSync(inbox, { recursive: true });
-    writeFileSync(old, "old");
-    expect(settle([[user("a"), call, result("x"), said("First answer.")]], false, came).filter((text) => text.includes("asked:")), JSON.stringify(call)).toHaveLength(1);
-  }
-});
-
-it("leaves no card where cx asked the seller through the question or proposal tool", () => {
-  for (const name of ["ask_user_question", "propose"]) expect(settle([[user("a"), called(name, { title: "Go?" }), result(name), said("I asked you on a card.")]])).toEqual([]);
-});
-
-it("leaves no card for a turn that only handed the work to a helper and said so in one line", () => {
   const start = called("subagent", { agent: "helper", task: "Restock plan\nWhich SKUs to send, how many, by when." });
-  expect(settle([[user("Which products need restocking?"), start, result("subagent"), said("我会让一个帮手去拉补货数据，结果会放到收件箱。")]])).toEqual([]);
-  expect(settle([[user("?"), start, result("subagent"), said("## I've handed this to a helper")]])).toEqual([]);
-});
-
-it("leaves no card for a turn that started a helper and replied in one long paragraph: code cannot tell it from a holding line, so the rule is so", () => {
-  const start = called("subagent", { agent: "helper", task: "Aged stock\nList units over 180 days." });
-  const paragraph = "40 units are left across the two warehouses, about 7 days at last week's pace; the 180-day units, which a helper is now listing, are most of the rest, and none of them is stranded.";
-  expect(settle([[user("?"), start, result("subagent"), said(paragraph)]])).toEqual([]);
-  expect(settle([[user("?"), said(paragraph)]])).toEqual([`---\nasked: ["?"]\ntitle: ${JSON.stringify(paragraph)}\n---\n`]);
+  const cases: [Record<string, unknown>, string, () => void][] = [
+    [called("write", { path: join(inbox, "stock.md"), content: "x" }), "Done; the card is in your Inbox.", () => writeFileSync(join(inbox, "stock.md"), "x")],
+    [called("bash", { command: "cd board/acct-1 && echo manual > inbox/own.md" }), "It is on a card.", () => writeFileSync(join(inbox, "own.md"), "manual")],
+    [called("read", { path: "board/acct-1/inbox/old.md" }), "First answer.", () => {}],
+    [called("ask_user_question", { title: "Go?" }), "I asked you on a card.", () => {}],
+    [called("propose", { title: "Go?" }), "", () => {}],
+    [start, "我会让一个帮手去拉补货数据，结果会放到收件箱。", () => {}],
+    [start, "", () => {}],
+  ];
+  for (const [call, reply, wrote] of cases) {
+    rmSync(inbox, { recursive: true, force: true });
+    mkdirSync(inbox, { recursive: true });
+    expect(settle([[user("a"), call, result("x"), said(reply)]], false, wrote).filter((text) => text.includes("asked:")), `${JSON.stringify(call)} ${reply}`).toEqual([
+      reply === "" ? "---\nasked: [\"a\"]\ntitle: \"a\"\n---\n" : `---\nasked: ["a"]\ntitle: ${JSON.stringify(reply)}\n---\n`,
+    ]);
+  }
 });
 
 it("leaves one card for the turn the helper's result wakes, as for any answer, asking nothing: pi-subagents wakes cx by a message of its own", () => {
   expect(settle([[{ role: "custom", customType: "subagent-result", content: "The helper finished.", display: true }, said("## Restock plan\n\nSend 120 of the blue kettle by 20 December.")]])).toEqual([
-    "---\ntitle: \"Restock plan\"\n---\n\nSend 120 of the blue kettle by 20 December.\n",
+    "---\ntitle: \"Restock plan\"\n---\n\n## Restock plan\n\nSend 120 of the blue kettle by 20 December.\n",
   ]);
 });
 
-it("keeps the card of a turn that answered and also started a helper", () => {
-  const start = called("subagent", { agent: "helper", task: "Aged stock\nList units over 180 days." });
-  expect(settle([[user("?"), start, result("subagent"), said("40 are left.\n\nA helper is listing the aged units.")]])).toEqual([
-    "---\nasked: [\"?\"]\ntitle: \"40 are left.\"\n---\n\nA helper is listing the aged units.\n",
-  ]);
-});
-
-it("keeps a one-line answer's card where cx only looked at or steered a helper in the turn", () => {
-  for (const action of ["status", "steer", "resume"]) {
-    expect(settle([[user("?"), called("subagent", { action, id: "r1" }), result("subagent"), said("Still gathering the reports.")]])).toEqual([
-      "---\nasked: [\"?\"]\ntitle: \"Still gathering the reports.\"\n---\n",
-    ]);
-    rmSync(join(person, TAB), { recursive: true, force: true });
-  }
+it("leaves no card for an empty answer where the seller said nothing", () => {
+  expect(settle([[scheduled("Check the stock."), said("")]])).toEqual([]);
 });
 
 it("leaves no card in a helper's run, the process pi-subagents marks as a helpers' host", () => {
@@ -293,12 +256,12 @@ it("draws a title without the Markdown marks its first line carries", () => {
 });
 
 it("takes the first heading's words as the title, its marks dropped, and leaves the words the Inbox would show", () => {
-  expect(cardOf("Intro line.\n\n## Blue kettle stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n- 40 left\n" });
+  expect(cardOf("Intro line.\n\n## Blue kettle stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n## Blue kettle stock\n\n- 40 left\n" });
   expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n## **Blue kettle** stock\n\n- 40 left\n");
 });
 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
-  expect(cardOf("---\n**Done.**\n\nThe rest.")).toEqual({ title: "Done.", text: "---\ntitle: \"Done.\"\n---\n\nThe rest.\n" });
+  expect(cardOf("---\n**Done.**\n\nThe rest.")).toEqual({ title: "Done.", text: "---\ntitle: \"Done.\"\n---\n\n---\n**Done.**\n\nThe rest.\n" });
   expect(cardOf("***\n---").title).toBe("");
 });
 
@@ -351,8 +314,8 @@ it("in a scheduled run, a card new in the Inbox that the run wrote, by write or 
   });
   expect([readFileSync(byTool, "utf8"), readFileSync(named, "utf8"), readFileSync(other, "utf8")]).toEqual([
     "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"A\"\n---\n\nWords.\n", "---\nfrom: \"@comchatx/cx-featured-offer\"\ntitle: \"C\"\n---\n", "---\ntitle: \"D\"\n---\n"]);
-  // cx carded itself, so the run leaves no card of its own.
-  expect(readdirSync(inbox).filter((name) => name.endsWith(".md")).sort()).toEqual(["a.md", "c.md", "d.md"]);
+  // The run's answer leaves its card beside the ones cx wrote.
+  expect(readdirSync(inbox).filter((name) => name.endsWith(".md")).sort()).toEqual(["20261203-090507-done.md", "a.md", "c.md", "d.md"]);
   const byShell = join(inbox, "b.md");
   settle([[scheduled("Check."), called("bash", { command: `cd '${person}' && printf x > inbox/b.md` }), result("bash"), said("Done.")]], false, () => { writeFileSync(byShell, "---\ntitle: \"B\"\n---\n"); });
   expect(readFileSync(byShell, "utf8")).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"B\"\n---\n");
@@ -372,7 +335,8 @@ it("in a scheduled run, a card that stood before the run keeps its source, wheth
 });
 
 it("names the source first in the card's head, and gives a source to an answer with no line of words", () => {
-  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 left.\n");
+  expect(cardOf("## Stock\n\n40 left.", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n## Stock\n\n40 left.\n");
   expect(cardOf("---", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\n---\n---\n");
-  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
+  expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n\n## Stock\n" });
+  expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
 });

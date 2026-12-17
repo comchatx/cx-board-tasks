@@ -9,10 +9,6 @@ export const TAB = "inbox";
 export const PERSON_FACTS = "CX_PERSON_FACTS";
 /** pi-subagents' mark of the process that hosts helpers' sessions; pi-subagents itself registers nothing there. */
 export const CHILD = "PI_SUBAGENT_CHILD";
-/** The question tools of cx-ask-user-question: a run that asked through them asked the seller itself. */
-export const ASKING = new Set(["ask_user_question", "propose"]);
-/** cx-subagents' tool, its `SUBAGENT_TOOL`, copied as ASKING's names are: the package does not depend on cx-subagents. */
-export const HAND_OUT_TOOL = "subagent";
 /** The most bytes of a card's file name past its time, leaving room under a file system's 255 for its number, its ending and the part's. */
 const SLUG_MAX = 64;
 /** The most bytes the board reads of a file, the host's (`BOARD_READ_MAX_BYTES`), copied: an answer whose card is longer is read in the chat. */
@@ -41,42 +37,20 @@ export function organizationDir(facts: string | undefined = process.env[PERSON_F
   return named === undefined || named.trim() === "" ? undefined : named.trim();
 }
 
-/** A `subagent` call that names an `action` manages a helper; one with none starts one. */
-const startsNothing = (input: unknown): boolean => typeof input === "object" && input !== null && typeof (input as Record<string, unknown>)["action"] === "string";
-
 const parts = (message: Message): readonly Part[] => (typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content ?? []);
 
-/**
- * The answer a run ends with, as cx wrote it, or none: none where the run did not end on a finished reply, where it ended with no text,
- * where cx itself carded (`carded`: the run wrote a card in an Inbox, by whatever tool) or asked in it (one of the question tools), or
- * where it started a helper and replied in one paragraph on one line, which leaves nothing under the card's title: code cannot tell such
- * a reply from a holding line, and the helper's result wakes cx for a turn whose answer is the card.
- */
-export function answerOf(messages: readonly Message[], carded = false): string | undefined {
+/** The answer a run ends with, as cx wrote it: its last reply, where that reply finished with words. */
+export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
   const text = parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join("").trim();
-  return text === "" || carded ? undefined : ownAnswer(messages, text) ? text : undefined;
+  return text === "" ? undefined : text;
 }
 
-/** Whether a run ended on a finished reply with no text, in which cx neither carded nor asked, nor started a helper. */
-export function emptyAnswer(messages: readonly Message[], carded = false): boolean {
+/** Whether a run's last reply finished with no words. */
+export function emptyAnswer(messages: readonly Message[]): boolean {
   const last = messages.findLast((one) => one.role === "assistant");
-  return !carded && last?.stopReason === "stop" && parts(last).filter((one) => one.type === "text").every((one) => (one.text ?? "").trim() === "") && ownAnswer(messages, "");
-}
-
-/** Whether the run's reply is the answer the Inbox keeps, its own card aside: see `answerOf`. */
-function ownAnswer(messages: readonly Message[], text: string): boolean {
-  let handedOn = false;
-  for (const message of messages) {
-    if (message.role !== "assistant") continue;
-    for (const one of parts(message)) {
-      if (one.type !== "toolCall") continue;
-      if (ASKING.has(one.name ?? "")) return false;
-      if (one.name === HAND_OUT_TOOL && !startsNothing(one.arguments)) handedOn = true;
-    }
-  }
-  return !(handedOn && (text === "" || parted(text)?.words === ""));
+  return last?.stopReason === "stop" && parts(last).filter((one) => one.type === "text").every((one) => (one.text ?? "").trim() === "");
 }
 
 /**
@@ -103,7 +77,7 @@ export function cardOf(answer: string, from?: string, asked: Asked = NONE): { re
   const card = parted(answer);
   const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${askedHead(asked)}`;
   if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
-  // A title that does not say its line letter for letter (a link's address, emphasis in a name, a picture) leaves the whole answer under it.
+  // Unless the answer's first line is its title as written, the whole answer stands under the title: a mark, a link's address, a picture or a line before it is never dropped.
   const words = card.whole ? card.words : answer;
   return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
 }
@@ -129,12 +103,15 @@ export const BALANCE_REFUSALS = [
 /** The board marker a page's send puts after its words, the host's (`fromBoard`), copied: the chat does not show it, and the board's send puts it again. */
 const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
-const QUOTE_MARK = /<quote\b[^>]*>[\s\S]*?<\/quote>\s*/g;
+const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
 const FILE_LINE = /^@(?:"(.+)"|(\S+))$/su;
 
-/** A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name. */
+/** A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name; a quote alone, by its words. */
 export function shownOf(sent: string): string {
+  const quoted = [...sent.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim());
   const rest = sent.replace(BOARD_MARK, "").replace(QUOTE_MARK, "").trimEnd();
+  // A message that is a quote alone shows the quoted words.
+  if (rest.trim() === "") return quoted.join("\n\n");
   const blocks = rest.split(/\n\s*\n/);
   const lines = blocks.at(-1)!.trim().split("\n");
   if (!lines.every((line) => FILE_LINE.test(line))) return rest.trim();
@@ -176,8 +153,8 @@ export function endedCard(asked: Asked, ended?: Ended, model?: string): { readon
 }
 
 /**
- * The answer's title and the words under it, as `cardOf` writes them, and whether the title says its line letter for letter: the line
- * itself, a heading's marks or a bold pair round the whole line aside. None where no line has words.
+ * The answer's title and the words under it, and whether the answer's first line, as written, is the title letter for letter: only then
+ * does `cardOf` leave the line out of the card's words. None where no line has words.
  */
 function parted(answer: string): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
   const lines = answer.split(/\r?\n/);
@@ -187,8 +164,7 @@ function parted(answer: string): { readonly title: string; readonly words: strin
   const title = plain(lines[at]!);
   const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
   const words = rest.join("\n").trim();
-  const line = lines[at]!.trim().replace(/^#{1,6}[ \t]+/, "").replace(/[ \t]+#+$/, "").trim();
-  return { title, words, whole: line === title || /^(\*\*|__)(.*)\1$/.exec(line)?.[2] === title };
+  return { title, words, whole: at === 0 && lines[0]!.trim() === title };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */
@@ -299,15 +275,6 @@ function toolsWrote(messages: readonly Message[], cwd: string): { readonly named
 }
 
 /**
- * Whether cx carded in a run, judged by what stands in the Inbox after it: a card new since the run began, written by a `write` or `edit`
- * of the run naming it or by any shell of the run, that names no other source (`from`), as a scheduled run's or a helper's card does. A
- * read is no card, nor a change to a card that stood before.
- */
-export function carded(messages: readonly Message[], cwd: string, before: ReadonlySet<string>, now: ReadonlySet<string>): boolean {
-  return cardsWritten(messages, cwd, before, now).some((file) => { try { return fromOf(readFileSync(file, "utf8")) === undefined; } catch { return false; } });
-}
-
-/**
  * The cards a run wrote: those in an Inbox folder now that were not there when the run began, where the run wrote them by `write` naming
  * their path or ran a shell at all. A card that stood before the run is not the run's, whatever the run did to it.
  */
@@ -354,17 +321,15 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     }
     if (event.aborted) return;
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
-    const after = cardsIn(boards(ctx.cwd));
-    // Judged before a scheduled run's own cards are said to be its, which names them as from another source.
-    const mine = began !== undefined && carded(messages, ctx.cwd, began, after);
+    // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
     if (from !== undefined && began !== undefined) {
-      for (const file of cardsWritten(messages, ctx.cwd, began, after)) {
+      for (const file of cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {
         try { const text = withFrom(readFileSync(file, "utf8"), from); if (text !== undefined) writeWhole(file, text); } catch { /* a card moved or gone since */ }
       }
     }
-    const answer = answerOf(messages, mine);
+    const answer = answerOf(messages);
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
-    if (answer === undefined && asked.shown.length > 0 && emptyAnswer(messages, mine)) writeCard(person, endedCard(asked), now());
+    if (answer === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
     if (answer !== undefined) {
       const card = cardOf(answer, from, asked), file = writeCard(person, card, now());
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole.
