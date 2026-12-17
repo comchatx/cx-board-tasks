@@ -91,7 +91,7 @@ const FILE = `---\ntitle: Restock the blue kettle?\nasks: true\n---\nWords.\n`;
 function given(cards: unknown[] | undefined, locale = "en", files: Record<string, string> = { "q.md": FILE }): Board {
   return open(files, locale, {
     context: { theme: "light", locale, width: 400, quote: true, ...(cards === undefined ? {} : { cards }) },
-    settings: vi.fn(async () => undefined), away: vi.fn(async () => ({ ok: true })),
+    settings: vi.fn(async () => undefined), away: vi.fn(async () => undefined),
   });
 }
 const computer = (): HTMLElement | null => document.querySelector<HTMLElement>(`.t-card[data-file="${ID}"]`);
@@ -170,7 +170,7 @@ it("asks the board to put the card away at ×: it goes at the press and stays aw
   await settle();
   expect(away.mock.calls).toEqual([[ID]]);
   expect(computer()).toBeNull();
-  answer({ ok: true });
+  answer(undefined);
   await settle();
   expect(computer()).toBeNull();
   tell(made, [ONE]);

@@ -1214,7 +1214,7 @@
     away.set(c.file, c.count);
     draw(); focusAfter(at);
     let kept = false;
-    try { kept = (await board.away(c.file))?.ok === true; } catch { /* refused: it stands again */ }
+    try { await board.away(c.file); kept = true; } catch { /* refused: it stands again */ }
     if (!kept) { away.delete(c.file); draw(); return; }
     sayIt(thenNone(W.said.dismissed()));
   }
