@@ -18,7 +18,7 @@ const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -105,7 +105,15 @@ export function cardOf(answer: string, from?: string, asked: readonly string[] =
 }
 
 /** How a run ended with no answer, as the chat says it; the Inbox draws the chat's own line for it in the reader's language. */
-export type Ended = "stopped" | "error" | "cut" | "tooLong";
+export type Ended = "stopped" | "error" | "cut" | "tooLong" | "balance" | "balanceOff";
+
+/** The platform's road for a model paid from the seller's balance: pi's provider of such a call. */
+export const BALANCE_PROVIDER = "balance";
+/** The platform proxy's own sentences for a call the balance cannot cover, which pi keeps in the error text; copied as the chat reads them. */
+export const BALANCE_REFUSALS = [
+  "in_flight_budget_exhausted: this call would exceed your balance given your calls still in flight",
+  "weight_exceeds_budget: this call could cost more than your balance holds",
+] as const;
 
 /** The seller's words in a run, a message at a time, in order. */
 export const askedOf = (messages: readonly Message[]): string[] =>
@@ -116,7 +124,11 @@ export function endedOf(messages: readonly Message[], aborted: boolean, tooLong:
   if (aborted) return "stopped";
   if (tooLong) return "tooLong";
   const last = messages.findLast((one) => one.role === "assistant");
-  return last?.stopReason === "length" ? "cut" : last?.stopReason === "error" ? "error" : last?.stopReason === "aborted" ? "stopped" : undefined;
+  if (last?.stopReason !== "error") return last?.stopReason === "length" ? "cut" : last?.stopReason === "aborted" ? "stopped" : undefined;
+  // The platform's own refusal on the balance's road, by its code, as the chat tells it; a seller's own key gives the vendor's words, an error.
+  const said = last.errorMessage ?? "";
+  if (last.provider !== BALANCE_PROVIDER || said.includes("model_not_served")) return "error";
+  return said.includes("balance_off") ? "balanceOff" : BALANCE_REFUSALS.some((one) => said.includes(one)) ? "balance" : "error";
 }
 
 /**

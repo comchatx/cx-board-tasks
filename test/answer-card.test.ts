@@ -91,6 +91,19 @@ it("leaves a card for a conversation too long for its model, naming the model as
   expect(settle([[user("Again?"), { ...failed, model: "gone-1" }]], false, () => {}, true)).toEqual(["---\nasked: [\"Again?\"]\nended: \"tooLong\"\nmodel: \"gone-1\"\ntitle: \"Again?\"\n---\n"]);
 });
 
+it("tells the platform's own balance refusals on the balance's road by their codes, as the chat does; a model not served and a seller's own key are errors", () => {
+  const failed = (errorMessage: string, provider = "balance") => ({ ...said("", "error"), provider, model: "m-1", errorMessage });
+  const ended = (message: Record<string, unknown>): string | undefined => { rmSync(join(person, TAB), { recursive: true, force: true }); return /ended: "(\w+)"/.exec(settle([[user("Why?"), message]])[0] ?? "")?.[1]; };
+  expect([
+    ended(failed('403 {"error":{"code":"balance_off","message":"balance_off: the balance is off for anthropic"}}')),
+    ended(failed("402 in_flight_budget_exhausted: this call would exceed your balance given your calls still in flight")),
+    ended(failed("402 weight_exceeds_budget: this call could cost more than your balance holds")),
+    ended(failed('403 {"error":{"code":"model_not_served"}} balance_off')),
+    ended(failed("weight_exceeds_budget: this call could cost more than your balance holds", "openrouter")),
+    ended(failed("boom")),
+  ]).toEqual(["balanceOff", "balance", "balance", "error", "error", "error"]);
+});
+
 it("leaves no card for a run with nothing the seller said in it", () => {
   expect(settle([[scheduled("Check the stock."), said("Partial.", "error")]])).toEqual([]);
   expect(settle([[user("   "), said("Partial.", "error")]], true)).toEqual([]);

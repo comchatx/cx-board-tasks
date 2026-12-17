@@ -287,7 +287,7 @@
   /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
      where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
   .entry.t-card.t-ended { height: auto; }
-  .t-ended-words[data-ended="error"] { color: var(--bad); }
+  .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
   .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
   .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }
@@ -332,7 +332,8 @@
     unkept: () => w("That did not go through. Try again.", "没有成功，请重试。"),
     // A card with no answer says what the chat said of that run, in the chat's own words, and gives the chat's own key.
     ended: { stopped: () => w("Stopped", "已停止"), error: () => w("Stopped by an error", "出错，已停止"), cut: () => w("The answer ran too long and was cut off.", "回答过长，已截断。"),
-      tooLong: (model) => w(`This conversation is too long for ${model}.`, `对话长度已超出 ${model} 的上限。`) },
+      tooLong: (model) => w(`This conversation is too long for ${model}.`, `对话长度已超出 ${model} 的上限。`),
+      balance: () => w("Balance too low", "余额不足"), balanceOff: () => w("Stopped. This model is not set to answer from your balance.", "已停止，这个模型未开启从余额付费。") },
     retry: () => w("Try again", "重试"), retryIt: (title) => named(w("Try again", "重试"), title), youAsked: () => w("You asked: ", "你问："),
     said: { read: () => w("Marked as done", "已标为完成"), dismissed: () => w("Dismissed", "已忽略"), answered: () => w("Sent to cx", "已交给 cx"), back: () => w("Back on the list", "已恢复") },
     count: (asks, tells) => [asks > 0 && w(`${asks} to answer`, `${asks} 条待作答`), tells > 0 && w(`${tells} to read`, `${tells} 条待查看`)].filter(Boolean).join(w(", ", "，")),
@@ -1143,8 +1144,8 @@
   }
   /** Whether the chat would offer its own 重试 now, as the board says (`again`); a board that says nothing offers it. */
   const mayRetry = () => board.context?.again !== false;
-  // 重试 stands where the chat gives it: after a Stop or an error, not after an answer cut short or a conversation too long, and only while the chat would offer it.
-  const keysOf = (c) => (c.ended === "stopped" || c.ended === "error") && mayRetry() && h("div", { class: "t-keys" }, h("button", { type: "button", "aria-label": W.retryIt(c.title), disabled: S.busy.has(c.file), onclick: () => void retry(c) }, W.retry()));
+  // 重试 stands where the chat gives it: after a Stop or an error, the balance's refusals among them, not after an answer cut short or a conversation too long, and only while the chat would offer it.
+  const keysOf = (c) => ["stopped", "error", "balance", "balanceOff"].includes(c.ended) && mayRetry() && h("div", { class: "t-keys" }, h("button", { type: "button", "aria-label": W.retryIt(c.title), disabled: S.busy.has(c.file), onclick: () => void retry(c) }, W.retry()));
 
   /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
   function card(c) {

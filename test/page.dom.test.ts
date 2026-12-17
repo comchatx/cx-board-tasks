@@ -1774,3 +1774,10 @@ it("offers 重试 only while the board says the chat would offer its own: none a
   await settle();
   expect(keys()).toBe(1);
 });
+
+it("says the platform's balance refusals in the chat's own words, with 重试 as after an error", async () => {
+  open({ "b.md": endedCard("balance"), "o.md": endedCard("balanceOff") }, "zh");
+  await settle();
+  const said = (file: string) => [cardOf(file).querySelector(".t-ended-words")!.textContent, cardOf(file).querySelectorAll(".t-keys button").length];
+  expect([said("b.md"), said("o.md")]).toEqual([["余额不足", 1], ["已停止，这个模型未开启从余额付费。", 1]]);
+});
