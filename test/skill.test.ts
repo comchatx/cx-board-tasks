@@ -15,14 +15,15 @@ it("tells cx how an answer comes back: the seller's words, then the line naming 
   expect(skill).toContain("A message sent while you are working waits until your turn ends.");
 });
 
-it("gives the page's names as signed, and the skill's row as signed, its first sentence", () => {
+it("gives the page's names as signed", () => {
   expect(skill).toContain("收件箱 / Inbox, 已处理 / Done, 完成 / Mark as done for the tick, 忽略 / Dismiss, 分组 / Grouping, 排序 / Ordering.");
-  expect(skill).toContain("description: The seller's Inbox on the board, where you leave what you found, changed, propose and ask, as cards the seller marks as done or answers. ");
 });
 
-it("says in the description, which cx holds at every turn, that what cx has for the seller is a card and the chat shows the card, not its words", () => {
+it("says in the description, which cx holds at every turn, that each answer becomes a card by itself, what a card cx writes is, and that the chat shows the card, not its words", () => {
   const description = /^description: (.*)$/m.exec(skill)?.[1] ?? "";
-  for (const said of ["the seller reads what you have for them in the Inbox; a finding, a change you made, a proposal or a question is a card there", "the chat shows the card by its title and where it stands, with no copy of its words"]) expect(description, said).toContain(said);
+  expect(description).toBe("The seller\'s Inbox on the board. Each answer you end a turn with becomes a card by itself; a proposal, a question, or something the seller wants kept is a card you write there. The chat shows a card by its title and where it stands, with no copy of its words. How a card is written is in this file, and nowhere else in your prompt.");
+  // Nothing in it tells cx to write a card for a finding beside the answer's own.
+  expect(description).not.toMatch(/finding|what you found|a change you made/);
   expect(description).not.toContain("Use when you leave the seller something to decide");
   // The Inbox leaves the card of each finished answer itself; the description no longer asks cx to.
   expect(description).not.toContain("your answer to what they asked");
