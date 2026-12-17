@@ -1755,6 +1755,8 @@ it("in 已处理 draws no count until every card it counts is read, then the cou
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
   await settle();
   expect([document.querySelectorAll(".t-done").length, counts()]).toEqual([16, []]);
+  // A head whose count waits has its name alone: nothing drawn in the count's place.
+  expect([...document.querySelectorAll(".bp-head")].filter((one) => /false|undefined/.test(one.textContent ?? "")).length).toBe(0);
   release();
   await settle();
   expect([document.querySelectorAll(".t-done").length, counts()]).toEqual([20, ["20"]]);
@@ -1780,4 +1782,46 @@ it("says the platform's balance refusals in the chat's own words, with 重试 as
   await settle();
   const said = (file: string) => [cardOf(file).querySelector(".t-ended-words")!.textContent, cardOf(file).querySelectorAll(".t-keys button").length];
   expect([said("b.md"), said("o.md")]).toEqual([["余额不足", 1], ["已停止，这个模型未开启从余额付费。", 1]]);
+});
+
+it("重试 marks the card read first and sends after: a mark refused sends nothing, however often it is pressed", async () => {
+  const made = open({ "s.md": endedCard("error") });
+  await settle();
+  made.refuse["write"] = ["unavailable", "unavailable"];
+  for (const _ of [1, 2]) { cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click(); await settle(); }
+  expect([made.asked.filter(([verb]) => verb === "send"), cardOf("s.md").querySelector(".t-fail")?.textContent]).toEqual([[], "Your answer was not sent."]);
+  const from = made.asked.length;
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  const order = made.asked.slice(from).filter(([verb, file]) => verb === "send" || (verb === "write" && file === "s.md")).map(([verb]) => verb);
+  expect([order, cardOf("s.md")]).toEqual([["write", "send"], null]);
+});
+
+it("重试 takes its mark back where the send is refused or put in the chat's box, so the card waits again", async () => {
+  const made = open({ "s.md": endedCard("stopped") });
+  await settle();
+  made.refuse["send"] = ["busy"];
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect([cardOf("s.md").querySelector(".t-fail")?.textContent, made.held.get("s.md")!.text.includes("done:")]).toEqual(["Your answer was not sent.", false]);
+  made.board.send.mockResolvedValueOnce("drafted" as never);
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect([cardOf("s.md").querySelector(".t-fail"), made.held.get("s.md")!.text.includes("done:")]).toEqual([null, false]);
+});
+
+it("重试 sends what was sent, where the card keeps it apart from what the chat shows", async () => {
+  const made = open({ "s.md": `---\nasked: ["Why?\\n\\nsales.csv"]\nsent: ["<quote entry=\\"e1\\" at=\\"t\\">Spend up</quote>\\n\\nWhy?\\n\\n@sales.csv"]\nended: "error"\ntitle: "Why? sales.csv"\n---\n` });
+  await settle();
+  cardOf("s.md").querySelector<HTMLButtonElement>(".t-keys button")!.click();
+  await settle();
+  expect(made.asked.filter(([verb]) => verb === "send").map(([, text]) => text)).toEqual(['<quote entry="e1" at="t">Spend up</quote>\n\nWhy?\n\n@sales.csv']);
+});
+
+it("draws the question line over a card with a form, as over every other", async () => {
+  open({ "q.md": FORM(ONE).replace("---\ntitle:", "---\nasked: [\"Who should ship it?\"]\ntitle:") }, "zh");
+  await settle();
+  const card = cardOf("q.md");
+  expect(card.querySelector(".kit-asked")).not.toBeNull();
+  expect([card.classList.contains("t-asked-on"), [...card.querySelectorAll(":scope > .t-qs > .t-q")].map((one) => one.textContent)]).toEqual([true, ["你问：Who should ship it?"]]);
 });

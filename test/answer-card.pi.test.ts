@@ -177,3 +177,34 @@ it("on pi, a run the seller stops leaves a card of the question, saying it was s
     pi.dispose();
   }
 });
+
+it("on pi, a card cx only read leaves the answer's card; one cx wrote by a shell from inside the board leaves no second card", async () => {
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(join(inbox, "old.md"), "---\ntitle: Old\n---\n");
+  const pi = await session();
+  try {
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("read", { path: join(inbox, "old.md") })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("First answer.")])]);
+    await pi.prompt("look");
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "cd board/acct-1 && echo manual > inbox/own.md" })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("It is on a card.")])]);
+    await pi.prompt("card it");
+    expect(cards()).toEqual(["---\nasked: [\"look\"]\ntitle: \"First answer.\"\n---\n", "---\ntitle: Old\n---\n", "manual\n"].sort());
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a message the seller queued while cx answered settles with the first: one card, both questions, the last answer, the first unlabelled in the chat", async () => {
+  const pi = await session();
+  try {
+    faux.setResponses([
+      () => { void pi.followUp("and the red one?"); return fauxAssistantMessage([fauxText("40 blue.")]); },
+      fauxAssistantMessage([fauxText("12 red.")]),
+    ]);
+    await pi.prompt("how many blue?");
+    await pi.waitForIdle();
+    expect(cards()).toEqual(["---\nasked: [\"how many blue?\",\"and the red one?\"]\ntitle: \"12 red.\"\n---\n"]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[]).map(([target]) => target)).toEqual(["assistant stop"]);
+  } finally {
+    pi.dispose();
+  }
+});

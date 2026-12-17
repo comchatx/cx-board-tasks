@@ -30,16 +30,19 @@ let labels: [string, string | undefined][] = [];
  * The extension on a stand-in of pi's events: each run's `agent_end`, then one `agent_settled`. The session's last entry is the last
  * run's last message, as pi records it; `overflow` is pi's word that it gave up on a conversation too long for its model.
  */
-function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted = false, during: () => void = () => {}, overflow = false): readonly string[] {
+function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted = false, during: () => void = () => {}, overflow = false, leafMessage?: Record<string, unknown>, inputs: readonly string[] = []): readonly string[] {
   const on = new Map<string, Handler>();
   labels = [];
-  const last = runs.at(-1)?.at(-1);
+  const last = leafMessage ?? runs.at(-1)?.at(-1);
   const ctx = {
     cwd,
-    sessionManager: { getLeafEntry: () => last === undefined ? undefined : { type: "message", id: "leaf-1", message: last } },
+    sessionManager: {
+      getLeafEntry: () => last === undefined ? undefined : { type: "message", id: "leaf-1", message: last },
+    },
     modelRegistry: { find: (provider: string, id: string) => provider === "platform" && id === "big-1" ? { name: "Big One" } : undefined },
   };
   answerCards({ on: (name: string, handler: Handler) => { on.set(name, handler); }, setLabel: (id: string, label: string | undefined) => { labels.push([id, label]); } } as never, { now: () => AT });
+  for (const text of inputs) on.get("input")?.({ type: "input", text, source: "rpc" }, ctx);
   on.get("agent_start")?.({}, ctx);
   // What the run's tools did, between its start and its end.
   during();
@@ -72,6 +75,48 @@ it("leaves one card for a settle of several runs, the last run's answer, with ea
   expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"Second answer.\"\n---\n"]);
 });
 
+it("bounds only a card's file name, by bytes, with room for its number and ending; a long word stays whole in the title", () => {
+  const long = "A".repeat(300);
+  expect(settle([[user("?"), said(long)]])).toEqual([`---\nasked: ["?"]\ntitle: "${long}"\n---\n`]);
+  expect(readdirSync(join(person, TAB))).toEqual([`20261203-090507-${"a".repeat(64)}.md`]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user(long), said("Half", "aborted")]], true)).toEqual([`---\nasked: ["${long}"]\nended: "stopped"\ntitle: "${long}"\n---\n`]);
+});
+
+it("keeps the answer as it was under a title that does not say its line letter for letter: a link's address, emphasis in a name, a picture", () => {
+  for (const answer of ["Download [report](reports/final.csv)", "Saved to __init__.py", "![chart](chart.png) Sales", "**Stock is low** for the `blue kettle`.\n\nWords."]) {
+    rmSync(join(person, TAB), { recursive: true, force: true });
+    expect(settle([[user("?"), said(answer)]])[0], answer).toMatch(new RegExp(`\\n---\\n\\n${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n$`));
+  }
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("?"), said("**Stock is low**\n\n40 left.")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Stock is low\"\n---\n\n40 left.\n"]);
+});
+
+it("labels no answer the board cannot read whole, nor one with a picture the card cannot hold; the card is left all the same", () => {
+  const big = `Big\n\n${"x".repeat(5 * 1024 * 1024)}`;
+  expect(settle([[user("?"), said(big)]])).toHaveLength(1);
+  expect(labels).toEqual([]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("?"), { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "See the chart." }, { type: "image", data: "AA==", mimeType: "image/png" }] }]])).toHaveLength(1);
+  expect(labels).toEqual([]);
+});
+
+it("labels no entry but the answer's own", () => {
+  settle([[user("?"), { ...said("40."), timestamp: 1 }]], false, () => {}, false, { ...said("Another."), timestamp: 2 });
+  expect(labels).toEqual([]);
+});
+
+it("keeps what the seller asked as the chat shows it, and what was sent where that differs: no board or quote marker, no skill's text, a file by its name", () => {
+  const quoted = '<quote board="acct-1" card="inbox/a.md" from="Ads">Spend up</quote>\n\nWhy?\n\n@"sales 1.csv"\n@b.csv';
+  const fromPage = 'Count them\n\n<board from="inbox" card="inbox/a.md"></board>';
+  expect(settle([[user(quoted), user(fromPage), said("40.")]])).toEqual([
+    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\ntitle: "40."\n---\n`,
+  ]);
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("<skill name=\"demo\" location=\"/s/demo/SKILL.md\">\nInstructions\n</skill>\n\nplease"), said("Done.")]], false, () => {}, false, undefined, ["/skill:demo please"])).toEqual([
+    "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\n---\n",
+  ]);
+});
 it("leaves a card for a run the seller stopped: the question its title, and how it ended", () => {
   expect(settle([[user("How many are left?"), said("Half an answer.", "aborted")]], true)).toEqual(["---\nasked: [\"How many are left?\"]\nended: \"stopped\"\ntitle: \"How many are left?\"\n---\n"]);
   expect(labels).toEqual([]);
@@ -141,22 +186,32 @@ it("leaves no card for an empty answer where cx carded or asked in the run or st
   expect(settle([[scheduled("Check the stock."), said("")]])).toEqual([]);
 });
 
-it("leaves no card where cx wrote or changed a card itself in the run, by any tool", () => {
-  for (const call of [
-    called("write", { path: "/tenant/board/acct-1/inbox/20261203-090000-stock.md", content: "x" }),
-    called("edit", { path: "board/acct-1/inbox/a.md", edits: [] }),
-    called("bash", { command: "cat > /tenant/board/acct-1/inbox/a.md <<'EOF'\nx\nEOF" }),
-  ]) expect(settle([[user("a"), call, result("x"), said("Done; the card is in your Inbox.")]])).toEqual([]);
+it("leaves no card where a new card of cx's stands in the Inbox after the run, written by write or by a shell with a relative path", () => {
+  const inbox = join(person, TAB);
+  const cases: [Record<string, unknown>, () => void][] = [
+    [called("write", { path: join(inbox, "20261203-090000-stock.md"), content: "x" }), () => writeFileSync(join(inbox, "20261203-090000-stock.md"), "x")],
+    [called("bash", { command: "cd board/acct-1 && echo manual > inbox/own.md" }), () => writeFileSync(join(inbox, "own.md"), "manual")],
+  ];
+  for (const [call, wrote] of cases) {
+    rmSync(inbox, { recursive: true, force: true });
+    mkdirSync(inbox, { recursive: true });
+    expect(settle([[user("a"), call, result("x"), said("Done; the card is in your Inbox.")]], false, wrote).filter((text) => text.includes("asked:")), JSON.stringify(call)).toEqual([]);
+  }
 });
 
-it("leaves the card where a tool call holds the word inbox but names no board's Inbox folder", () => {
-  for (const call of [
-    called("bash", { command: "grep -ri inbox /tenant/notes.md" }),
-    called("write", { path: "/tenant/notes/inbox-zero.md", content: "Clear the inbox weekly." }),
-    called("read", { path: "/tenant/board/acct-1/inboxes.md" }),
-  ]) {
-    const before = settle([]).length;
-    expect(settle([[user("a"), call, result("x"), said("Noted.")]]).length - before, JSON.stringify(call)).toBe(1);
+it("leaves the card where cx only read or edited a card that stood before, or where a card that came meanwhile is another's", () => {
+  const inbox = join(person, TAB), old = join(inbox, "old.md");
+  const cases: [Record<string, unknown>, () => void][] = [
+    [called("read", { path: "board/acct-1/inbox/old.md" }), () => {}],
+    [called("edit", { path: "board/acct-1/inbox/old.md", edits: [] }), () => writeFileSync(old, "changed")],
+    [called("bash", { command: "ls" }), () => writeFileSync(join(inbox, "helper.md"), "---\nfrom: \"@comchatx/cx-subagents\"\n---\nx")],
+    [called("read", { path: "notes.md" }), () => writeFileSync(join(inbox, "somebody.md"), "x")],
+  ];
+  for (const [call, came] of cases) {
+    rmSync(inbox, { recursive: true, force: true });
+    mkdirSync(inbox, { recursive: true });
+    writeFileSync(old, "old");
+    expect(settle([[user("a"), call, result("x"), said("First answer.")]], false, came).filter((text) => text.includes("asked:")), JSON.stringify(call)).toHaveLength(1);
   }
 });
 
@@ -231,14 +286,15 @@ it("reads the answer from pi's own message shapes", () => {
 });
 
 it("draws a title without the Markdown marks its first line carries", () => {
-  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\nWords.\n" });
+  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
   expect(cardOf("- *First*, reorder from [Supplier A](https://example.com/a).").title).toBe("First, reorder from Supplier A.");
   expect(cardOf("> 1. ~~Old~~ __new__ price").title).toBe("Old new price");
   expect(cardOf("snake_case_name stays").title).toBe("snake_case_name stays");
 });
 
 it("takes the first heading's words as the title, its marks dropped, and leaves the words the Inbox would show", () => {
-  expect(cardOf("Intro line.\n\n## **Blue kettle** stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n- 40 left\n" });
+  expect(cardOf("Intro line.\n\n## Blue kettle stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n- 40 left\n" });
+  expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n## **Blue kettle** stock\n\n- 40 left\n");
 });
 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
