@@ -5,12 +5,12 @@
 const LINK = (href: string, words: string): string => `<a href="${href}" target="_blank" rel="noopener noreferrer">${words}</a>`;
 const CODE = (language: string, code: string): string => `<pre><code class="language-${language}">${code}\n</code></pre>\n`;
 const file = (title: string, words: string): string => `---\ntitle: ${JSON.stringify(title)}\n---\n\n${words}\n`;
-export const JACK = "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
+export const KETTLE = "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
 type Said = { readonly answer: string; readonly title: string; readonly words: string; readonly drawn: string; readonly shown: string };
 /** One answer: its title, the words its file holds (the whole answer, or what follows a first line that is the title as written), and what is drawn. */
 const said = (answer: string, title: string, drawn: string, shown: string, words = answer): Said => ({ answer, title, words, drawn, shown });
 export const SAID: readonly Said[] = [
-  said(JACK, "这款蓝色水壶在美国站有货，售价 $24.10。", `<p>这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${LINK("https://www.amazon.com/dp/B0EXAMPLE1", "查看美国站商品页")}</p>`, "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页"),
+  said(KETTLE, "这款蓝色水壶在美国站有货，售价 $24.10。", `<p>这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${LINK("https://www.amazon.com/dp/B0EXAMPLE1", "查看美国站商品页")}</p>`, "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页"),
   said("Ready. Ship now.", "Ready.", "<p>Ready. Ship now.</p>", "Ready. Ship now."),
   said("## 2024. Q4 figures\nSales rose.", "Q4 figures", "<h2>2024. Q4 figures</h2>\n<p>Sales rose.</p>\n", "2024. Q4 figures Sales rose."),
   said("# 2025. Sales are up.", "Sales are up.", "<h1>2025. Sales are up.</h1>\n", "2025. Sales are up."),
