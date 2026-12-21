@@ -74,17 +74,19 @@ export function plain(line: string): string {
 
 /**
  * The card's file: the answer's first heading is its title, else the first sentence of its first line with words, each as plain words;
- * the rest is its words as cx wrote them. Its head names where it came from where `from` is given, and nothing else of the package's own.
+ * where a table or code comes before any line with words, what the seller asked. The rest is its words as cx wrote them. Its head names where it came from where `from` is given, and nothing else of the package's own.
  */
 export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
-  const card = parted(answer);
+  const card = parted(answer, askedTitle(asked));
   const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${askedHead(asked)}`;
   if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
-  // Unless the answer's first line is its title as written, the whole answer stands under the title: the file holds the answer as it came,
-  // and the Inbox says the title once where the words it draws begin with it.
+  // Unless the answer's first line is its title as written, the whole answer stands under the title: the file holds the answer as it came.
   const words = card.whole ? card.words : answer;
   return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
 }
+
+/** What the seller asked as a title: each message's words in a line, as a card with no answer is titled. */
+const askedTitle = (asked: Asked): string => asked.shown.join(" ").replace(/\s+/g, " ").trim();
 
 /** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again. */
 export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[] };
@@ -151,7 +153,7 @@ export function endedOf(messages: readonly Message[], aborted: boolean, tooLong:
  * and its head says how the run ended where the chat says so.
  */
 export function endedCard(asked: Asked, ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
-  const title = asked.shown.join(" ").replace(/\s+/g, " ").trim();
+  const title = askedTitle(asked);
   const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
   return { title, text: `---\n${askedHead(asked)}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
@@ -176,15 +178,52 @@ function sentenceEnd(words: string): number {
   return words.length;
 }
 
+/** A code fence's opening or closing line, its marks and their count. */
+const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+/** A table's row: a line with a cell bar; the row under a table's head is its marks alone. */
+const ROW = /^[ \t]*\|.*\|[ \t]*$/;
+const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+/** A picture, which holds no words for a title, whatever its own text. */
+const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
+
+/**
+ * Each line of an answer, by what it is: words, a line of a table or of code (fenced, or set in under a blank line), or none, which
+ * holds no words for a title (a blank, a rule, a picture alone).
+ */
+function kinds(lines: readonly string[]): ("words" | "table" | "code" | "none")[] {
+  const out: ("words" | "table" | "code" | "none")[] = [];
+  let fence: string | undefined;
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]!;
+    const mark = FENCE.exec(line)?.[1];
+    if (fence !== undefined) {
+      out.push("code");
+      if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined;
+      continue;
+    }
+    if (mark !== undefined) { fence = mark; out.push("code"); continue; }
+    const before = out.at(-1);
+    if (/^(?: {4}|\t)/.test(line) && line.trim() !== "" && (before === undefined || before === "code" || lines[at - 1]!.trim() === "")) { out.push("code"); continue; }
+    const head = line.includes("|") && UNDER_HEAD.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-");
+    if (head || ROW.test(line) || (before === "table" && line.includes("|"))) { out.push("table"); continue; }
+    out.push(plain(line.replace(PICTURE, "")) === "" ? "none" : "words");
+  }
+  return out;
+}
+
 /**
  * The answer's title and the words under it, and whether the answer's first line, as written, is the title letter for letter and holds
- * no bracket: only then does `cardOf` leave the line out of the card's words. The first heading is the title, else the first sentence of the first line with
- * words. None where no line has words.
+ * no bracket: only then does `cardOf` leave the line out of the card's words. The first heading with words is the title, else the first
+ * sentence of the first line with words; where a table or code comes before any line with words, it is what the seller asked (`asked`),
+ * and the answer stands whole under it. None where no title is found.
  */
-function parted(answer: string): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
+function parted(answer: string, asked = ""): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
   const lines = answer.split(/\r?\n/);
-  const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
-  const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
+  const kind = kinds(lines);
+  const first = kind.findIndex((one) => one === "words" || one === "table" || one === "code");
+  if (first >= 0 && kind[first] !== "words" && asked !== "") return { title: asked, words: answer, whole: false };
+  const heading = lines.findIndex((one, at) => kind[at] === "words" && /^[ \t]*#{1,6}[ \t]+/.test(one));
+  const at = heading >= 0 ? heading : kind.indexOf("words");
   if (at < 0) return undefined;
   const line = lines[at]!;
   const lead = LEAD.exec(line)![0];

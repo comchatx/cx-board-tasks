@@ -100,7 +100,7 @@ it("keeps the indent of a code line under the title, taking only whole blank lin
     "---\nasked: [\"Show the literal Markdown reference syntax\"]\ntitle: \"Example:\"\n---\n\n    [report]: reports/final.csv\n",
   ]);
   rmSync(join(person, TAB), { recursive: true });
-  expect(settle([[user("?"), said("\n\n    indented first\n")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"indented first\"\n---\n\n    indented first\n"]);
+  expect(settle([[user("?"), said("\n\n    indented first\n")]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"?\"\n---\n\n    indented first\n"]);
 });
 
 it("labels no answer the board cannot read whole, nor one with a picture the card cannot hold; the card is left all the same", () => {
@@ -374,6 +374,23 @@ it("names the source first in the card's head, and gives a source to an answer w
   expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
 });
 
-it("writes each answer's card as the Inbox's tests draw it: the first sentence as the title, and the answer whole under it but for a first line that is the title as written", () => {
-  for (const one of SAID) expect(cardOf(one.answer), one.answer).toEqual({ title: one.title, text: cardFile(one) });
+it("writes each answer's card as the Inbox's tests draw it: the first sentence as the title, or what was asked over an answer that opens with code, and the answer whole under it but for a first line that is the title as written", () => {
+  for (const one of SAID) expect(cardOf(one.answer, undefined, one.asked === undefined ? undefined : { shown: [one.asked], sent: [one.asked] }), one.answer).toEqual({ title: one.title, text: cardFile(one) });
+});
+
+// Walk 2407 on 0.10.1: a table's card was titled with its head row, and a short answer's card said its first sentence twice.
+const TABLE = "| 站点 | 币种 |\n| --- | --- |\n| 美国 | 美元（USD） |\n| 加拿大 | 加元（CAD） |\n| 英国 | 英镑（GBP） |";
+const ASKED_TABLE = "列一个三行两列的表：站点和币种，美国、加拿大、英国";
+
+it("titles an answer that opens with a table or code by what the seller asked, and keeps the table or code whole under it, its head row too", () => {
+  expect(settle([[user(ASKED_TABLE), said(TABLE)]])).toEqual([`---\nasked: ${JSON.stringify([ASKED_TABLE])}\ntitle: ${JSON.stringify(ASKED_TABLE)}\n---\n\n${TABLE}\n`]);
+  for (const answer of ["站点 | 币种\n--- | ---\n美国 | USD", "```sh\nnpm ci\n```\n\nRun it once.", "    npm ci\n\nRun it once.", "~~~\nnpm ci\n~~~", `![](map.png)\n\n${TABLE}\n\nThree sites.`]) {
+    rmSync(join(person, TAB), { recursive: true, force: true });
+    expect(settle([[user("How?"), said(answer)]]), answer).toEqual([`---\nasked: ["How?"]\ntitle: "How?"\n---\n\n${answer}\n`]);
+  }
+  // A line with words before the table gives the title, as before; a heading in code is no heading.
+  expect(cardOf(`Three sites.\n\n${TABLE}`).title).toBe("Three sites.");
+  expect(cardOf("Run this.\n\n```sh\n# install\nnpm ci\n```").title).toBe("Run this.");
+  // With nothing asked, as a scheduled run, the first line with words after it.
+  expect(cardOf(`${TABLE}\n\nThree sites.`)).toEqual({ title: "Three sites.", text: `---\ntitle: "Three sites."\n---\n\n${TABLE}\n\nThree sites.\n` });
 });
