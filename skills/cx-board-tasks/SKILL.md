@@ -29,6 +29,7 @@ The margin stands on that number, and **no file here holds it**:
 - `asks: true` makes the card one that asks: the seller answers it in a field on the card, in their own words. A card without it tells, and the seller ticks it 完成 / Mark as done.
 - The seller may dismiss a card that asks, 忽略 / Dismiss.
 - `level` says how urgent the card is, as the `cx-board` skill says: the Inbox marks each card by it, a card without it is 常规 / Routine, and the seller may change it.
+- `from` names the plugin that wrote the card, by its package name, as `from: "@comchatx/cx-featured-offer"`: the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.
 - `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title, its questions and the seller's answers; its words stay in the file but are not shown there.
 
 ```markdown
@@ -82,7 +83,7 @@ A card with none of these waits for the seller. Nothing in the Inbox is deleted.
 
 A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `inbox/` for the organisation board's `inbox/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `inbox/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
 
-How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin that wrote a card in `inbox/inbox-sources.json`. None is a card: leave them as they are.
+How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin a card's `from` names in `inbox/inbox-sources.json`. None is a card: leave them as they are.
 
 Files from before 0.3.0, under `inbox/todo/` and `inbox/done/`, are cards too. A `kind` of `proposal`, `choice` or `input` asks, and `finding` or `change` tells.
 

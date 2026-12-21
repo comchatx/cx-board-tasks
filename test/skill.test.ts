@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { fromOf } from "../extensions/sources.js";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const skill = readFileSync(join(ROOT, "skills", "cx-board-tasks", "SKILL.md"), "utf8");
@@ -69,7 +70,7 @@ it("tells cx how a card asks with options, in the platform's forms, and how its 
 });
 
 it("says the seller's grouping and ordering is kept in inbox.json, the cards opened in inbox-opened.json and the sources' names in inbox-sources.json, none of them a card", () => {
-  expect(skill).toContain("How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin that wrote a card in `inbox/inbox-sources.json`. None is a card: leave them as they are.");
+  expect(skill).toContain("How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin a card's `from` names in `inbox/inbox-sources.json`. None is a card: leave them as they are.");
 });
 
 it("shows, as its first card that asks, one only words answer, and a yes or no as a confirm card whose title is not its question", () => {
@@ -83,4 +84,11 @@ it("shows, as its first card that asks, one only words answer, and a yes or no a
 it("asks for one sentence where a card asks one question: its title is that question's words, as the example's are", () => {
   expect(skill).toContain("A card with one question asks it in one sentence: its `title` is that question's `words`, word for word");
   expect(skill).toContain('title: Which supplier for the blue kettle?\nasks: true\nquestions: {"form":"comchatx.options/1","questions":[{"words":"Which supplier for the blue kettle?",');
+});
+
+it("says what a card's `from` is, in the form the Inbox reads it, and that a card without it is cx's", () => {
+  const line = /`(from: "[^"`]+")`/.exec(skill)?.[1];
+  expect(line).toBe('from: "@comchatx/cx-featured-offer"');
+  expect(fromOf(`---\n${line}\ntitle: A card\n---\nWords.\n`)).toBe("@comchatx/cx-featured-offer");
+  expect(skill).toContain("the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.");
 });
