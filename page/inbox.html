@@ -290,6 +290,8 @@
   /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
      where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
   .entry.t-card.t-ended { height: auto; }
+  /* A card with no words to show closed is drawn as one with no answer: its height is its own, the title and the line under it. */
+  .entry.t-card.t-bare { height: auto; }
   .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
   .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
@@ -1179,12 +1181,14 @@
     const busy = S.busy.has(c.file), id = idOf(c.file);
     const failed = S.failed.has(c.file);
     // No 展开 — the card keeps its size, and the whole card is one press away on its own tab.
-    const words = wordsOf(c, { class: "t-words entry-body", dir: "auto" });
+    // A card whose body shows no words closed (a table, code or a picture alone, or none) draws no box for them: its title and day, as a card with no answer.
+    const bare = c.ended === undefined && !c.asks && previewOf(c.body) === "";
+    const words = !bare && wordsOf(c, { class: "t-words entry-body", dir: "auto" });
     const box = c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); if (failed) field.setAttribute("aria-describedby", `${id}-fail`); else field.removeAttribute("aria-describedby"); }
     // An asking card's × comes after its answer and Send, so Tab meets them first; it is drawn at the card's corner all the same.
     const qs = c.lines.length > 0;
-    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}${c.ended ? " t-ended" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}${c.ended ? " t-ended" : ""}${bare ? " t-bare" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
       qs && questionsOf(c),
       h("div", { class: "t-head" },
         h("h3", { class: "entry-title" }, nameOf(c)),
@@ -1489,6 +1493,29 @@
     .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
   /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
   const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
+  /**
+   * The words a closed card shows of its body: none of a table, code, a rule or a picture, which wait for the open card, nor of a heading
+   * that stands right before one of those, as the card's rules hide them. Read from the body as written, so it holds before its drawing comes.
+   */
+  function previewOf(body) {
+    const lines = body.split(/\r?\n/), kept = [];
+    const under = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+    let fence, table = false, blank = true;
+    for (let at = 0; at < lines.length; at++) {
+      const line = lines[at], mark = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; continue; }
+      if (mark !== undefined) { fence = mark; kept.push(null); continue; }
+      const empty = line.trim() === "";
+      if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(null); continue; }
+      blank = empty;
+      if (line.includes("|") && (table || /^[ \t]*\|.*\|[ \t]*$/.test(line) || (under.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-")))) { table = true; kept.push(null); continue; }
+      table = false;
+      kept.push(/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line) ? null : line.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
+    }
+    // A heading with nothing but a blank between it and a table, code or a rule is hidden with it.
+    const out = kept.filter((line, at) => line !== null && !(/^[ \t]*#{1,6}[ \t]/.test(line) && kept.slice(at + 1).find((one) => one === null || one.trim() !== "") === null));
+    return flat(out.join("\n"));
+  }
   function aloneOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
     const fail = (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept());

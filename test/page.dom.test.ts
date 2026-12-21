@@ -1843,7 +1843,9 @@ it("draws an answer's card with its first sentence as the title and every word o
   await settle();
   await settle();
   for (const [n, one] of SAID.entries()) {
-    expect([cardOf(fileOf(n)).querySelector(".entry-title")!.textContent, shown(cardOf(fileOf(n)), ".t-words")], one.answer).toEqual([one.title, one.shown]);
+    // An answer of code alone shows no words closed, and the closed card draws no box for them; the open card draws the code.
+    const closed = one.asked === undefined ? shown(cardOf(fileOf(n)), ".t-words") : cardOf(fileOf(n)).querySelector(".t-words");
+    expect([cardOf(fileOf(n)).querySelector(".entry-title")!.textContent, closed], one.answer).toEqual([one.title, one.asked === undefined ? one.shown : null]);
   }
   expect([...cardOf(fileOf(0)).querySelectorAll(".t-words a")].map((one) => one.getAttribute("href"))).toEqual(["https://www.amazon.com/dp/B0EXAMPLE1"]);
   for (const n of [0, 7, 11]) {
@@ -1907,4 +1909,25 @@ it("gives a title cut at two lines its whole words as its tip, as ComChatX's His
   await settle();
   expect(document.querySelector(".t-page-title")!.getAttribute("title")).toBe(long);
   height.mockRestore();
+});
+
+it("draws no box under a closed card's title where its words show nothing closed: a table, code or a picture alone, or none", async () => {
+  const table = "| 站点 | 币种 |\n| --- | --- |\n| 美国 | 美元（USD） |";
+  const asked = "列一个三行两列的表：站点和币种，美国、加拿大、英国";
+  const files = {
+    "table.md": `---\nasked: ${JSON.stringify([asked])}\ntitle: ${JSON.stringify(asked)}\n---\n\n${table}\n`,
+    "bars.md": "---\ntitle: \"Sites\"\n---\n\n站点 | 币种\n--- | ---\n美国 | USD\n",
+    "code.md": "---\ntitle: \"How?\"\n---\n\n## Install\n\n```sh\nnpm ci\n```\n",
+    "picture.md": "---\ntitle: \"The chart\"\n---\n\n![](chart.png)\n\n---\n",
+    "none.md": "---\ntitle: \"You're welcome.\"\n---\n",
+    "words.md": `---\ntitle: "Three sites"\n---\n\nThree sites.\n\n${table}\n`,
+    "asks.md": "---\ntitle: \"Ship it?\"\nasks: true\n---\n\n| a | b |\n| - | - |\n",
+  };
+  open(files, "zh", { markdown: vi.fn(async (text: string) => text.includes("|") ? "<table><tr><td>美国</td></tr></table>" : `<p>${text}</p>`) });
+  await settle();
+  await settle();
+  const drawn = Object.keys(files).map((file) => [file, cardOf(file).classList.contains("t-bare"), cardOf(file).querySelector(":scope > .t-words") !== null]);
+  expect(drawn).toEqual([["table.md", true, false], ["bars.md", true, false], ["code.md", true, false], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
+  // Its title and the line under it stay, as on a card with no answer.
+  expect([cardOf("table.md").querySelector(".entry-title")!.textContent, cardOf("table.md").querySelector(".t-meta") !== null, cardOf("table.md").querySelectorAll(".t-q").length]).toEqual([asked, true, 0]);
 });
