@@ -207,6 +207,9 @@
      first level). */
   .t-page { --t-page-title: var(--size-display); }
   .t-page-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t-page-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+  /* The open card's title in two lines at most, with the clamp's ellipsis, as the closed card's: only where its words say it again, so
+     a title they do not hold (said once, a heading, what was asked) stands whole. The file keeps the whole title. */
+  .t-page-title.t-twice { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .t-page-head > .t-mark { margin: 0 calc(var(--space-2) * -1) 0 0; }
   .t-page.t-form > .t-mark { top: calc((var(--t-page-title) * var(--leading-tight) - var(--space-7)) / 2); right: calc(var(--space-2) * -1); }
   .t-page > .t-meta { margin-top: var(--space-3); }
@@ -1481,6 +1484,11 @@
     if (!seen(c)) setTimeout(() => see(c), 0);
     return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey(), mayRetry()].join("|"), () => aloneOf(c))];
   }
+  /** Words as they read, for comparing: no picture, a link as its words, no heading, list or quote marks, no emphasis or code marks, one space. */
+  const flat = (text) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/gm, "")
+    .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
+  /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
+  const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
   function aloneOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
     const fail = (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept());
@@ -1491,7 +1499,7 @@
       // The whole card: its title and its words, and its question under them.
       return h("article", { class: "t-page t-asks t-form t-card", id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
         h("div", { class: "t-page-head" },
-          h("h1", { class: "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
+          h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
           markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
         wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
         asked.element, fail);
@@ -1502,7 +1510,7 @@
     return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
       questionsOf(c),
       h("div", { class: "t-page-head" },
-        h("h1", { class: "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
+        h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
         open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
       c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
@@ -1553,6 +1561,12 @@
     for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box);
     // A draw while a mark's small card is open (a card landing, the board pulled wider) leaves it open.
     if (tipFor !== undefined) { const c = S.cards.get(tipFor); if (c !== undefined && S.view === "now") showTip(c, true); }
+    // A title cut at two lines with … says itself whole under a pointer, as a row of ComChatX's own History does (its `app.css`, "a longer
+    // one ends in an ellipsis, and its whole title is the row's tip"); one not cut has no tip. The closed card's, and the open card's.
+    for (const name of page.querySelectorAll(".t-name, .t-page-title")) {
+      const box = name.matches(".t-name") ? name.querySelector(":scope > span") ?? name : name;
+      if (box.scrollHeight > box.clientHeight + 1) name.title = name.textContent; else name.removeAttribute("title");
+    }
     // A source's name cut with … says itself whole under a pointer (a list's row, a column's head; the press's own tip holds it).
     for (const name of page.querySelectorAll(".t-srcs .t-from, .t-parthead .t-from")) { if (name.scrollWidth > name.clientWidth) name.title = name.textContent; else name.removeAttribute("title"); }
     // The third press on a row of its own runs under 已处理 to the page's edge, so a name is cut only where the page is too narrow for it.

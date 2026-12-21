@@ -1870,3 +1870,41 @@ it("copies and quotes an answer's card as its title and every word under it", as
   expect(writeText.mock.calls.map(([text]) => text)).toEqual(given);
   expect(quote.mock.calls.map(([one]) => (one as { text: string }).text)).toEqual(given);
 });
+
+it("cuts the open card's title at two lines only where its words say it again, so a title said once, or what was asked, stands whole", async () => {
+  const long = "Buy Box 是亚马逊商品详情页上那个带「立即购买」和「加入购物车」按钮的区域，同一件商品有多个卖家在卖时，只有一个卖家能赢得它。";
+  const table = "| 站点 | 币种 |\n| --- | --- |\n| 美国 | 美元（USD） |";
+  const asked = "列一个三行两列的表：站点和币种，美国、加拿大、英国";
+  const files = {
+    "twice.md": `---\ntitle: ${JSON.stringify(long)}\n---\n\n${long}它决定了绝大多数订单归谁。\n`,
+    "once.md": `---\ntitle: ${JSON.stringify(long)}\n---\n\n它决定了绝大多数订单归谁。\n`,
+    "asked.md": `---\nasked: ${JSON.stringify([asked])}\ntitle: ${JSON.stringify(asked)}\n---\n\n${table}\n`,
+  };
+  const made = open(files, "zh", { markdown: vi.fn(async (text: string) => text.trim().startsWith("|") ? "<table><thead><tr><th>站点</th><th>币种</th></tr></thead><tbody><tr><td>美国</td><td>美元（USD）</td></tr></tbody></table>" : `<p>${text}</p>`) });
+  await settle();
+  const seen: [string, boolean, number, number][] = [];
+  for (const file of Object.keys(files)) {
+    made.tell("file", { path: `board/acct/inbox/${file}`, name: file, tab: "inbox", file, modified: made.held.get(file)!.modified, text: made.held.get(file)!.text });
+    await settle();
+    await settle();
+    const title = document.querySelector<HTMLElement>(".t-page-title")!;
+    seen.push([title.textContent!, title.classList.contains("t-twice"), document.querySelectorAll(".t-page .t-q").length, document.querySelectorAll(".t-page-words th").length]);
+  }
+  expect(seen).toEqual([[long, true, 0, 0], [long, false, 0, 0], [asked, false, 0, 2]]);
+});
+
+it("gives a title cut at two lines its whole words as its tip, as ComChatX's History rows do, and none to a title not cut", async () => {
+  const long = "Buy Box 是亚马逊商品详情页上那个带「立即购买」和「加入购物车」按钮的区域，同一件商品有多个卖家在卖时，只有一个卖家能赢得它。";
+  // jsdom lays nothing out: a box with words is drawn as taller than it shows where it holds the long title.
+  const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.textContent === long ? 120 : 0; });
+  const files = { "long.md": `---\ntitle: ${JSON.stringify(long)}\n---\n\n${long}\n`, "short.md": "---\ntitle: \"Short\"\n---\n\nShort and more.\n" };
+  const made = open(files, "zh");
+  await settle();
+  const tipOf = (file: string): string | null => cardOf(file).querySelector(".t-name")!.getAttribute("title");
+  expect([tipOf("long.md"), tipOf("short.md")]).toEqual([long, null]);
+  made.tell("file", { path: "board/acct/inbox/long.md", name: "long.md", tab: "inbox", file: "long.md", modified: made.held.get("long.md")!.modified, text: made.held.get("long.md")!.text });
+  await settle();
+  await settle();
+  expect(document.querySelector(".t-page-title")!.getAttribute("title")).toBe(long);
+  height.mockRestore();
+});
