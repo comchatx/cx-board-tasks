@@ -74,14 +74,14 @@ export function plain(line: string): string {
 
 /**
  * The card's file: the answer's first heading is its title, else the first sentence of its first line with words, each as plain words;
- * where a table or code comes before any line with words, what the seller asked. The rest is its words as cx wrote them. Its head names where it came from where `from` is given, and nothing else of the package's own.
+ * where a table or code comes before any line with words, what the seller asked. The words under the title are the answer as cx wrote it,
+ * less the title's own words where they open it (`parted`). Its head names where it came from where `from` is given, and nothing else of the package's own.
  */
 export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
   const card = parted(answer, askedTitle(asked));
   const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${askedHead(asked)}`;
   if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
-  // Unless the answer's first line is its title as written, the whole answer stands under the title: the file holds the answer as it came.
-  const words = card.whole ? card.words : answer;
+  const words = card.words;
   return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
 }
 
@@ -185,6 +185,8 @@ const ROW = /^[ \t]*\|.*\|[ \t]*$/;
 const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 /** A picture, which holds no words for a title, whatever its own text. */
 const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
+/** Where a sentence keeps something only the body can draw: a link, a picture, an address, or a bracket that may be a reference link. */
+const DRAWN = /[[\]<]|https?:\/\//i;
 
 /**
  * Each line of an answer, by what it is: words, a line of a table or of code (fenced, or set in under a blank line), or none, which
@@ -212,25 +214,39 @@ function kinds(lines: readonly string[]): ("words" | "table" | "code" | "none")[
 }
 
 /**
- * The answer's title and the words under it, and whether the answer's first line, as written, is the title letter for letter and holds
- * no bracket: only then does `cardOf` leave the line out of the card's words. The first heading with words is the title, else the first
- * sentence of the first line with words; where a table or code comes before any line with words, it is what the seller asked (`asked`),
- * and the answer stands whole under it. None where no title is found.
+ * Whether the title says some words as they draw: they are the title once their strong, struck and code marks are off, and each such
+ * mark they open closes in them. Other marks (`_`, a lone `*`, `__` in a name) leave them in the body.
  */
-function parted(answer: string, asked = ""): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
+const saysAll = (words: string, title: string): boolean =>
+  ["**", "~~", "`"].every((mark) => words.split(mark).length % 2 === 1) && words.replace(/\*\*|~~|`/g, "").replace(/\s+/g, " ").trim() === title;
+
+/**
+ * The answer's title and the words under it. The first heading with words is the title, else the first sentence of the first line with
+ * words; where a table or code comes before any line with words, it is what the seller asked (`asked`), and the answer stands whole under
+ * it. A title taken from the start of the answer's first line is said once: the words under it begin after it, where the words it was
+ * taken from hold nothing only the body can draw (a link, a picture, a bracket) and say no word the title does not (`saysAll`). None where no title is found.
+ */
+function parted(answer: string, asked = ""): { readonly title: string; readonly words: string } | undefined {
   const lines = answer.split(/\r?\n/);
   const kind = kinds(lines);
   const first = kind.findIndex((one) => one === "words" || one === "table" || one === "code");
-  if (first >= 0 && kind[first] !== "words" && asked !== "") return { title: asked, words: answer, whole: false };
+  if (first >= 0 && kind[first] !== "words" && asked !== "") return { title: asked, words: unblank(answer) };
   const heading = lines.findIndex((one, at) => kind[at] === "words" && /^[ \t]*#{1,6}[ \t]+/.test(one));
   const at = heading >= 0 ? heading : kind.indexOf("words");
   if (at < 0) return undefined;
   const line = lines[at]!;
-  const lead = LEAD.exec(line)![0];
-  const title = heading >= 0 ? plain(line) : plain(line.slice(0, lead.length + sentenceEnd(line.slice(lead.length))));
-  const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
-  // A line with a bracket may be a reference link, which reads as plain words but draws as a link: it stays in the words.
-  return { title, words: unblank(rest.join("\n")), whole: at === 0 && lines[0]!.trimEnd() === title && !line.includes("[") };
+  // A heading's line leaves whole where it is said once, so only its heading marks are its lead; any other line keeps its lead in the body.
+  const lead = heading >= 0 ? /^[ \t]*#{1,6}[ \t]+/.exec(line)![0] : LEAD.exec(line)![0];
+  const end = heading >= 0 ? line.length : lead.length + sentenceEnd(line.slice(lead.length));
+  const title = plain(line.slice(0, end));
+  const taken = line.slice(lead.length, end);
+  // Said once only from the start of the answer's first line, and only where the words taken hold all the body would draw of them.
+  if (at !== lines.findIndex((one) => one.trim() !== "") || DRAWN.test(taken) || !saysAll(taken, title)) return { title, words: unblank(answer) };
+  const after = line.slice(end).trim();
+  // What follows the title stays where it was where, set at a line's start, it would draw otherwise: a link's definition, a list, a quote, a heading, a rule, a fence, a table or a tag.
+  if (/^(?:\[[^\]]*\]:|[-*+>#=|<_]|\d+[.)](?:\s|$)|`{3}|~{3})/.test(after)) return { title, words: unblank(answer) };
+  const kept = after === "" ? lines.slice(at + 1) : [`${heading >= 0 ? "" : lead}${after}`, ...lines.slice(at + 1)];
+  return { title, words: unblank(kept.join("\n")) };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */

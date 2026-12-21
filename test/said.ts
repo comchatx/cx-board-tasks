@@ -8,7 +8,7 @@ const file = (title: string, words: string, asked?: string): string => `---\n${a
 export const KETTLE = "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
 type Said = { readonly answer: string; readonly title: string; readonly words: string; readonly drawn: string; readonly shown: string; readonly asked?: string };
 /**
- * One answer: its title, the words its file holds (the whole answer, or what follows a first line that is the title as written), and
+ * One answer: its title, the words its file holds (the whole answer, or what follows the title where the title opens it as written), and
  * what is drawn; where the answer opens with code, what the seller asked, which is its title.
  */
 const said = (answer: string, title: string, drawn: string, shown: string, words = answer, asked?: string): Said => ({ answer, title, words, drawn, shown, ...(asked === undefined ? {} : { asked }) });
@@ -16,8 +16,8 @@ const said = (answer: string, title: string, drawn: string, shown: string, words
 export const ASKED_CODE = "Show me the command.";
 const code = (answer: string, drawn: string, shown: string): Said => said(answer, ASKED_CODE, drawn, shown, answer, ASKED_CODE);
 export const SAID: readonly Said[] = [
-  said(KETTLE, "这款蓝色水壶在美国站有货，售价 $24.10。", `<p>这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${LINK("https://www.amazon.com/dp/B0EXAMPLE1", "查看美国站商品页")}</p>`, "这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页"),
-  said("Ready. Ship now.", "Ready.", "<p>Ready. Ship now.</p>", "Ready. Ship now."),
+  said(KETTLE, "这款蓝色水壶在美国站有货，售价 $24.10。", `<p>库存还剩 40 件，按现在的销量够卖一周。${LINK("https://www.amazon.com/dp/B0EXAMPLE1", "查看美国站商品页")}</p>`, "库存还剩 40 件，按现在的销量够卖一周。查看美国站商品页", "库存还剩 40 件，按现在的销量够卖一周。[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)"),
+  said("Ready. Ship now.", "Ready.", "<p>Ship now.</p>", "Ship now.", "Ship now."),
   said("## 2024. Q4 figures\nSales rose.", "Q4 figures", "<h2>2024. Q4 figures</h2>\n<p>Sales rose.</p>\n", "2024. Q4 figures Sales rose."),
   said("# 2025. Sales are up.", "Sales are up.", "<h1>2025. Sales are up.</h1>\n", "2025. Sales are up."),
   said("Here is the label. [SKU]: B012345678", "Here is the label.", "<p>Here is the label. [SKU]: B012345678</p>", "Here is the label. [SKU]: B012345678"),
