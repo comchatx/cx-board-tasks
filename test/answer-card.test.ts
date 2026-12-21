@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { cardFile, SAID } from "./said.js";
 import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp, TAB } from "../extensions/answer-card.js";
 
 type Handler = (event: Record<string, unknown>, ctx: Record<string, unknown>) => void;
@@ -178,8 +179,8 @@ it("keeps both questions of a run where the seller sent a second while cx worked
 });
 
 it("leaves a greeting's answer as a card with the greeting it answered, and labels it", () => {
-  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello! What shall I look at?\"\n---\n"]);
-  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello-what-shall-i.md"]]);
+  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello!\"\n---\n\nHello! What shall I look at?\n"]);
+  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello.md"]]);
 });
 
 it("labels nothing where the run left no answer", () => {
@@ -273,6 +274,30 @@ it("takes the next line with words where the first is only marks, and leaves no 
   expect(cardOf("***\n---").title).toBe("");
 });
 
+/** The card's title, and its words under the head as the file holds them. */
+const titled = (answer: string): readonly [string, string] => { const card = cardOf(answer); return [card.title, card.text.replace(/^---\n[\s\S]*?\n---\n\n?/, "")]; };
+
+it("takes the first sentence of the first line with words as the title, by the words' own language, and keeps the answer whole under it", () => {
+  expect(titled("这款水壶有货。还剩 40 件。")).toEqual(["这款水壶有货。", "这款水壶有货。还剩 40 件。\n"]);
+  expect(titled("这款水壶有货，还剩 40 件")).toEqual(["这款水壶有货，还剩 40 件", ""]);
+  expect(titled("The U.S. store sells it at $24.10 since version 0.6.2 of the listing. Reorder by Friday.")[0]).toBe("The U.S. store sells it at $24.10 since version 0.6.2 of the listing.");
+  expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now.", "- Reorder 40 now. The price holds.\n- Check the red kettle.\n"]);
+  expect(titled("1. Reorder 40 now.\n2. Check the red kettle.")[0]).toBe("Reorder 40 now.");
+  expect(titled("Done.")).toEqual(["Done.", ""]);
+  expect(titled("**库存不足。**这款水壶还剩 4 件。")[0]).toBe("库存不足。");
+  const link = "[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
+  expect(titled(`这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${link}`)[0]).toBe("这款蓝色水壶在美国站有货，售价 $24.10。");
+  expect(titled(`库存还剩 40 件。${link}`)[0]).toBe("库存还剩 40 件。");
+  expect(titled("See [the U.S. page](https://www.amazon.com/dp/B0EXAMPLE1?th=1) for it. It is $24.10.")[0]).toBe("See the U.S. page for it.");
+  expect(titled("Stock is at https://example.com/a?b=1 today. Reorder.")[0]).toBe("Stock is at https://example.com/a?b=1 today.");
+});
+
+it("keeps every word of the answer in the card's file, whatever its title takes", () => {
+  for (const answer of ["## 2024. Q4 figures\nSales rose.", "# 2025. Sales are up.", "Here is the label. [SKU]: B012345678", "See below. [Amazon]: https://example.org/deal", "[Open][ref]\n\n[ref]: https://example.org/item", "Ready. Ship now."]) {
+    expect(titled(answer)[1], answer).toBe(`${answer}\n`);
+  }
+});
+
 // The facts line as the computer writes it for a member of an organisation: the person's own board, then the organisation's on a line of its own.
 const factsOf = (tree: string): string => `The person in this session asks to be called "Ann". Their board directory is ${join(tree, "board", "acct-1")}/.\nThey are a member of an organization, whose board every member sees and changes alike; its directory is ${join(tree, "board", "acct-org")}/.`;
 
@@ -347,4 +372,8 @@ it("names the source first in the card's head, and gives a source to an answer w
   expect(cardOf("---", "@comchatx/cx-schedule").text).toBe("---\nfrom: \"@comchatx/cx-schedule\"\n---\n---\n");
   expect(cardOf("## Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n\n## Stock\n" });
   expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
+});
+
+it("writes each answer's card as the Inbox's tests draw it: the first sentence as the title, and the answer whole under it but for a first line that is the title as written", () => {
+  for (const one of SAID) expect(cardOf(one.answer), one.answer).toEqual({ title: one.title, text: cardFile(one) });
 });
