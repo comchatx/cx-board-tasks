@@ -9,16 +9,14 @@ export const TAB = "inbox";
 export const PERSON_FACTS = "CX_PERSON_FACTS";
 /** pi-subagents' mark of the process that hosts helpers' sessions; pi-subagents itself registers nothing there. */
 export const CHILD = "PI_SUBAGENT_CHILD";
-/** The question tools of cx-ask-user-question: a run that asked through them asked the seller itself. */
-export const ASKING = new Set(["ask_user_question", "propose"]);
-/** cx-subagents' tool, its `SUBAGENT_TOOL`, copied as ASKING's names are: the package does not depend on cx-subagents. */
-export const HAND_OUT_TOOL = "subagent";
-/** A tool call's arguments that name the Inbox's folder on a board, `board/<board id>/<tab>` as a path's parts, not the word alone. */
-const NAMES_TAB = new RegExp(`(?:^|[^\\w-])board/[^/\\s"'\\\\]+/${TAB}(?=[/\\s"'\\\\]|$)`);
+/** The most bytes of a card's file name past its time, leaving room under a file system's 255 for its number, its ending and the part's. */
+const SLUG_MAX = 64;
+/** The most bytes the board reads of a file, the host's (`BOARD_READ_MAX_BYTES`), copied: an answer whose card is longer is read in the chat. */
+export const BOARD_READ_MAX = 5 * 1024 * 1024;
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -39,32 +37,23 @@ export function organizationDir(facts: string | undefined = process.env[PERSON_F
   return named === undefined || named.trim() === "" ? undefined : named.trim();
 }
 
-/** A `subagent` call that names an `action` manages a helper; one with none starts one. */
-const startsNothing = (input: unknown): boolean => typeof input === "object" && input !== null && typeof (input as Record<string, unknown>)["action"] === "string";
+/** Words with the blank lines before them and the blanks after them gone; the spaces before the first word stay, as a code line's indent. */
+const unblank = (words: string): string => words.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
 
 const parts = (message: Message): readonly Part[] => (typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content ?? []);
 
-/**
- * The answer a settled run ends with, as cx wrote it, or none: none where the run did not end on a finished reply, where it ended
- * with no text, where cx itself carded or asked in it (a tool call naming the Inbox's folder on a board, or one of the question tools), or
- * where it started a helper and replied in one paragraph on one line, which leaves nothing under the card's title: code cannot tell such
- * a reply from a holding line, and the helper's result wakes cx for a turn whose answer is the card.
- */
+/** The answer a run ends with, as cx wrote it: its last reply, where that reply finished with words. */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
-  const text = parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join("").trim();
-  if (text === "") return undefined;
-  let handedOn = false;
-  for (const message of messages) {
-    if (message.role !== "assistant") continue;
-    for (const one of parts(message)) {
-      if (one.type !== "toolCall") continue;
-      if (ASKING.has(one.name ?? "") || NAMES_TAB.test(JSON.stringify(one.arguments ?? {}))) return undefined;
-      if (one.name === HAND_OUT_TOOL && !startsNothing(one.arguments)) handedOn = true;
-    }
-  }
-  return handedOn && parted(text)?.words === "" ? undefined : text;
+  const text = unblank(parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join(""));
+  return text === "" ? undefined : text;
+}
+
+/** Whether a run's last reply finished with no words. */
+export function emptyAnswer(messages: readonly Message[]): boolean {
+  const last = messages.findLast((one) => one.role === "assistant");
+  return last?.stopReason === "stop" && parts(last).filter((one) => one.type === "text").every((one) => (one.text ?? "").trim() === "");
 }
 
 /**
@@ -87,33 +76,109 @@ export function plain(line: string): string {
  * The card's file: the answer's first heading is its title, else its first line with words, each as plain words; the rest is its
  * words as cx wrote them, the heading's line taken out as the Inbox takes it out. Its head names where it came from where `from` is given, and nothing else of the package's own.
  */
-export function cardOf(answer: string, from?: string): { readonly title: string; readonly text: string } {
+export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
   const card = parted(answer);
-  const source = from === undefined ? "" : `from: ${JSON.stringify(from)}\n`;
-  if (card === undefined) return { title: "", text: from === undefined ? `${answer}\n` : `---\n${source}---\n${answer}\n` };
-  return { title: card.title, text: `---\n${source}title: ${JSON.stringify(card.title)}\n---\n${card.words === "" ? "" : `\n${card.words}\n`}` };
+  const head = `${from === undefined ? "" : `from: ${JSON.stringify(from)}\n`}${askedHead(asked)}`;
+  if (card === undefined) return { title: "", text: head === "" ? `${answer}\n` : `---\n${head}---\n${answer}\n` };
+  // Unless the answer's first line is its title as written, the whole answer stands under the title: a mark, a link's address, a picture or a line before it is never dropped.
+  const words = card.whole ? card.words : answer;
+  return { title: card.title, text: `---\n${head}title: ${JSON.stringify(card.title)}\n---\n${words === "" ? "" : `\n${words}\n`}` };
 }
 
-/** The answer's title and the words under it, as `cardOf` writes them; none where no line has words. */
-function parted(answer: string): { readonly title: string; readonly words: string } | undefined {
+/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again. */
+export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[] };
+const NONE: Asked = { shown: [], sent: [] };
+/** The card's head lines of what was asked: `sent` only where it is not what is shown. */
+const askedHead = (asked: Asked): string =>
+  asked.shown.length === 0 ? "" : `asked: ${JSON.stringify(asked.shown)}\n${JSON.stringify(asked.sent) === JSON.stringify(asked.shown) ? "" : `sent: ${JSON.stringify(asked.sent)}\n`}`;
+
+/** How a run ended with no answer, as the chat says it; the Inbox draws the chat's own line for it in the reader's language. */
+export type Ended = "stopped" | "error" | "cut" | "tooLong" | "balance" | "balanceOff";
+
+/** The platform's road for a model paid from the seller's balance: pi's provider of such a call. */
+export const BALANCE_PROVIDER = "balance";
+/** The platform proxy's own sentences for a call the balance cannot cover, which pi keeps in the error text; copied as the chat reads them. */
+export const BALANCE_REFUSALS = [
+  "in_flight_budget_exhausted: this call would exceed your balance given your calls still in flight",
+  "weight_exceeds_budget: this call could cost more than your balance holds",
+] as const;
+
+/** The board marker a page's send puts after its words, the host's (`fromBoard`), copied: the chat does not show it, and the board's send puts it again. */
+const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
+/** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
+const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
+const FILE_LINE = /^@(?:"(.+)"|(\S+))$/su;
+
+/** A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name; a quote alone, by its words. */
+export function shownOf(sent: string): string {
+  const quoted = [...sent.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim());
+  const rest = sent.replace(BOARD_MARK, "").replace(QUOTE_MARK, "").trimEnd();
+  // A message that is a quote alone shows the quoted words.
+  if (rest.trim() === "") return quoted.join("\n\n");
+  const blocks = rest.split(/\n\s*\n/);
+  const lines = blocks.at(-1)!.trim().split("\n");
+  if (!lines.every((line) => FILE_LINE.test(line))) return rest.trim();
+  const files = lines.map((line) => { const [, quoted, bare] = FILE_LINE.exec(line)!; return quoted ?? bare!; });
+  return [blocks.slice(0, -1).join("\n\n").trim(), files.join("\n")].filter((one) => one !== "").join("\n\n");
+}
+
+/**
+ * What the seller asked in a settle, a message at a time, in order: each as the seller sent it, pi's `input` event's text before a skill
+ * is put in, where there was one for each of the settle's messages; else each message's own text.
+ */
+export function askedOf(messages: readonly Message[], inputs: readonly string[] = []): Asked {
+  const users = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
+  const said = (inputs.length === users.length ? inputs : users).map((one) => one.replace(BOARD_MARK, "").trim());
+  const kept = said.map((sent) => ({ sent, shown: shownOf(sent) })).filter((one) => one.shown !== "");
+  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent) };
+}
+
+/** How a settled run ended, where it ended with no answer to leave: a Stop, a conversation too long for its model, an answer cut short or an error. */
+export function endedOf(messages: readonly Message[], aborted: boolean, tooLong: boolean): Ended | undefined {
+  if (aborted) return "stopped";
+  if (tooLong) return "tooLong";
+  const last = messages.findLast((one) => one.role === "assistant");
+  if (last?.stopReason !== "error") return last?.stopReason === "length" ? "cut" : last?.stopReason === "aborted" ? "stopped" : undefined;
+  // The platform's own refusal on the balance's road, by its code, as the chat tells it; a seller's own key gives the vendor's words, an error.
+  const said = last.errorMessage ?? "";
+  if (last.provider !== BALANCE_PROVIDER || said.includes("model_not_served")) return "error";
+  return said.includes("balance_off") ? "balanceOff" : BALANCE_REFUSALS.some((one) => said.includes(one)) ? "balance" : "error";
+}
+
+/**
+ * The card of a run that ended with no answer, or with an empty one: what the seller asked is its title, each message's words in a line,
+ * and its head says how the run ended where the chat says so.
+ */
+export function endedCard(asked: Asked, ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
+  const title = asked.shown.join(" ").replace(/\s+/g, " ").trim();
+  const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
+  return { title, text: `---\n${askedHead(asked)}${how}title: ${JSON.stringify(title)}\n---\n` };
+}
+
+/**
+ * The answer's title and the words under it, and whether the answer's first line, as written, is the title letter for letter: only then
+ * does `cardOf` leave the line out of the card's words. None where no line has words.
+ */
+function parted(answer: string): { readonly title: string; readonly words: string; readonly whole: boolean } | undefined {
   const lines = answer.split(/\r?\n/);
   const heading = lines.findIndex((one) => /^[ \t]*#{1,6}[ \t]+/.test(one) && plain(one) !== "");
   const at = heading >= 0 ? heading : lines.findIndex((one) => plain(one) !== "");
   if (at < 0) return undefined;
   const title = plain(lines[at]!);
   const rest = heading >= 0 ? [...lines.slice(0, at), ...lines.slice(lines[at - 1]?.trim() === "" && lines[at + 1]?.trim() === "" ? at + 2 : at + 1)] : lines.slice(at + 1);
-  const words = rest.join("\n").trim();
-  return { title, words };
+  const words = unblank(rest.join("\n"));
+  return { title, words, whole: at === 0 && lines[0]!.trimEnd() === title };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */
 export const stamp = (at: number): string => new Date(at).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 /** A few lowercase words of the title, as the cx-board skill names a file's slug; `answer` where it has none in ASCII. */
-export const slugOf = (title: string): string => (title.toLowerCase().match(/[a-z0-9]+/g) ?? []).slice(0, 4).join("-") || "answer";
+export const slugOf = (title: string): string => (title.toLowerCase().match(/[a-z0-9]+/g) ?? []).slice(0, 4).join("-").slice(0, SLUG_MAX).replace(/-+$/, "") || "answer";
+/** Whether a card holds its answer whole where the chat would draw it: within the board's read, and no picture the card has no way to hold. */
+const holdsWhole = (text: string, last: Message): boolean => Buffer.byteLength(text) <= BOARD_READ_MAX && parts(last).every((one) => one.type !== "image");
 
 /** Writes the card under the person's Inbox, by a name no other card holds, whole or not at all. */
-export function writeCard(person: string, answer: string, at: number, from?: string): string {
-  const card = cardOf(answer, from);
+export function writeCard(person: string, card: { readonly title: string; readonly text: string }, at: number): string {
   const dir = join(person, TAB);
   mkdirSync(dir, { recursive: true });
   const base = `${stamp(at)}-${slugOf(card.title)}`;
@@ -196,23 +261,29 @@ export function cardsIn(boards: readonly string[]): Set<string> {
   return files;
 }
 
-/**
- * The cards a run wrote: those in an Inbox folder now that were not there when the run began, where the run wrote them by `write` naming
- * their path or ran a shell at all. A card that stood before the run is not the run's, whatever the run did to it.
- */
-export function cardsWritten(messages: readonly Message[], cwd: string, before: ReadonlySet<string>, now: ReadonlySet<string>): string[] {
-  const written = new Set<string>();
+/** The paths a run's `write` and `edit` calls name, and whether it ran a shell. */
+function toolsWrote(messages: readonly Message[], cwd: string): { readonly named: Set<string>; readonly shell: boolean } {
+  const named = new Set<string>();
   let shell = false;
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;
       if (one.name === "bash") shell = true;
-      const path = one.name === "write" && typeof one.arguments === "object" && one.arguments !== null ? (one.arguments as Record<string, unknown>)["path"] : undefined;
-      if (typeof path === "string") written.add(resolve(cwd, path));
+      const path = (one.name === "write" || one.name === "edit") && typeof one.arguments === "object" && one.arguments !== null ? (one.arguments as Record<string, unknown>)["path"] : undefined;
+      if (typeof path === "string") named.add(resolve(cwd, path));
     }
   }
-  return [...now].filter((file) => !before.has(file) && (shell || written.has(file)));
+  return { named, shell };
+}
+
+/**
+ * The cards a run wrote: those in an Inbox folder now that were not there when the run began, where the run wrote them by `write` naming
+ * their path or ran a shell at all. A card that stood before the run is not the run's, whatever the run did to it.
+ */
+export function cardsWritten(messages: readonly Message[], cwd: string, before: ReadonlySet<string>, now: ReadonlySet<string>): string[] {
+  const { named, shell } = toolsWrote(messages, cwd);
+  return [...now].filter((file) => !before.has(file) && (shell || named.has(file)));
 }
 
 /**
@@ -225,26 +296,50 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   if (process.env[CHILD] === "1") return;
   const now = options.now ?? Date.now;
   let run: Message[] = [];
-  /** The Inbox's cards when the run began, taken at its first low-level run. */
+  /** The Inbox's cards when the settle began, taken at its first low-level run. */
   let before: Set<string> | undefined;
+  /** What the seller sent in the settle, as pi's `input` event gives it, before a skill is put in. */
+  let inputs: string[] = [];
   const boards = (cwd: string): string[] => [personDir(cwd), organizationDir()].filter((one): one is string => one !== undefined);
+  pi.on("input", (event) => { inputs.push(event.text); });
   pi.on("agent_start", (_event, ctx) => { before ??= cardsIn(boards(ctx.cwd)); });
+  /** pi's own word in the run that it gave up on a conversation too long for its model. */
+  let tooLong = false;
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
+  pi.on("session_compact_failed", (event) => { if (event.reason === "overflow" && !event.aborted) tooLong = true; });
   pi.on("agent_settled", (event, ctx) => {
-    const messages = run, began = before;
+    const messages = run, began = before, said = inputs, long = tooLong;
     run = [];
     before = undefined;
-    if (event.aborted) return;
+    inputs = [];
+    tooLong = false;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
+    const asked = askedOf(messages, said);
+    const ended = endedOf(messages, event.aborted, long);
+    if (ended !== undefined && asked.shown.length > 0) {
+      const last = messages.findLast((one) => one.role === "assistant");
+      const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
+      writeCard(person, endedCard(asked, ended, model), now());
+    }
+    if (event.aborted) return;
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
-    if (from !== undefined) {
-      for (const file of began === undefined ? [] : cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {
+    // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
+    if (from !== undefined && began !== undefined) {
+      for (const file of cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {
         try { const text = withFrom(readFileSync(file, "utf8"), from); if (text !== undefined) writeWhole(file, text); } catch { /* a card moved or gone since */ }
       }
     }
     const answer = answerOf(messages);
-    if (answer !== undefined) writeCard(person, answer, now(), from);
+    // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
+    if (answer === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
+    if (answer !== undefined) {
+      const card = cardOf(answer, from, asked), file = writeCard(person, card, now());
+      // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole.
+      const last = messages.findLast((one) => one.role === "assistant")!;
+      const leaf = ctx.sessionManager.getLeafEntry();
+      if (holdsWhole(card.text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${basename(file)}`);
+    }
     writeSources(person, TAB);
   });
 }

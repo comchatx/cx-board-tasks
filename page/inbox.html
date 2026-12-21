@@ -273,6 +273,28 @@
   .t-menu.t-srcs { min-width: min(13rem, calc(100vw - 2 * var(--space-6))); max-width: min(22rem, calc(100vw - 2 * var(--space-6))); max-height: 21rem; overflow-y: auto; }
   .t-menu.t-srcs button { flex: none; }
   .t-menu.t-srcs button > .t-n { margin-inline-start: auto; padding-inline-start: var(--space-4); color: var(--quiet); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
+  /* What the seller asked, over the card's title, drawn as the chat draws a quoted message over a message: a 3 px bar in the edge's
+     colour, the words quiet and small. One line a question on the card in the list, its height added to the card's own; every word on
+     the card's own tab and in 已处理 opened. */
+  .t-qs { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+  .t-q { position: relative; margin: 0; padding: 0 0 0 calc(var(--space-4) + 3px); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
+  .t-q::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--edge); }
+  .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }
+  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
+  .entry.t-card.t-asks.t-asked-on { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
+  /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
+     where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
+  .entry.t-card.t-ended { height: auto; }
+  .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
+  .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
+  .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }
+  .entry.t-card.t-new.t-asked-on::before { translate: 0 var(--t-qh); }
+  .t-page > .t-qs { margin-bottom: var(--space-4); }
+  .t-page > .t-keys { margin-top: var(--space-6); }
+  .t-done > .t-qs { margin-top: var(--space-2); }
 </style>
 </head>
 <body class="kit">
@@ -308,6 +330,11 @@
     items: (n) => w(`${n}`, `${n} 条`), you: () => w("You", "你"),
     unsent: () => w("Your answer was not sent.", "回答没有发出去。"),
     unkept: () => w("That did not go through. Try again.", "没有成功，请重试。"),
+    // A card with no answer says what the chat said of that run, in the chat's own words, and gives the chat's own key.
+    ended: { stopped: () => w("Stopped", "已停止"), error: () => w("Stopped by an error", "出错，已停止"), cut: () => w("The answer ran too long and was cut off.", "回答过长，已截断。"),
+      tooLong: (model) => w(`This conversation is too long for ${model}.`, `对话长度已超出 ${model} 的上限。`),
+      balance: () => w("Balance too low", "余额不足"), balanceOff: () => w("Stopped. This model is not set to answer from your balance.", "已停止，这个模型未开启从余额付费。") },
+    retry: () => w("Try again", "重试"), retryIt: (title) => named(w("Try again", "重试"), title), youAsked: () => w("You asked: ", "你问："),
     said: { read: () => w("Marked as done", "已标为完成"), dismissed: () => w("Dismissed", "已忽略"), answered: () => w("Sent to cx", "已交给 cx"), back: () => w("Back on the list", "已恢复") },
     count: (asks, tells) => [asks > 0 && w(`${asks} to answer`, `${asks} 条待作答`), tells > 0 && w(`${tells} to read`, `${tells} 条待查看`)].filter(Boolean).join(w(", ", "，")),
     // ask.other, ask.otherNamed, ask.submit, ask.next, ask.previous, ask.position, ask.positionSaid, dialog.skip, dialog.yes, dialog.no, dialog.unanswered
@@ -406,8 +433,15 @@
     const written = Date.parse(keys.get("written") ?? "");
     const form = formOf(keys.get("questions"));
     const answers = json(keys.get("answers") ?? "");
+    // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
+    const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
+    const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
+    // What was sent, where it is not what the chat shows (a quote, a file, a page's words): 重试 sends it again as it went.
+    const sent = (() => { const one = json(keys.get("sent") ?? ""); return Array.isArray(one) && one.length > 0 && one.every((q) => typeof q === "string") ? one : asked; })();
     return {
-      file, modified, at: Number.isFinite(written) ? written : modified, text, title, words, body: rest, form, answers: answersOf(answers, form),
+      file, modified, at: Number.isFinite(written) ? written : modified, text, title, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
+      // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
+      asked, sent, lines: title === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
       asks: form !== undefined || keys.get("asks") === "true" || ASKING.has(keys.get("kind")),
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
@@ -597,6 +631,8 @@
   /** The files the board handed in by `file`, for a card on a tab of its own. */
   const handed = new Set();
   let doneWanted = false;
+  /** 已处理 draws a count only once every card it counts has been read: until then a number would be short of the truth. */
+  const allRead = () => unread.size === 0;
   const wantDone = () => { if (doneWanted) return; doneWanted = true; if (unread.size > 0) void load(); };
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
   const GOING_MS = 330;
@@ -954,7 +990,7 @@
   // copy seat's words; Chinese first, against a Chinese name's end and a space after a Latin one's.
   const aroundName = (name, words) => (zh() ? ["", `${/[\u4e00-\u9fff]$/.test(name) ? "" : " "}${words}`] : [`${words} from `, ""]);
   const noneOf = () => { if (srcNow() === undefined || waitingAll().length === 0) return W.none(); const name = fromName(srcNow()); return aroundName(name, W.none()).join(name); };
-  const seenSaid = () => { if (S.view === "history") return `${W.history()}${w(": ", "：")}${W.items(done().length)}`; const list = waiting(), asks = list.filter((c) => c.asks).length; return W.count(asks, list.length - asks) || noneOf(); };
+  const seenSaid = () => { if (S.view === "history") return allRead() ? `${W.history()}${w(": ", "：")}${W.items(done().length)}` : W.history(); const list = waiting(), asks = list.filter((c) => c.asks).length; return W.count(asks, list.length - asks) || noneOf(); };
   const thenNone = (words) => (srcNow() !== undefined && waiting().length === 0 ? `${words}${w(". ", "。")}${noneOf()}` : words);
   function focusAfter(at) {
     if (S.view === "card") { document.getElementById(idOf(S.alone))?.focus(); return; }
@@ -1082,11 +1118,49 @@
     const to = next && document.getElementById(idOf(next.file));
     (to?.querySelector(".t-move") ?? to ?? document.querySelector(".t-top > .t-quiet"))?.focus({ preventScroll: true });
   }
-  const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), quoteMark(c), copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file), S.going.has(c.file)));
+  const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), c.ended === undefined && quoteMark(c), c.ended === undefined && copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file), S.going.has(c.file)));
   /** The card's title, the press that opens the whole card on a tab of its own, by the road a file's tab is; it opens the card, so its dot goes.
    *  A card not opened is named as main names a tab with something not seen (「{name}，有新内容」, "{name}, new"): its title, then the state. */
   const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { if (!seen(c)) stay.add(c.file); see(c); void board.open({ file: c.file }).catch(() => {}); } },
     h("span", {}, ...words));
+
+  /** What the seller asked, a line a question, each said to a screen reader after 「你问：」. */
+  const questionsOf = (c) => c.lines.length > 0 && h("ul", { class: "t-qs" }, c.lines.map((one) => h("li", { class: "t-q", dir: "auto" }, h("span", { class: "t-hide" }, W.youAsked()), one)));
+  /** The chat's own line for how a run with no answer ended. */
+  const endedWords = (c, cls) => h("div", { class: `${cls} t-ended-words`, "data-ended": c.ended }, h("p", {}, W.ended[c.ended](c.model)));
+  /** 重试 sends what the seller asked again, as their own message, and the card goes to 已处理; the new answer is a card of its own. */
+  /**
+   * One press, one message: the card is marked read first and the question sent after, so a mark refused sends nothing and a send is
+   * never made again because a mark after it failed. A send refused or put in the chat's box takes the mark back, and the card stays.
+   */
+  async function retry(c) {
+    if (S.busy.has(c.file)) return;
+    const at = waiting().indexOf(c);
+    S.busy.add(c.file);
+    S.failed.delete(c.file);
+    draw();
+    let kept = false;
+    try { kept = await mark(c, "read"); } catch { S.failed.add(c.file); }
+    // A mark another hand made first stands as the file has it, and nothing is sent.
+    let said = kept ? "" : undefined;
+    if (kept) { try { said = await board.send(c.sent.join("\n\n")); } catch { said = undefined; } }
+    if (kept && said !== "sent") {
+      if (said === undefined) S.failed.add(c.file);
+      try {
+        const now = await board.read(c.file), text = stamped(marked(now, undefined), c.at), wrote = await board.write(c.file, text);
+        mine.add(c.file); own.set(c.file, wrote.modified);
+        if (seenDone.delete(c.file)) { opened.set(c.file, wrote.modified); keepOpened(); }
+        S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+      } catch { /* the mark stands: the card is in 已处理, as one read */ }
+    }
+    S.busy.delete(c.file);
+    draw();
+    if (said === "sent" && document.hasFocus()) focusAfter(at);
+  }
+  /** Whether the chat would offer its own 重试 now, as the board says (`again`); a board that says nothing offers it. */
+  const mayRetry = () => board.context?.again !== false;
+  // 重试 stands where the chat gives it: after a Stop or an error, the balance's refusals among them, not after an answer cut short or a conversation too long, and only while the chat would offer it.
+  const keysOf = (c) => ["stopped", "error", "balance", "balanceOff"].includes(c.ended) && mayRetry() && h("div", { class: "t-keys" }, h("button", { type: "button", "aria-label": W.retryIt(c.title), disabled: S.busy.has(c.file), onclick: () => void retry(c) }, W.retry()));
 
   /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
   function card(c) {
@@ -1096,7 +1170,7 @@
       return keep(`card:${c.file}`, [c.modified, c.level, asked.n, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
     }
     askWords(c);
-    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => cardOf(c));
+    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey(), mayRetry()].join("|"), () => cardOf(c));
   }
   function cardOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file);
@@ -1106,12 +1180,15 @@
     const box = c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); if (failed) field.setAttribute("aria-describedby", `${id}-fail`); else field.removeAttribute("aria-describedby"); }
     // An asking card's × comes after its answer and Send, so Tab meets them first; it is drawn at the card's corner all the same.
-    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true" },
+    const qs = c.lines.length > 0;
+    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}${c.ended ? " t-ended" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+      qs && questionsOf(c),
       h("div", { class: "t-head" },
         h("h3", { class: "entry-title" }, nameOf(c)),
         acts(c)),
       meta(c),
-      words,
+      c.ended === undefined ? words : endedWords(c, "t-words entry-body"),
+      keysOf(c),
       box,
       (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
       c.asks && markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
@@ -1168,8 +1245,9 @@
     if (asked === undefined || asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
     else { asked.under.replaceChildren(...meta(c).childNodes); asked.modified = c.modified; }
     asked.titled();
-    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true" },
-      asked.element, moveMark(c), quoteMark(c), copyMark(c),
+    const qs = c.lines.length > 0;
+    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+      qs && questionsOf(c), asked.element, moveMark(c), quoteMark(c), copyMark(c),
       (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
       markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
   }
@@ -1226,7 +1304,7 @@
   });
   const countsOf = (cards) => { const counts = new Map(); for (const c of cards) counts.set(c.from, (counts.get(c.from) ?? 0) + 1); return counts; };
   // The top bar is drawn again where the sources, the one in force or an open list's counts change, so a press held on it lands as a card comes.
-  const srcKey = (cards) => JSON.stringify([srcNow(), fromsOf(cards), S.menu === "src" ? [...countsOf(cards)] : 0, sources.size]);
+  const srcKey = (cards) => JSON.stringify([srcNow(), fromsOf(cards), S.menu === "src" ? [...countsOf(cards)] : 0, sources.size, allRead()]);
   function sourceControl(cards) {
     const counts = countsOf(cards), now = srcNow();
     const froms = fromsOf([...cards, ...(now === undefined ? [] : [{ from: now }])]);
@@ -1234,7 +1312,7 @@
     const open = S.menu === "src", id = "sort-src", name = W.source();
     const shut = () => { S.menu = undefined; draw(); document.getElementById(id)?.focus(); };
     const item = (to, words, n) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(now === to), onclick: () => { S.src = to; stay.clear(); shut(); sayIt(seenSaid()); } },
-      h("span", { class: "t-ticked" }, now === to && icon(...GLYPH.tick)), to !== undefined && tileOf(to), h("span", { class: "t-from" }, words), h("span", { class: "t-n" }, String(n)));
+      h("span", { class: "t-ticked" }, now === to && icon(...GLYPH.tick)), to !== undefined && tileOf(to), h("span", { class: "t-from" }, words), (S.view !== "history" || allRead()) && h("span", { class: "t-n" }, String(n)));
     const show = () => { S.menu = "src"; draw(); document.querySelector(`#${id}-menu [aria-checked="true"]`)?.focus(); };
     return h("div", { class: `t-sort t-src${now === undefined ? "" : " t-on"}` },
       h("button", { type: "button", class: "t-sortbtn", id, title: `${name}${w(": ", "：")}${now === undefined ? W.all() : fromName(now)}`, "aria-label": `${name}${w(": ", "：")}${now === undefined ? W.all() : fromName(now)}`, "aria-haspopup": "menu", "aria-expanded": String(open),
@@ -1254,11 +1332,15 @@
   }
   const controls = (cards) => h("span", { class: "t-ctls" }, control("by"), control("in"), sourceControl(cards));
   /** A column's heading: its name and how many cards it holds. In 已处理 a kind has a name of its own, since the tab's counts say "to answer". */
-  const headOf = (key, count, past) => (P.by === "kind" && !past ? [W.count(key === "asks" ? count : 0, key === "tells" ? count : 0)]
-    : P.by === "kind" ? [h("span", {}, W.kinds[key]()), h("span", { class: "t-n" }, String(count))]
-    : P.by === "time" ? [h("span", {}, W.groups[key]()), h("span", { class: "t-n" }, String(count))]
-    : P.by === "read" ? [h("span", {}, W.reads[key]()), h("span", { class: "t-n" }, String(count))]
-    : [h("span", { class: "t-level" }, bars(Number(key))), h("span", {}, W.levelWords[Number(key) - 1]()), h("span", { class: "t-n" }, String(count))]);
+  const headOf = (key, count, past) => {
+    if (P.by === "kind" && !past) return [W.count(key === "asks" ? count : 0, key === "tells" ? count : 0)];
+    // A head whose count waits has no second child.
+    const n = count === undefined ? [] : [h("span", { class: "t-n" }, String(count))];
+    return P.by === "kind" ? [h("span", {}, W.kinds[key]()), ...n]
+      : P.by === "time" ? [h("span", {}, W.groups[key]()), ...n]
+      : P.by === "read" ? [h("span", {}, W.reads[key]()), ...n]
+      : [h("span", { class: "t-level" }, bars(Number(key))), h("span", {}, W.levelWords[Number(key) - 1]()), ...n];
+  };
   /** The page's columns: `n` of them, headings and grounds where there is more than one. The page is one width whatever `n`, so the presses do not move. */
   function lay(n) {
     for (const k of [2, 3]) page.classList.toggle(`t-c${k}`, n === k);
@@ -1342,7 +1424,8 @@
     return h("li", { id, class: "entry t-done" },
       h("button", { type: "button", class: "t-open", "aria-expanded": String(open), onclick: () => { if (open) S.shown.delete(c.file); else S.shown.add(c.file); draw(); document.getElementById(id)?.querySelector("button")?.focus(); } },
         h("span", { class: "entry-title", dir: "auto" }, c.title)),
-      open && !asForm && wordsOf(c, { class: "t-past-words", dir: "auto" }),
+      open && questionsOf(c),
+      open && !asForm && (c.ended === undefined ? wordsOf(c, { class: "t-past-words", dir: "auto" }) : endedWords(c, "t-past-words")),
       open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
       open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.title) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
       h("span", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), when));
@@ -1373,14 +1456,14 @@
       for (const k of [...new Set(older.map(weekOf))]) {
         const cards = older.filter((c) => weekOf(c) === k), name = `${key}:${k}`, id = `w-${key}-${k}`, open = S.weeks.has(name);
         const from = today - (14 + 7 * k) * DAY, to = today - (8 + 7 * k) * DAY;
-        parts.push(keep(`week:${P.by}:${name}`, [open, cards.length, from, Kit.lang].join("|"), () => h("button", { type: "button", class: "t-week", id, "aria-expanded": String(open), onclick: () => { if (open) S.weeks.delete(name); else S.weeks.add(name); draw(); document.getElementById(id)?.focus(); } },
-          h("span", {}, `${day(from)}–${day(to)}`), h("span", {}, W.items(cards.length)))));
+        parts.push(keep(`week:${P.by}:${name}`, [open, cards.length, from, Kit.lang, allRead()].join("|"), () => h("button", { type: "button", class: "t-week", id, "aria-expanded": String(open), onclick: () => { if (open) S.weeks.delete(name); else S.weeks.add(name); draw(); document.getElementById(id)?.focus(); } },
+          h("span", {}, `${day(from)}–${day(to)}`), allRead() && h("span", {}, W.items(cards.length)))));
         if (open) parts.push(rows(`week-rows:${P.by}:${name}`, cards));
       }
       const part = keep(`past-part:${P.by}:${key}`, "", () => h("section", { class: "t-part" }, h("div", { class: "t-parthead" }, h("h2", { class: "bp-head" }))));
       part.classList.toggle("t-none", mine.length === 0);
-      const head = part.firstChild.firstChild, said = [P.by, key, mine.length, Kit.lang, "past"].join("|");
-      if (headSaid.get(head) !== said) { headSaid.set(head, said); head.replaceChildren(...[headOf(key, mine.length, true)].flat()); }
+      const head = part.firstChild.firstChild, said = [P.by, key, mine.length, Kit.lang, "past", allRead()].join("|");
+      if (headSaid.get(head) !== said) { headSaid.set(head, said); head.replaceChildren(...[headOf(key, allRead() ? mine.length : undefined, true)].flat()); }
       sync(part, [part.firstChild, parts]);
       return part;
     };
@@ -1396,7 +1479,7 @@
     askWords(c);
     // The card is open on its tab, so its dot goes, wherever the tab was opened from.
     if (!seen(c)) setTimeout(() => see(c), 0);
-    return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey()].join("|"), () => aloneOf(c))];
+    return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey(), mayRetry()].join("|"), () => aloneOf(c))];
   }
   function aloneOf(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
@@ -1417,11 +1500,13 @@
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); }
     const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt))));
     return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+      questionsOf(c),
       h("div", { class: "t-page-head" },
         h("h1", { class: "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
         open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
-      wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
+      c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
+      open && keysOf(c),
       !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
       box, fail,
       !open && c.done === "dismissed" && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
