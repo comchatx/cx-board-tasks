@@ -411,5 +411,37 @@ it("leaves the answer's own words under the title, to its end, as the chat asks 
     expect(answer.endsWith(words), answer).toBe(true);
   }
   expect(titled("> Reorder now. The price holds.")).toEqual(["Reorder now.", "> Reorder now. The price holds.\n"]);
-  expect(titled("- Done.\n- Next.")).toEqual(["Done.", "- Next.\n"]);
+});
+
+/** The body the card's file keeps, for answers it must keep whole: the title says less than the board draws of its first sentence. */
+const bodies = (answers: readonly string[]): string[] => answers.map((answer) => titled(answer)[1]);
+const whole = (answers: readonly string[]): string[] => answers.map((answer) => `${answer}\n`);
+
+it("keeps the body whole where the title comes from struck words: what was struck out is only there", () => {
+  const struck = ["~~$29.99~~ $19.99 today. Order now.", "~~Ship today.~~ Wait for stock.", "# ~~Old~~ New price\n\nOrder now."];
+  expect(bodies(struck)).toEqual(whole(struck));
+});
+
+it("keeps the body whole where the title holds an address the board makes a link of as it stands: an email, a bare domain", () => {
+  const linked = ["Contact sales@example.com. Ask for stock.", "See example.com now. It opens at nine.", "访问 www.example.com 查看。还剩 4 件。", "Get ftp://example.org/list now. Then sort it."];
+  expect(bodies(linked)).toEqual(whole(linked));
+});
+
+it("keeps the body whole where a step's number or a quote's mark leaves the title: it says what the words are", () => {
+  const marked = ["1. Pause the ad.\n2. Lower the price.", "> Can I return it?\n\nReply today.", "- Done.\n- Next."];
+  expect(bodies(marked)).toEqual(whole(marked));
+});
+
+it("keeps the body whole where the title's marks are words to the board: a sum's stars, code that holds marks, an escape, a character's code, `_`", () => {
+  const drawn = ["2 ** 3 ** 4 is it. Next.", "`2**3**4` is big. Next.", "5 \\* 3 is it. Next.", "Under &lt;5% now. Next.", "_Only_ this one. Next."];
+  expect(bodies(drawn)).toEqual(whole(drawn));
+});
+
+it("keeps the body whole where the next line would draw otherwise without the first: a link's definition, a heading's underline, an indent", () => {
+  const leaning = ["Here is the label.\n[SKU]: B012345678", "Stock is low.\n===\n\nReorder.", "Done.\n    More of it."];
+  expect(bodies(leaning)).toEqual(whole(leaning));
+});
+
+it("still says a plain, a strong or a code sentence once", () => {
+  expect(bodies(["Done. Next.", "**Stock is low.** Reorder.", "`npm ci` first. Then run.", "库存不足：\n- 水壶\n- 茶杯", "It is $24.10 now. Reorder."])).toEqual(["Next.\n", "Reorder.\n", "Then run.\n", "- 水壶\n- 茶杯\n", "Reorder.\n"]);
 });

@@ -185,8 +185,13 @@ const ROW = /^[ \t]*\|.*\|[ \t]*$/;
 const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 /** A picture, which holds no words for a title, whatever its own text. */
 const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
-/** Where a sentence keeps something only the body can draw: a link, a picture, an address, or a bracket that may be a reference link. */
-const DRAWN = /[[\]<]|https?:\/\//i;
+/**
+ * Where a sentence keeps something only the body can draw: a link, a picture, a bracket that may be a reference link, an address the board
+ * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape or a character's code.
+ */
+const DRAWN = /[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
+/** A line that draws otherwise once the line of words above it is gone: a link's definition, a heading's underline, or an indent. */
+const LEANS = /^(?: {4}|\t| {0,3}(?:\[[^\]]*\]:|=+[ \t]*$|-+[ \t]*$))/;
 
 /**
  * Each line of an answer, by what it is: words, a line of a table or of code (fenced, or set in under a blank line), or none, which
@@ -214,17 +219,17 @@ function kinds(lines: readonly string[]): ("words" | "table" | "code" | "none")[
 }
 
 /**
- * Whether the title says some words as they draw: they are the title once their strong, struck and code marks are off, and each such
- * mark they open closes in them. Other marks (`_`, a lone `*`, `__` in a name) leave them in the body.
+ * Whether the title says some words as they draw: they are the title once their strong and code marks are off, each pair closed round
+ * words of its own, and code that holds no mark the title drops. Any other mark leaves them in the body.
  */
 const saysAll = (words: string, title: string): boolean =>
-  ["**", "~~", "`"].every((mark) => words.split(mark).length % 2 === 1) && words.replace(/\*\*|~~|`/g, "").replace(/\s+/g, " ").trim() === title;
+  words.replace(/(?<!`)`([^`*_~]+)`(?!`)/g, "$1").replace(/\*\*(?=\S)([^*]*[^*\s])\*\*/g, "$1").replace(/\s+/g, " ").trim() === title;
 
 /**
  * The answer's title and the words under it. The first heading with words is the title, else the first sentence of the first line with
  * words; where a table or code comes before any line with words, it is what the seller asked (`asked`), and the answer stands whole under
  * it. A title taken from the start of the answer's first line is said once: the words under it begin after it, where the words it was
- * taken from hold nothing only the body can draw (a link, a picture, a bracket) and say no word the title does not (`saysAll`). None where no title is found.
+ * taken from hold nothing only the body can draw (`DRAWN`) and are the title's own (`saysAll`). None where no title is found.
  */
 function parted(answer: string, asked = ""): { readonly title: string; readonly words: string } | undefined {
   const lines = answer.split(/\r?\n/);
@@ -245,9 +250,10 @@ function parted(answer: string, asked = ""): { readonly title: string; readonly 
   const after = line.slice(end).trim();
   // What follows the title stays where it was where, set at a line's start, it would draw otherwise: a link's definition, a list, a quote, a heading, a rule, a fence, a table or a tag.
   if (/^(?:\[[^\]]*\]:|[-*+>#=|<_]|\d+[.)](?:\s|$)|`{3}|~{3})/.test(after)) return { title, words: unblank(answer) };
-  // A list's or a quote's line with more after the title stays whole: its mark set before the rest would be words the answer does not hold,
-  // and the chat stands the card in the answer's place only where the card's words are the answer's own end (`holdsAnswer`, the host's).
-  if (after !== "" && lead !== "") return { title, words: unblank(answer) };
+  // A line that opens with a list's or a quote's mark, or with spaces, stays whole. The mark says what the words are (a step, another's words),
+  // and set before the rest of the line, as spaces would be, it makes words the answer does not hold: the chat stands the card in the
+  // answer's place only where the card's words are the answer's own end (`holdsAnswer`, the host's).
+  if (heading < 0 && (lead !== "" || (after === "" && LEANS.test(lines[at + 1] ?? "")))) return { title, words: unblank(answer) };
   return { title, words: unblank([...(after === "" ? [] : [after]), ...lines.slice(at + 1)].join("\n")) };
 }
 
