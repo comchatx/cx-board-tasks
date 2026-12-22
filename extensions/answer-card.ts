@@ -110,7 +110,8 @@ export const BALANCE_REFUSALS = [
 const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
 const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
-const FILE_LINE = /^@(?:"(.+)"|(\S+))$/su;
+/** A file's line, the host's (`quote.ts`), copied: as the chat sends it, and the `@name` or `@"name"` that messages sent before it hold. */
+const FILE_LINE = /^(?:<file name="(.+)"\/>|@(?:"(.+)"|(\S+)))$/su;
 
 /** A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name; a quote alone, by its words. */
 export function shownOf(sent: string): string {
@@ -121,7 +122,7 @@ export function shownOf(sent: string): string {
   const blocks = rest.split(/\n\s*\n/);
   const lines = blocks.at(-1)!.trim().split("\n");
   if (!lines.every((line) => FILE_LINE.test(line))) return rest.trim();
-  const files = lines.map((line) => { const [, quoted, bare] = FILE_LINE.exec(line)!; return quoted ?? bare!; });
+  const files = lines.map((line) => { const [, tagged, quoted, bare] = FILE_LINE.exec(line)!; return tagged ?? quoted ?? bare!; });
   return [blocks.slice(0, -1).join("\n\n").trim(), files.join("\n")].filter((one) => one !== "").join("\n\n");
 }
 
@@ -163,16 +164,29 @@ const LEAD = /^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)*/;
 /** Where a sentence never ends: inside a link or a picture, in Markdown or as an autolink, an address, or a code span. */
 const WHOLE = /!?\[[^\]]*\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>|\bhttps?:\/\/\S+|`[^`]*`/giu;
 
-/** Where the first sentence of a line's words ends, by the runtime's own sentences in the words' language: past the marks that close it. */
+/** The marks that open a quotation in one language and close one in another, each with what opens the one it closes. */
+const CLOSES: Readonly<Record<string, string>> = { "“": "„", "‘": "‚", "«": "»", "‹": "›" };
+/** Whether the mark that ends these words opens what comes after them: a bracket, or a quotation mark with none before it to close. */
+function opensNext(words: string): boolean {
+  const mark = words.at(-1) ?? "", before = words.slice(0, -1);
+  if (mark === "\"") return before.split("\"").length % 2 === 1;
+  return /\p{Ps}/u.test(mark) || (/\p{Pi}/u.test(mark) && !(before.lastIndexOf(CLOSES[mark] ?? mark) > before.lastIndexOf(mark)));
+}
+
+/**
+ * Where the first sentence of a line's words ends, by the runtime's own sentences in the words' language: past the marks that close it.
+ * The runtime takes any bracket or quotation mark after the full stop into the sentence, so one that opens the next is given back.
+ */
 function sentenceEnd(words: string): number {
   const kept = [...words.matchAll(WHOLE)].map((one) => [one.index, one.index + one[0].length] as const);
   const segments = new Intl.Segmenter(/\p{Script=Han}/u.test(words) ? "zh" : "en", { granularity: "sentence" }).segment(words);
   for (const { index, segment } of segments) {
-    const end = index + segment.length;
+    let end = index + segment.length;
     const inside = kept.find(([from, to]) => end > from && end < to);
     // A link's opening bracket is taken into the sentence before it, as a quotation mark that closes it: the sentence ends at the link.
     if (inside !== undefined && /^!?\[$/.test(words.slice(inside[0], end)) && plain(words.slice(0, inside[0])) !== "") return inside[0];
     if (inside !== undefined || plain(words.slice(0, end)) === "") continue;
+    while (opensNext(words.slice(0, end)) && plain(words.slice(0, end - 1)) !== "") end -= 1;
     return end + (/^[*_~]*/.exec(words.slice(end))?.[0].length ?? 0);
   }
   return words.length;

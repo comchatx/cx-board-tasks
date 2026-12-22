@@ -430,7 +430,9 @@
   function readCard(file, modified, text) {
     const { keys, body } = front(text);
     const heading = /^[ \t]*#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(body);
-    const title = (keys.get("title") || (heading ? heading[1] : "") || file.split("/").pop().replace(/\.md$/i, "")).replace(/\s+/g, " ").trim();
+    // The title as the file has it, which goes with the card's words (copied, quoted, compared), and as it is drawn: a name, with no colon at its end.
+    const titled = (keys.get("title") || (heading ? heading[1] : "") || file.split("/").pop().replace(/\.md$/i, "")).replace(/\s+/g, " ").trim();
+    const title = titled.replace(/\s*[:：]$/, "") || titled;
     const rest = keys.get("title") || heading === null ? body : body.slice(0, heading.index) + body.slice(heading.index + heading[0].length);
     const words = rest.split(/\r?\n[ \t]*\r?\n/).map((one) => one.replace(/\s+/g, " ").trim()).filter((one) => one !== "");
     const done = DONE.has(keys.get("done")) ? keys.get("done") : undefined;
@@ -444,9 +446,9 @@
     // What was sent, where it is not what the chat shows (a quote, a file, a page's words): 重试 sends it again as it went.
     const sent = (() => { const one = json(keys.get("sent") ?? ""); return Array.isArray(one) && one.length > 0 && one.every((q) => typeof q === "string") ? one : asked; })();
     return {
-      file, modified, at: Number.isFinite(written) ? written : modified, text, title, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
+      file, modified, at: Number.isFinite(written) ? written : modified, text, title, titled, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
       // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
-      asked, sent, lines: title === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
+      asked, sent, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
       asks: form !== undefined || keys.get("asks") === "true" || ASKING.has(keys.get("kind")),
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
@@ -953,7 +955,7 @@
   /** 复制 puts the card's title and words on the clipboard and says 已复制 for a moment, to the eye and to a screen reader, as the chat's row does. */
   const COPIED_MS = 1500;
   async function copy(c) {
-    const text = `${c.title}\n\n${c.body.trim()}`;
+    const text = `${c.titled}\n\n${c.body.trim()}`;
     try { await navigator.clipboard.writeText(text); } catch { return; } // a board that does not let the page write the clipboard: no tick, nothing said
     S.copied = c.file;
     draw(); sayIt(W.copied());
@@ -1096,7 +1098,7 @@
   const quotes = () => board.context?.quote === true;
   function quoteMark(c) {
     if (!quotes()) return undefined;
-    const text = `${c.title}\n\n${c.body.trim()}`;
+    const text = `${c.titled}\n\n${c.body.trim()}`;
     return h("button", { type: "button", class: "t-mark t-quote", title: W.quote(), "aria-label": named(W.quote(), c.title),
       onclick: () => void board.quote({ text, card: c.file, title: c.title, whole: true }).catch(() => {}) }, icon(...GLYPH.quote));
   }
@@ -1434,7 +1436,7 @@
       open && questionsOf(c),
       open && !asForm && (c.ended === undefined ? wordsOf(c, { class: "t-past-words", dir: "auto" }) : endedWords(c, "t-past-words")),
       open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
-      open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.title) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
+      open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.titled) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
       h("span", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), when));
   }
   const DAY = 24 * 60 * 60 * 1000;
