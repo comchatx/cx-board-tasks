@@ -52,7 +52,7 @@ it("leaves one card for each answer cx finishes in its own conversation, beside 
       fauxAssistantMessage([fauxText("It is in your Inbox.")]),
     ]);
     await pi.prompt("put it on a card");
-    expect(cards()).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n", "---\nasked: [\"how many?\"]\ntitle: \"Blue kettle\"\n---\n\n## Blue kettle\n\n40 are left.\n", "---\ntitle: Mine\n---\n", "---\nasked: [\"put it on a card\"]\ntitle: \"It is in your Inbox.\"\n---\n"].sort());
+    expect(cards()).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n", "---\nasked: [\"how many?\"]\ntitle: \"Blue kettle\"\n---\n\n40 are left.\n", "---\ntitle: Mine\n---\n", "---\nasked: [\"put it on a card\"]\ntitle: \"It is in your Inbox.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }
@@ -92,7 +92,7 @@ it("on pi, a run that began from a scheduled run says so on the card it leaves a
     await pi.waitForIdle();
     faux.setResponses([fauxAssistantMessage([fauxText("Hello.")])]);
     await pi.prompt("hi");
-    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"It is in your Inbox.\"\n---\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n## Stock\n\n40 are left.\n", "---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n"].sort());
+    expect(cards()).toEqual(["---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Restock\"\n---\n\nOrder 40.\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"It is in your Inbox.\"\n---\n", "---\nfrom: \"@comchatx/cx-schedule\"\ntitle: \"Stock\"\n---\n\n40 are left.\n", "---\nasked: [\"hi\"]\ntitle: \"Hello.\"\n---\n"].sort());
   } finally {
     pi.dispose();
   }
