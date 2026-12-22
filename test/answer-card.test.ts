@@ -281,7 +281,7 @@ it("takes the first sentence of the first line with words as the title, by the w
   expect(titled("这款水壶有货。还剩 40 件。")).toEqual(["这款水壶有货。", "还剩 40 件。\n"]);
   expect(titled("这款水壶有货，还剩 40 件")).toEqual(["这款水壶有货，还剩 40 件", ""]);
   expect(titled("The U.S. store sells it at $24.10 since version 0.6.2 of the listing. Reorder by Friday.")[0]).toBe("The U.S. store sells it at $24.10 since version 0.6.2 of the listing.");
-  expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now.", "- The price holds.\n- Check the red kettle.\n"]);
+  expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now.", "- Reorder 40 now. The price holds.\n- Check the red kettle.\n"]);
   expect(titled("1. Reorder 40 now.\n2. Check the red kettle.")[0]).toBe("Reorder 40 now.");
   expect(titled("Done.")).toEqual(["Done.", ""]);
   expect(titled("**库存不足。**这款水壶还剩 4 件。")[0]).toBe("库存不足。");
@@ -403,4 +403,13 @@ it("says a short answer's first sentence once: the title, the words under it fro
   expect([...title].length).toBeGreaterThan(80);
   expect(words).toBe(`${BUY_BOX.slice(title.length)}\n`);
   expect(`${title}${words}`).toBe(`${BUY_BOX}\n`);
+});
+
+it("leaves the answer's own words under the title, to its end, as the chat asks before it stands the card in the answer's place", () => {
+  for (const answer of [...SAID.map((one) => one.answer), BUY_BOX, TABLE, "- Reorder 40 now. The price holds.\n- Check the red kettle.", "1. Reorder 40 now. The price holds.\n2. Check.", "> Reorder now. The price holds.", "- Done.\n- Next.", "**库存不足。**这款水壶还剩 4 件。", "## Blue kettle\n\n40 left."]) {
+    const words = titled(answer)[1].trimEnd();
+    expect(answer.endsWith(words), answer).toBe(true);
+  }
+  expect(titled("> Reorder now. The price holds.")).toEqual(["Reorder now.", "> Reorder now. The price holds.\n"]);
+  expect(titled("- Done.\n- Next.")).toEqual(["Done.", "- Next.\n"]);
 });

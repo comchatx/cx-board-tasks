@@ -235,7 +235,7 @@ function parted(answer: string, asked = ""): { readonly title: string; readonly 
   const at = heading >= 0 ? heading : kind.indexOf("words");
   if (at < 0) return undefined;
   const line = lines[at]!;
-  // A heading's line leaves whole where it is said once, so only its heading marks are its lead; any other line keeps its lead in the body.
+  // A heading's line leaves whole where it is said once, so only its heading marks are its lead.
   const lead = heading >= 0 ? /^[ \t]*#{1,6}[ \t]+/.exec(line)![0] : LEAD.exec(line)![0];
   const end = heading >= 0 ? line.length : lead.length + sentenceEnd(line.slice(lead.length));
   const title = plain(line.slice(0, end));
@@ -245,8 +245,10 @@ function parted(answer: string, asked = ""): { readonly title: string; readonly 
   const after = line.slice(end).trim();
   // What follows the title stays where it was where, set at a line's start, it would draw otherwise: a link's definition, a list, a quote, a heading, a rule, a fence, a table or a tag.
   if (/^(?:\[[^\]]*\]:|[-*+>#=|<_]|\d+[.)](?:\s|$)|`{3}|~{3})/.test(after)) return { title, words: unblank(answer) };
-  const kept = after === "" ? lines.slice(at + 1) : [`${heading >= 0 ? "" : lead}${after}`, ...lines.slice(at + 1)];
-  return { title, words: unblank(kept.join("\n")) };
+  // A list's or a quote's line with more after the title stays whole: its mark set before the rest would be words the answer does not hold,
+  // and the chat stands the card in the answer's place only where the card's words are the answer's own end (`holdsAnswer`, the host's).
+  if (after !== "" && lead !== "") return { title, words: unblank(answer) };
+  return { title, words: unblank([...(after === "" ? [] : [after]), ...lines.slice(at + 1)].join("\n")) };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */
