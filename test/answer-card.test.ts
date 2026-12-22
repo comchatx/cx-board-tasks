@@ -132,6 +132,21 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
     "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\n---\n",
   ]);
 });
+it("names a file by its name, in the line the chat sends now and in the one it sent before, and keeps the message as it was sent", () => {
+  for (const [sent, shown] of [
+    ['Read this.\n\n<file name="guard-walk.mjs"/>', "Read this.\n\nguard-walk.mjs"], ['Read this.\n\n@guard-walk.mjs', "Read this.\n\nguard-walk.mjs"],
+    ['Compare these.\n\n<file name="a.csv"/>\n<file name="b.csv"/>', "Compare these.\n\na.csv\nb.csv"], ['Compare these.\n\n<file name="a.csv"/>\n@b.csv', "Compare these.\n\na.csv\nb.csv"],
+    ['Read this.\n\n<file name="Q3 plan (2).pdf"/>', "Read this.\n\nQ3 plan (2).pdf"], ['Read this.\n\n@"Q3 plan (2).pdf"', "Read this.\n\nQ3 plan (2).pdf"],
+    ['<file name="a "b" <c>.csv"/>', 'a "b" <c>.csv'],
+  ] as const) {
+    // A run with no answer: the question is the title too, and 重试 sends it with its file.
+    expect(settle([[user(sent), said("", "error")]]), sent).toEqual([`---\nasked: ${JSON.stringify([shown])}\nsent: ${JSON.stringify([sent])}\nended: "error"\ntitle: ${JSON.stringify(shown.replace(/\s+/g, " "))}\n---\n`]);
+    rmSync(join(person, TAB), { recursive: true });
+  }
+  // Words that name the line, and are none, stay as they are.
+  const said_ = 'What does <file name="a.csv"/> mean?';
+  expect(settle([[user(said_), said("A file.")]])).toEqual([`---\nasked: ${JSON.stringify([said_])}\ntitle: "A file."\n---\n`]);
+});
 it("leaves a card for a run the seller stopped: the question its title, and how it ended", () => {
   expect(settle([[user("How many are left?"), said("Half an answer.", "aborted")]], true)).toEqual(["---\nasked: [\"How many are left?\"]\nended: \"stopped\"\ntitle: \"How many are left?\"\n---\n"]);
   expect(labels).toEqual([]);
@@ -440,6 +455,20 @@ it("keeps the body whole where the title's marks are words to the board: a sum's
 it("keeps the body whole where the next line would draw otherwise without the first: a link's definition, a heading's underline, an indent", () => {
   const leaning = ["Here is the label.\n[SKU]: B012345678", "Stock is low.\n===\n\nReorder.", "Done.\n    More of it."];
   expect(bodies(leaning)).toEqual(whole(leaning));
+});
+
+it("keeps the colon a first sentence ends in, which the page leaves off as it draws: the chat stands the card in the answer's place by the title as written", () => {
+  expect([titled("库存不足：\n- 水壶\n- 茶杯"), titled("Two are low:\n- Kettle")]).toEqual([["库存不足：", "- 水壶\n- 茶杯\n"], ["Two are low:", "- Kettle\n"]]);
+});
+
+it("ends the first sentence before a bracket or a quotation mark that opens the next, and after one that closes it", () => {
+  const opens = [["原样转给你。", "（共三行）好。"], ["说完。", "「完成」了。"], ["说完。", "“好”他说。"], ["说完。", "\"好\"他说。"], ["Done.", "(Three lines.) Ok."], ["完成。", "（（注））好。"], ["**说完。**", "（共三行）"]];
+  expect(opens.map(([first, next]) => titled(`${first}${next}`))).toEqual(opens.map(([first, next]) => [first!.replaceAll("*", ""), `${next}\n`]));
+  expect(titled("It is done. (Three lines.) Ok.")).toEqual(["It is done.", "(Three lines.) Ok.\n"]);
+  // A line of one mark alone is still a title, not an empty one.
+  expect(titled("（")[0]).toBe("（");
+  const closes = [["他说「好。」", "然后走。"], ["（共三行。）", "好。"], ["他说“好。”", "然后走。"], ["他说\"好。\"", "然后走。"], ["『好。』", "走。"], ["(Three lines.)", " Ok."], ["He said \"go.\"", " Then left."], ["„Das ist gut.“", " Er ging."], ["»Gut.«", " Er ging."], ["‚Gut.‘", " Er ging."]];
+  expect(closes.map(([first, next]) => titled(`${first}${next}`))).toEqual(closes.map(([first, next]) => [first, `${next!.trim()}\n`]));
 });
 
 it("still says a plain, a strong or a code sentence once", () => {

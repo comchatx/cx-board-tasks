@@ -1931,3 +1931,28 @@ it("draws no box under a closed card's title where its words show nothing closed
   // Its title and the line under it stay, as on a card with no answer.
   expect([cardOf("table.md").querySelector(".entry-title")!.textContent, cardOf("table.md").querySelector(".t-meta") !== null, cardOf("table.md").querySelectorAll(".t-q").length]).toEqual([asked, true, 0]);
 });
+
+it("draws a title that ends in a colon without it, closed and open, and copies and quotes the card's words with it", async () => {
+  const writeText = vi.fn(async (_text: string) => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const quote = vi.fn(async (_given: unknown) => "quoted");
+  const file = (title: string, words: string, asked = "Which are low?"): string => `---\nasked: ${JSON.stringify([asked])}\ntitle: ${JSON.stringify(title)}\n---\n\n${words}\n`;
+  const made = open({ "zh.md": file("库存不足：", "- 水壶"), "en.md": file("Two are low:", "- Kettle"), "in.md": file("At 9:30: the count", "Forty."), "only.md": file("：", "Words."), "mine.md": file("Translate this:", "| a |\n|---|\n| b |", "Translate this:") });
+  Object.assign(made.board, { quote });
+  made.board.context.quote = true;
+  made.tell("context");
+  await settle();
+  const title = (name: string): string => cardOf(name).querySelector(".entry-title")!.textContent!;
+  expect(["zh.md", "en.md", "in.md", "only.md", "mine.md"].map(title)).toEqual(["库存不足", "Two are low", "At 9:30: the count", "：", "Translate this"]);
+  // A card titled with what the seller asked still draws no line of it over the title.
+  expect([cardOf("mine.md").querySelector(".t-q"), cardOf("zh.md").querySelector(".t-q") !== null]).toEqual([null, true]);
+  cardOf("zh.md").querySelector<HTMLButtonElement>(".t-copy")!.click();
+  cardOf("zh.md").querySelector<HTMLButtonElement>(".t-quote")!.click();
+  await settle();
+  expect([writeText.mock.calls[0]![0], quote.mock.calls[0]![0]]).toEqual(["库存不足：\n\n- 水壶", { text: "库存不足：\n\n- 水壶", card: "zh.md", title: "库存不足", whole: true }]);
+  const zh = made.held.get("zh.md")!;
+  made.tell("file", { path: "board/acct/inbox/zh.md", name: "zh.md", tab: "inbox", file: "zh.md", modified: zh.modified, text: zh.text });
+  await settle();
+  await settle();
+  expect(document.querySelector(".t-page-title")?.textContent).toBe("库存不足");
+});
