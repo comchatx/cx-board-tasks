@@ -13,45 +13,7 @@
   `inbox-opened.json`. The board opens a card on a tab of its own with this page, and hands it the card's file.
 -->
 <style>
-  /* The columns are measured on a box inside the body: a body that is a container keeps its ground from reaching the canvas, and the
-     frame under a short page would show white in the dark theme. */
-  .t-room { container-type: inline-size; }
-  /* The page is one width from its first draw, whatever the cards and the picks, so the presses at its head do not move; the columns
-     under them keep 40rem each and start at the page's left. Nothing is drawn across a column or between columns. */
-  #page { max-width: calc(120rem + 2 * var(--space-7)); margin: 0 auto; }
-  .t-all { max-width: 40rem; }
-  .t-c2 .t-all { max-width: calc(80rem + var(--space-7)); }
-  .t-c3 .t-all { max-width: none; }
-  .t-all, .t-parts, .t-part { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; }
-  .t-part.t-none { display: none; }
-  @container (min-width: 41.5rem) {
-    .t-c2 .t-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); align-items: start; }
-    .t-c2 .t-part.t-none { display: flex; }
-  }
-  @container (min-width: 63rem) {
-    .t-c3 .t-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-7); row-gap: var(--space-6); align-items: start; }
-    .t-c3 .t-part.t-none { display: flex; }
-  }
-  /* A column has a ground of its own, its heading at the head of it in the card title's weight, the count beside it in quiet. */
-  .t-parthead { display: none; align-items: center; gap: var(--space-4); min-height: var(--space-7); }
-  .t-heads .t-parts { gap: var(--space-5); }
-  .t-heads .t-part { padding: var(--space-4); border-radius: var(--radius-large); background: var(--frame); }
-  .t-heads .t-parthead { display: flex; padding: 0 var(--space-2); }
-  .t-parthead > .bp-head { display: inline-flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
-  .t-parthead .t-n { color: var(--quiet); font-size: var(--size-small); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
-  .t-find { display: flex; max-width: 40rem; margin-bottom: var(--space-4); }
-  .t-find > .entry-field { flex: 1 1 auto; min-width: 0; }
-  /* The two presses: each prints the way in force after its own mark, and is as wide as its longest way, so neither moves. */
-  .t-ctls { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); min-width: 0; }
-  .t-sort { position: relative; flex: none; display: inline-flex; }
-  .t-sortbtn { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--space-7); margin-left: calc(var(--space-3) * -1); padding: 0 var(--space-3); border: none; border-radius: var(--radius-small); background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-align: start; }
-  .t-sortbtn:hover:not(:disabled), .t-sortbtn[aria-expanded="true"] { color: var(--ink); }
-  .t-sortbtn > svg { flex: none; width: 1rem; height: 1rem; }
-  .t-says { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
-  .t-says > svg { flex: none; width: 1rem; height: 1rem; }
-  .t-ways { display: inline-grid; }
-  .t-ways > span { grid-area: 1 / 1; white-space: nowrap; }
-  .t-ways > span[aria-hidden="true"] { visibility: hidden; }
+/* card.css: from here to its end mark, written by scripts/fill-card.mjs */
   .t-menu { position: absolute; z-index: 3; left: calc(var(--space-3) * -1); top: calc(100% + var(--space-2)); display: flex; flex-direction: column; min-width: 10rem; padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); box-shadow: var(--float-shadow); }
   .t-menu [role="group"] { display: flex; flex-direction: column; }
   .t-menu button { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-4); border: none; border-radius: var(--radius-small); background: none; text-align: start; white-space: nowrap; }
@@ -73,9 +35,6 @@
   .t-card { position: relative; }
   .t-tip { position: absolute; z-index: 2; white-space: nowrap; padding: var(--space-1) var(--space-4); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); box-shadow: var(--float-shadow); pointer-events: none; }
   .entry > .t-tip.t-tip { margin: 0; }
-  .unseen { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-  .t-list { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
-  .t-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--space-7); margin-bottom: var(--space-4); }
   .t-quiet { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--space-7); padding: 0; border: none; background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
   .t-quiet:hover:not(:disabled) { background: none; color: var(--ink); }
   .t-quiet[hidden] { display: none; }
@@ -93,8 +52,6 @@
   .t-words > p { margin: 0; overflow-wrap: anywhere; }
   .t-words > p + p { margin-top: var(--space-3); }
   .t-words.markdown, .t-past-words.markdown { margin-bottom: 0; }
-  .t-past-words > p { margin: 0; overflow-wrap: anywhere; }
-  .t-past-words > p + p { margin-top: var(--space-3); }
   .entry.t-card > .t-more { margin-top: 0; }
   .t-card.t-asks > .t-head { padding-right: calc(var(--space-7) - var(--space-2) + var(--space-4)); min-height: calc(var(--space-7) - var(--space-1)); }
   .t-card.t-asks > .t-mark { position: absolute; top: calc(var(--space-4) - var(--space-1)); right: calc(var(--space-5) - var(--space-2)); margin: 0; }
@@ -112,21 +69,6 @@
   .t-gone { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: 0 var(--space-5); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
   .t-gone > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t-fail { margin: 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }
-  /* A card of 已处理 is one of the kit's cards, as in the open Inbox; no rule above, below or inside it. A question is told from the
-     next by space and by ink over quiet; the day and what was done stand at its foot. */
-  .t-rows { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
-  .t-done p { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
-  .t-open { display: block; width: calc(100% + 2 * var(--space-2)); min-height: var(--space-7); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1); padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius); background: none; text-align: start; }
-  .t-open > .entry-title { display: block; font-weight: var(--weight-regular); overflow-wrap: anywhere; }
-  .t-open[aria-expanded="false"] > .entry-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .t-done > .t-when { display: block; }
-  .entry.t-done > .t-meta, .entry.t-done > .t-when { margin-top: var(--space-3); }
-  .entry.t-done > .t-open + .t-meta, .entry.t-done > .t-open + .t-when { margin-top: var(--space-2); }
-  .entry.t-done > .t-open + .t-said, .entry.t-done > .t-asked + .t-said { margin-top: var(--space-2); }
-  .t-done > .t-said, .t-done > .t-yours { color: var(--quiet); }
-  .t-done > .t-asked { color: var(--ink); }
-  .t-week { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); width: auto; padding: var(--space-3) var(--space-2); border: none; border-radius: var(--radius); background: none; text-align: start; }
-  .t-week > span:last-child { color: var(--quiet); }
   /* A card that waits is one size by its kind, whatever its words: the title in two lines at most, the words cut where the card
      ends with the clamp's own mark, as the title is cut, the acts at the end of the line under the title. A card
      that asks is taller by the chat's box. The title is set as a heading in an answer is and the words as the conversation is, so a
@@ -223,6 +165,89 @@
      were. One mark, one look, wherever it stands: the card, its menu, the whole card, 已处理. */
   .t-bars.t-l2 > rect.lit { fill: var(--warn); }
   .t-bars.t-l3 > rect.lit { fill: var(--bad); }
+  /* What the seller asked, over the card's title, drawn as the chat draws a quoted message over a message: a 3 px bar in the edge's
+     colour, the words quiet and small. One line a question on the card in the list, its height added to the card's own; every word on
+     the card's own tab and in 已处理 opened. */
+  .t-qs { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+  .t-q { position: relative; margin: 0; padding: 0 0 0 calc(var(--space-4) + 3px); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
+  .t-q::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--edge); }
+  .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }
+  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
+  .entry.t-card.t-asks.t-asked-on { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
+  /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
+     where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
+  .entry.t-card.t-ended { height: auto; }
+  /* A card with no words to show closed is drawn as one with no answer: its height is its own, the title and the line under it. */
+  .entry.t-card.t-bare { height: auto; }
+  .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
+  .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
+  .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }
+  .entry.t-card.t-new.t-asked-on::before { translate: 0 var(--t-qh); }
+  .t-page > .t-qs { margin-bottom: var(--space-4); }
+  .t-page > .t-keys { margin-top: var(--space-6); }
+/* card.css: end */
+  /* The columns are measured on a box inside the body: a body that is a container keeps its ground from reaching the canvas, and the
+     frame under a short page would show white in the dark theme. */
+  .t-room { container-type: inline-size; }
+  /* The page is one width from its first draw, whatever the cards and the picks, so the presses at its head do not move; the columns
+     under them keep 40rem each and start at the page's left. Nothing is drawn across a column or between columns. */
+  #page { max-width: calc(120rem + 2 * var(--space-7)); margin: 0 auto; }
+  .t-all { max-width: 40rem; }
+  .t-c2 .t-all { max-width: calc(80rem + var(--space-7)); }
+  .t-c3 .t-all { max-width: none; }
+  .t-all, .t-parts, .t-part { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin: 0; }
+  .t-part.t-none { display: none; }
+  @container (min-width: 41.5rem) {
+    .t-c2 .t-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); align-items: start; }
+    .t-c2 .t-part.t-none { display: flex; }
+  }
+  @container (min-width: 63rem) {
+    .t-c3 .t-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-7); row-gap: var(--space-6); align-items: start; }
+    .t-c3 .t-part.t-none { display: flex; }
+  }
+  /* A column has a ground of its own, its heading at the head of it in the card title's weight, the count beside it in quiet. */
+  .t-parthead { display: none; align-items: center; gap: var(--space-4); min-height: var(--space-7); }
+  .t-heads .t-parts { gap: var(--space-5); }
+  .t-heads .t-part { padding: var(--space-4); border-radius: var(--radius-large); background: var(--frame); }
+  .t-heads .t-parthead { display: flex; padding: 0 var(--space-2); }
+  .t-parthead > .bp-head { display: inline-flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--ink); font-size: var(--size-body); font-weight: var(--weight-strong); line-height: var(--leading-tight); }
+  .t-parthead .t-n { color: var(--quiet); font-size: var(--size-small); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
+  .t-find { display: flex; max-width: 40rem; margin-bottom: var(--space-4); }
+  .t-find > .entry-field { flex: 1 1 auto; min-width: 0; }
+  /* The two presses: each prints the way in force after its own mark, and is as wide as its longest way, so neither moves. */
+  .t-ctls { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); min-width: 0; }
+  .t-sort { position: relative; flex: none; display: inline-flex; }
+  .t-sortbtn { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--space-7); margin-left: calc(var(--space-3) * -1); padding: 0 var(--space-3); border: none; border-radius: var(--radius-small); background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-align: start; }
+  .t-sortbtn:hover:not(:disabled), .t-sortbtn[aria-expanded="true"] { color: var(--ink); }
+  .t-sortbtn > svg { flex: none; width: 1rem; height: 1rem; }
+  .t-says { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+  .t-says > svg { flex: none; width: 1rem; height: 1rem; }
+  .t-ways { display: inline-grid; }
+  .t-ways > span { grid-area: 1 / 1; white-space: nowrap; }
+  .t-ways > span[aria-hidden="true"] { visibility: hidden; }
+  .unseen { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .t-list { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+  .t-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--space-7); margin-bottom: var(--space-4); }
+  .t-past-words > p { margin: 0; overflow-wrap: anywhere; }
+  .t-past-words > p + p { margin-top: var(--space-3); }
+  /* A card of 已处理 is one of the kit's cards, as in the open Inbox; no rule above, below or inside it. A question is told from the
+     next by space and by ink over quiet; the day and what was done stand at its foot. */
+  .t-rows { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+  .t-done p { margin: 0; font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
+  .t-open { display: block; width: calc(100% + 2 * var(--space-2)); min-height: var(--space-7); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1); padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius); background: none; text-align: start; }
+  .t-open > .entry-title { display: block; font-weight: var(--weight-regular); overflow-wrap: anywhere; }
+  .t-open[aria-expanded="false"] > .entry-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .t-done > .t-when { display: block; }
+  .entry.t-done > .t-meta, .entry.t-done > .t-when { margin-top: var(--space-3); }
+  .entry.t-done > .t-open + .t-meta, .entry.t-done > .t-open + .t-when { margin-top: var(--space-2); }
+  .entry.t-done > .t-open + .t-said, .entry.t-done > .t-asked + .t-said { margin-top: var(--space-2); }
+  .t-done > .t-said, .t-done > .t-yours { color: var(--quiet); }
+  .t-done > .t-asked { color: var(--ink); }
+  .t-week { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); width: auto; padding: var(--space-3) var(--space-2); border: none; border-radius: var(--radius); background: none; text-align: start; }
+  .t-week > span:last-child { color: var(--quiet); }
   /* The Inbox that has never held a card, as the board draws an empty board: the mark, the title and the line in the middle
      of the place under the page's head, in the values the board hands every page. */
   .kit-page:has(> .t-void) { min-height: calc(100vh - var(--space-5) - var(--space-7)); }
@@ -276,40 +301,31 @@
   .t-menu.t-srcs { min-width: min(13rem, calc(100vw - 2 * var(--space-6))); max-width: min(22rem, calc(100vw - 2 * var(--space-6))); max-height: 21rem; overflow-y: auto; }
   .t-menu.t-srcs button { flex: none; }
   .t-menu.t-srcs button > .t-n { margin-inline-start: auto; padding-inline-start: var(--space-4); color: var(--quiet); font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
-  /* What the seller asked, over the card's title, drawn as the chat draws a quoted message over a message: a 3 px bar in the edge's
-     colour, the words quiet and small. One line a question on the card in the list, its height added to the card's own; every word on
-     the card's own tab and in 已处理 opened. */
-  .t-qs { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-  .t-q { position: relative; margin: 0; padding: 0 0 0 calc(var(--space-4) + 3px); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
-  .t-q::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--edge); }
-  .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }
-  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
-  .entry.t-card.t-asks.t-asked-on { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
-  /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
-     where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
-  .entry.t-card.t-ended { height: auto; }
-  /* A card with no words to show closed is drawn as one with no answer: its height is its own, the title and the line under it. */
-  .entry.t-card.t-bare { height: auto; }
-  .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
-  .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-  /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
-  .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }
-  .entry.t-card.t-new.t-asked-on::before { translate: 0 var(--t-qh); }
-  .t-page > .t-qs { margin-bottom: var(--space-4); }
-  .t-page > .t-keys { margin-top: var(--space-6); }
   .t-done > .t-qs { margin-top: var(--space-2); }
 </style>
 </head>
 <body class="kit">
 <div class="t-room"><div class="kit-page" id="page"></div></div>
 <script>
-(() => {
+/* card.js: from here to its end mark, written by scripts/fill-card.mjs */
+/*
+ * One card of the Inbox: its file read and marked, and the card drawn, in the list and on a tab of its own, in every kind it comes in (a
+ * question with options, one answered in words, a notice, a run that ended with no answer). This file and its styles, `card.css`, are the
+ * one copy: the Inbox's page takes both in whole at the regions marked with their names (`scripts/fill-card.mjs`), and
+ * `test/package.test.ts` holds the regions to the files.
+ *
+ * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `board`, the
+ * page's board; `page`, the element the cards stand in; `S`, the page's state; `opened`, `seenDone`, `mine`, `own` and `stay`, what it
+ * knows of each card's file; `draw()`; and what it does with the list: `waiting()`, `waitingAll()`, `before(a, b)`, `focusAfter(at)`,
+ * `thenNone(words)`, `carry(file, from, to)`, `keep(name, key, make)`, `see(card)`, `seen(card)`, `keepOpened()`, `sayIt(words)`.
+ */
+window.cxInboxCard = (host) => {
   "use strict";
   const { h, icon } = Kit;
-  const board = window.cxBoard;
-  const page = document.getElementById("page");
+  const {
+    S, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
+    seen, thenNone, waiting, waitingAll
+  } = host;
   const zh = () => Kit.lang === "zh";
   const w = (en, cn) => (zh() ? cn : en);
   const named = (verb, title) => w(`${verb} “${title}”`, `${verb}“${title}”`);
@@ -321,7 +337,6 @@
   // The signed words: comchatx `spikes/board/README.md` rows 2 to 17 and 25 to 44 (2026-11-11); the option card's lines by their keys
   // on main; the two presses, the ways, the levels and the groups of time (copy 678 c1, 681 §4 and c3, signed 2026-11-18).
   const W = {
-    history: () => w("Done", "已处理"), back: () => w("Back", "返回"), search: () => w("Search", "搜索"),
     reply: () => w("Answer cx", "回答 cx"), replyTo: (title) => named(w("Answer", "回答"), title),
     dismiss: () => w("Dismiss", "忽略"), dismissIt: (title) => named(w("Dismiss", "忽略"), title),
     // The ✓ takes a card to 已处理, and is not called read: read is a card opened.
@@ -329,9 +344,6 @@
     undo: () => w("Undo", "撤销"), gone: (title) => named(w("Dismissed", "已忽略"), title),
     how: { answered: () => w("Answered", "已回答"), read: () => w("Done", "已完成"), dismissed: () => w("Dismissed", "已忽略") },
     at: (how, when) => w(`${how} · ${when}`, `${when} ${how}`),
-    more: () => w("Show", "展开"), less: () => w("Show less", "收起"),
-    none: () => w("Nothing to do", "暂无待处理"),
-    noneDone: () => w("Nothing done yet", "暂无已处理"), notFound: () => w("No title has these words.", "标题里没有这些字。"),
     items: (n) => w(`${n}`, `${n} 条`), you: () => w("You", "你"),
     unsent: () => w("Your answer was not sent.", "回答没有发出去。"),
     unkept: () => w("That did not go through. Try again.", "没有成功，请重试。"),
@@ -341,7 +353,6 @@
       balance: () => w("Balance too low", "余额不足"), balanceOff: () => w("Stopped. This model is not set to answer from your balance.", "已停止，这个模型未开启从余额付费。") },
     retry: () => w("Try again", "重试"), retryIt: (title) => named(w("Try again", "重试"), title), youAsked: () => w("You asked: ", "你问："),
     said: { read: () => w("Marked as done", "已标为完成"), dismissed: () => w("Dismissed", "已忽略"), answered: () => w("Sent to cx", "已交给 cx"), back: () => w("Back on the list", "已恢复") },
-    count: (asks, tells) => [asks > 0 && w(`${asks} to answer`, `${asks} 条待作答`), tells > 0 && w(`${tells} to read`, `${tells} 条待查看`)].filter(Boolean).join(w(", ", "，")),
     // ask.other, ask.otherNamed, ask.submit, ask.next, ask.previous, ask.position, ask.positionSaid, dialog.skip, dialog.yes, dialog.no, dialog.unanswered
     asked: () => ({
       other: w("Another answer", "其他回答"), otherTo: (question) => named(w("Another answer to", "其他回答"), question),
@@ -350,21 +361,13 @@
       skip: w("Skip", "跳过"), yes: w("Yes", "是"), no: w("No", "否"),
     }),
     unanswered: () => w("Not answered", "未作答"),
-    split: () => w("Grouping", "分组"), inside: () => w("Ordering", "排序"),
-    // The third press's name, which it prints, its list's first row, the clear key's name, and the way to every card where none is left.
-    source: () => w("Source", "来源"), all: () => w("All", "全部"), clear: () => w("Clear filter", "清除筛选"), everyCard: (n) => w(`Show all ${n}`, `查看全部 ${n} 条`),
     way: (pick, way) => (way === "kind" ? w("Type", "类型") : way === "level" ? w("Urgency", "紧急程度") : way === "read" ? w("Unread", "未读") : pick === "by" ? w("Date", "时间") : w("Newest", "最新")),
     levelWords: [() => w("Routine", "常规"), () => w("Urgent", "加急"), () => w("Very urgent", "特急")],
     levelSaid: [() => w("Urgency: routine", "紧急程度：常规"), () => w("Urgency: urgent", "紧急程度：加急"), () => w("Urgency: very urgent", "紧急程度：特急")],
-    groups: { today: () => w("Today", "今天"), three: () => w("Last 3 days", "最近 3 天"), older: () => w("Older", "更早") },
-    kinds: { asks: () => w("Questions", "提问"), tells: () => w("Updates", "汇报") },
     // The chat's own words for the control of its row, `quote.copy` and `quote.copied` on main.
     copy: () => w("Copy", "复制"), copied: () => w("Copied", "已复制"),
     // The chat's `quote.quote`, and `quote.card` by `named`.
     quote: () => w("Quote", "引用"),
-    // The Inbox that has never held a card: what this place is for, and how to have cx put something in it.
-    noneYetTitle: () => w("Nothing needs your review yet", "还没有要你处理的事"),
-    noneYet: () => w("Ask cx to put what it finds and what needs your decision here.", "让 cx 把发现和要你决定的事放在这里。"),
     // A card not yet opened, and the two groups of the fourth way.
     // Who moved a card and where: the sheet's lines (designer 1640 c5, signed 2026-12-07), Claude's "Added by {name}" (「由 {name} 添加」).
     move: () => w("Move to organisation board", "移到组织看板"), moved: () => w("Moved to organisation board", "已移到组织看板"),
@@ -478,290 +481,7 @@
     const kept = (lines ?? []).filter((line) => !/^level:/.test(line));
     return `---\n${[...kept, `level: ${level}`].join("\n")}\n---\n${body}`;
   }
-
-  // ---- How the seller groups and orders the cards: two picks, kept in a small file of the tab that is no card ----
-  // Unread and read, a fourth way beside kind, urgency and time, in both picks.
-  const WAYS = ["kind", "level", "time", "read"], IN_FOR = { kind: "level", level: "time", time: "level", read: "level" };
-  const KEYS = { kind: ["asks", "tells"], level: ["3", "2", "1"], time: ["today", "three", "older"], read: ["new", "seen"] };
-  const PICKS = "inbox.json";
-  // Each grouping keeps the sorting the seller chose under it (`ins`); `in` is the one in force, so a page that knows only `by` and `in`
-  // reads the file as before.
-  const P = { by: "kind", in: "level", ins: {} };
-  function readPicks(text) {
-    const kept = json(text);
-    if (!WAYS.includes(kept?.by)) return;
-    P.by = kept.by;
-    P.ins = Object.fromEntries(Object.entries(kept.ins ?? {}).filter(([by, sort]) => WAYS.includes(by) && WAYS.includes(sort) && sort !== by));
-    P.in = P.ins[P.by] ?? (WAYS.includes(kept.in) && kept.in !== kept.by ? kept.in : IN_FOR[kept.by]);
-  }
-  // Read beside the tab's first read, never before it; a tab without the file, or one it cannot read, has the default pairing.
-  const picked = board.read(PICKS).then(readPicks, () => {});
-  function choose(pick, to) {
-    stay.clear();
-    if (pick === "by") { P.by = to; P.in = P.ins[to] ?? (P.in === to ? IN_FOR[to] : P.in); } else { P.in = to; P.ins[P.by] = to; }
-    void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in, ins: P.ins })}\n`).catch(() => {});
-  }
-
-  // ---- Where a card came from ----
-  // A card's source is the package named in its head (`from`), cx itself where the head names none. What a source is drawn by, its two
-  // names and its mark as the package's own `comchatx` field holds them, is kept in a file of the tab beside the cards, so a plugin
-  // taken off the computer keeps its name and tile on the cards it left.
-  const SOURCES = "inbox-sources.json";
-  const sources = new Map();
-  // Read again when the list gives the file a new time: the Inbox's extension adds a source as its first card comes.
-  const readSources = () => board.read(SOURCES).then((text) => { const kept = json(text); if (kept !== null && typeof kept === "object" && !Array.isArray(kept)) for (const [name, one] of Object.entries(kept)) sources.set(name, one); }, () => {});
-  let sourcesRead = readSources(), sourcesAt;
-  const fromName = (from) => (from === "" ? "cx" : (zh() ? sources.get(from)?.nameZh : undefined) ?? sources.get(from)?.name ?? from);
-  /** The sources of some cards, cx first, then by their names as the page prints them. */
-  const fromsOf = (cards) => [...new Set(cards.map((c) => c.from))].sort((a, b) => Number(b === "") - Number(a === "") || fromName(a).localeCompare(fromName(b), zh() ? "zh" : "en", { numeric: true }));
-  // A mark as the Plugins page draws it (main's src/web/mark-shapes.ts `drawMark`, its shapes and numbers copied): the 24-unit grid is
-  // the tile's middle 60%; the shape the mark stands on, then the package's paths in order, a `cut` path taken out of all before it.
-  const MARK = { box: { x: -8, y: -8, size: 40 },
-    plate: "M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18V6a2.5 2.5 0 0 1 2.5-2.5z",
-    book: "M6.2 2.2h11.6a2.2 2.2 0 0 1 2.2 2.2v15.2a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.6V4.4a2.2 2.2 0 0 1 2.2-2.2zM7.6 17.4H18.1V19.6H7.6a1.1 1.1 0 0 1 0-2.2z", onCover: "translate(12 9.8) scale(0.68) translate(-12 -12)",
-    glass: { under: "translate(0.4 0.4) scale(0.84)", clear: 6.1, lens: "M11.8 16.6a4.8 4.8 0 1 1 9.6 0a4.8 4.8 0 1 1-9.6 0zM13.6 16.6a3 3 0 1 1 6 0a3 3 0 1 1-6 0z", handle: "M20.2 20.2l1.9 1.9", width: 2.4 },
-    pi: { viewBox: "0 0 560 560", paths: ["M420 280H280V140H0V0H420V280Z", "M560 560H420V280H560V560Z", "M140 560H0V140H140V280H280V420H140V560Z"] } };
-  let cuts = 0, still;
-  const el = (tag, attrs, ...children) => { const node = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [key, value] of Object.entries(attrs)) if (value !== undefined) node.setAttribute(key, String(value)); node.append(...children); return node; };
-  const pathOf = (path, ink, place) => (path.width !== undefined
-    ? el("path", { d: path.d, fill: "none", stroke: ink, "stroke-width": path.width, "stroke-linecap": "round", "stroke-linejoin": "round", transform: place })
-    : el("path", { d: path.d, fill: ink, "fill-rule": path.rule, transform: place }));
-  function cutOf(drawn, holes) {
-    if (holes.length === 0) return [...drawn];
-    const id = `t-cut-${++cuts}`, area = { x: MARK.box.x, y: MARK.box.y, width: MARK.box.size, height: MARK.box.size };
-    return [el("mask", { id, maskUnits: "userSpaceOnUse", ...area }, el("rect", { ...area, fill: "white" }), ...holes), el("g", { mask: `url(#${id})` }, ...drawn)];
-  }
-  const inkOf = (ink) => (ink === undefined || ink === "text" ? "currentColor" : ink === "cx-forest" || ink === "cx-sand" ? `var(--${ink})` : ink);
-  const pathsOf = (under, draw, place) => (draw ?? []).reduce((drawn, path) => (path.cut === true ? cutOf(drawn, [pathOf(path, "black", place)]) : [...drawn, pathOf(path, inkOf(path.ink), place)]), [...under]);
-  /** cx standing still without its hands, the whole tile's figure (mark-shapes.ts `figure`, at its default place and size). */
-  function figure() {
-    const Cx = window.CxCharacter;
-    if (Cx === undefined) return [];
-    still ??= Cx.mount(document.createElement("div"), { size: Cx.MARK_W, state: "ready", motion: "still" }).element;
-    const drawn = still.cloneNode(true);
-    drawn.querySelector(".cx-hands")?.remove();
-    const own = `-t${++cuts}`;
-    for (const named of drawn.querySelectorAll("[id]")) named.id += own;
-    for (const user of drawn.querySelectorAll("[mask], [clip-path]")) for (const key of ["mask", "clip-path"]) { const ref = user.getAttribute(key); if (ref !== null) user.setAttribute(key, ref.replace(/url\(#([^)]+)\)/, `url(#$1${own})`)); }
-    const k = 32.9 / Cx.MARK_W, box = Cx.BOX;
-    for (const [key, value] of Object.entries({ x: 12 + box.x * k, y: 12 + box.y * k, width: box.w * k, height: box.h * k })) drawn.setAttribute(key, String(value));
-    return [drawn];
-  }
-  function markOf(mark) {
-    const { box, glass } = MARK;
-    const ground = mark.ground === undefined ? [] : [el("rect", { x: box.x, y: box.y, width: box.size, height: box.size, fill: mark.ground })];
-    const shape = mark.on === "cx" ? pathsOf(figure(), mark.draw)
-      : mark.on === "board" ? pathsOf([el("path", { d: MARK.plate, fill: "currentColor" })], mark.draw)
-      : mark.on === "book" ? pathsOf([el("path", { d: MARK.book, fill: "currentColor", "fill-rule": "evenodd" })], mark.draw, MARK.onCover)
-      : mark.on === "glass" ? [...cutOf([el("g", { transform: glass.under }, ...pathsOf([], mark.draw))], [el("circle", { cx: 16.6, cy: 16.6, r: glass.clear, fill: "black" })]),
-          el("path", { d: glass.lens, fill: "currentColor", "fill-rule": "evenodd" }), el("path", { d: glass.handle, fill: "none", stroke: "currentColor", "stroke-width": glass.width, "stroke-linecap": "round" })]
-      : pathsOf([], mark.draw);
-    return el("svg", { viewBox: `${box.x} ${box.y} ${box.size} ${box.size}`, "aria-hidden": "true" }, ...ground, ...shape);
-  }
-  /** A source's tile: the plugin's drawn mark; pi's own mark for a package that names none of ours; cx in the tile for cx; else the name's first letter. */
-  function tileOf(from) {
-    const one = from === "" ? { mark: { on: "cx" } } : sources.get(from);
-    if (one?.mark?.draw !== undefined || one?.mark?.on !== undefined) return h("span", { class: "t-tile", "aria-hidden": "true" }, markOf(one.mark));
-    if (one?.pi === true) return h("span", { class: "t-tile t-logo", "aria-hidden": "true" }, el("svg", { viewBox: MARK.pi.viewBox, fill: "currentColor", "aria-hidden": "true" }, ...MARK.pi.paths.map((d) => el("path", { d }))));
-    return h("span", { class: "t-tile", "aria-hidden": "true" }, [...fromName(from).replace(/^@/, "")][0]?.toUpperCase() ?? "");
-  }
-
-  // ---- The done cards the page has read, kept in a file of the tab of their own, apart from the seller's picks ----
-  /** File → the time the board gave it when the page read it done: a later page reads such a file only once 已处理 needs it. */
-  const DONE_LIST = "inbox-done.json";
-  const known = new Map();
-  let knownSaid = "{}";
-  // A list the board refuses or that does not read is none: the page reads every file, as a page without it does.
-  const doneRead = board.read(DONE_LIST).then((text) => {
-    const kept = json(text);
-    if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
-    for (const [file, at] of Object.entries(kept)) if (typeof at === "number") known.set(file, at);
-    knownSaid = JSON.stringify(Object.fromEntries(known));
-  }, () => {});
-  /** The page's own writes to its tab, file → the time the board gave: a word naming them alone is not read again. */
-  const own = new Map();
-  /** Cards this page itself marked done or brought back: they alone do not write the done list. */
-  const mine = new Set();
-  /** Cards marked done here that the seller had opened: 撤销 brings each back opened. */
-  const seenDone = new Set();
-  function keepDone() {
-    const said = JSON.stringify(Object.fromEntries(known));
-    if (said === knownSaid) return;
-    const was = json(knownSaid) ?? {};
-    const moved = (file) => !mine.has(file);
-    if (![...known].some(([file, at]) => was[file] !== at && moved(file)) && !Object.keys(was).some((file) => !known.has(file) && moved(file))) return;
-    knownSaid = said;
-    void board.write(DONE_LIST, `${said}\n`).then((wrote) => { own.set(DONE_LIST, wrote.modified); }, () => {});
-  }
-
-  // ---- The cards the seller opened, kept in a file of the tab of their own, each with the time the board gave its file then ----
-  /** File → the time its file had when the seller opened the card: a card cx wrote again since has another time, and its dot is back. */
-  const OPENED = "inbox-opened.json";
-  const opened = new Map();
-  /** The list as another page left it (the card's own tab writes it too), joined to what this page holds. */
-  let openedAt;
-  const readOpened = () => board.read(OPENED).then((text) => {
-    const kept = json(text);
-    if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
-    for (const [file, at] of Object.entries(kept)) if (typeof at === "number" && (opened.get(file) ?? 0) <= at) opened.set(file, at);
-  }, () => {});
-  const openedFirst = readOpened();
-  /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
-  const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).then((wrote) => { openedAt = wrote.modified; own.set(OPENED, wrote.modified); }, () => {});
-  const seen = (c) => opened.get(c.file) === c.modified;
-  /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
-   *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
-  const stay = new Set();
-  const seenAs = (c) => seen(c) && !stay.has(c.file);
-  function see(c) {
-    if (seen(c)) return;
-    opened.set(c.file, c.modified);
-    draw();
-    keepOpened();
-  }
-  /** The page's own write to a card's file (✓, ×, an answer, a level, a card back from 已处理) leaves an opened card opened: only cx writing
-   *  the card again brings its dot back. */
-  function carry(file, from, to) {
-    if (opened.get(file) !== from || from === to) return;
-    opened.set(file, to);
-    keepOpened();
-  }
-
-  // ---- What the tab holds ----
-  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
-    src: undefined }; // The source in force, none is every source
-  let reading = false, again = false, first = true;
-  /** The waiting list as last drawn, and the view it was drawn for. */
-  let drawnAs = new Map(), drawnFor = "", unplaced = false;
-  /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
-  const unread = new Map();
-  /** The files the board handed in by `file`, for a card on a tab of its own. */
-  const handed = new Set();
-  let doneWanted = false;
-  /** 已处理 draws a count only once every card it counts has been read: until then a number would be short of the truth. */
-  const allRead = () => unread.size === 0;
-  const wantDone = () => { if (doneWanted) return; doneWanted = true; if (unread.size > 0) void load(); };
-  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
   const GOING_MS = 330;
-  // Half the frame's 32 asks out at once, so the page's other asks (its count, a write) find room beside a wave.
-  const WAVE = 16, DRAWING = 8;
-  /**
-   * The tab read again: its list, then every Markdown file not read at the time the list gives it, waiting ones first, `WAVE` at once.
-   * The frame holds at most 32 of a page's asks out at once: a read it refuses `busy` is still owed, and is asked again a second later.
-   * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
-   * it draws nothing. A card's own tab reads no card: the board hands it its file.
-   */
-  /** Cards the board said were sent from the message box while a load was out, before the card was in the page. */
-  const sentLate = new Set();
-  /**
-   * Where cards come into the page: the read's publish and a card the board hands its own tab. A card a kept `sent` names is marked as it
-   * comes; what a load ends without is let go (`loaded`).
-   */
-  function enter(cards) {
-    S.cards = cards;
-    // Marked once the caller has drawn what came: a publish holds no wait between its parts.
-    for (const file of [...sentLate]) if (cards.has(file)) { sentLate.delete(file); queueMicrotask(() => void sentFromBox(file)); }
-  }
-  const loaded = () => sentLate.clear();
-  async function load() {
-    if (reading) { again = true; return; }
-    reading = true;
-    const held = new Set(S.cards.keys());
-    const read = new Map(S.cards);
-    let listed, openedListed;
-    try {
-      const whole = await board.list();
-      listed = whole.filter((one) => /\.md$/i.test(one.file));
-      const named = whole.find((one) => one.file === SOURCES);
-      openedListed = whole.find((one) => one.file === OPENED)?.modified;
-      if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
-      if (named !== undefined) sourcesAt = named.modified;
-      await doneRead;
-      const now = new Set(listed.map((one) => one.file));
-      for (const file of [...read.keys()]) if (!now.has(file)) read.delete(file);
-      for (const file of [...unread.keys()]) if (!now.has(file)) unread.delete(file);
-      // A file the done list holds as done at the time the board gives it is done still: read when 已处理 needs it.
-      const skipped = (one) => !doneWanted && !read.has(one.file) && known.get(one.file) === one.modified;
-      for (const one of listed) if (skipped(one)) unread.set(one.file, one.modified);
-      // What may wait is read first; a file known done, in any folder, after it; each newest first.
-      const late = (one) => Number(/^done\//.test(one.file) || known.get(one.file) === one.modified);
-      const stale = listed.filter((one) => !skipped(one) && read.get(one.file)?.modified !== one.modified)
-        .sort((a, b) => late(a) - late(b) || b.modified - a.modified);
-      // Each read answered is taken as it comes, `WAVE` out at once: one that fails or is slow holds no other.
-      await new Promise((whole) => {
-        const left = [...stale];
-        let out = 0;
-        const next = () => {
-          while (out < WAVE && left.length > 0 && S.view !== "card") {
-            const one = left.shift();
-            out += 1;
-            board.read(one.file).then((text) => { read.set(one.file, readCard(one.file, one.modified, text)); came(one.file); },
-              (error) => { if (error?.message !== "busy") return; out += 1; void pause(1000).then(() => { out -= 1; left.unshift(one); next(); }); })
-              .finally(() => { out -= 1; next(); });
-          }
-          if (out === 0 && (left.length === 0 || S.view === "card")) whole();
-        };
-        /** A card read: one that waits and is new to the page is drawn now, in its place; one the page holds changes once the read is whole. */
-        const came = (file) => {
-          const c = read.get(file);
-          unread.delete(file);
-          if (c.done !== undefined) { if (S.ready && S.view === "history" && !S.cards.has(file)) { S.cards.set(file, c); soon(); } return; }
-          if (S.cards.has(file) || S.view === "card") return;
-          S.cards.set(file, c);
-          soon();
-        };
-        next();
-      });
-    } catch { /* the board said no: what was read stands */ }
-    if (S.view === "card") { reading = false; again = false; loaded(); return; }
-    await picked;
-    await sourcesRead;
-    await openedFirst;
-    // The opened list is read again only where its time moved since the page read or wrote it.
-    if (!first && openedListed !== openedAt) { await readOpened(); openedAt = openedListed; } else if (first) openedAt = openedListed;
-    reading = false;
-    if (listed !== undefined) {
-      // A card the seller pressed while the read was out keeps the press.
-      for (const [file, c] of S.cards) if (S.busy.has(file) && read.has(file)) read.set(file, c);
-      // The page's own copy stands where the read's is not newer: a card's mark may have failed since. One the board handed in stands where the read has none too.
-      for (const [file, c] of S.cards) { const got = read.get(file); if (got === undefined ? handed.has(file) : !(got.modified > c.modified)) read.set(file, c); }
-      for (const file of [...S.cards.keys()]) if (!read.has(file)) { S.fields.delete(file); S.asking.delete(file); }
-      enter(read);
-      S.ready = true;
-      known.clear();
-      // A press still out is not yet what the file says.
-      for (const c of read.values()) if (c.done !== undefined && !S.busy.has(c.file)) known.set(c.file, c.modified);
-      for (const [file, at] of unread) known.set(file, at);
-      keepDone();
-    }
-    // A card that asks, which this read brought and the page did not hold, asks for the board by its own name; the first read asks for none.
-    const fresh = first ? [] : [...S.cards.values()].filter((c) => c.asks && c.done === undefined && !held.has(c.file)).sort((a, b) => b.at - a.at);
-    if (listed !== undefined) first = false;
-    if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
-    draw();
-    if (wanted !== undefined) bring();
-    loaded();
-    if (again) { again = false; void load(); }
-  }
-
-  const rank = (c) => c.level;
-  const startOf = (at) => new Date(at).setHours(0, 0, 0, 0);
-  /** The group of time a card is in, by when it was written or done: today, within three days, older. */
-  function groupOf(at) { const ago = Math.round((startOf(Date.now()) - startOf(at)) / (24 * 60 * 60 * 1000)); return ago <= 0 ? "today" : ago <= 3 ? "three" : "older"; }
-  // The source in force narrows both views, and stands until the seller clears it, with none of its cards left too.
-  const srcNow = () => S.src;
-  const inSrc = (c) => srcNow() === undefined || c.from === srcNow();
-  const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seenAs(c) ? "seen" : "new") : groupOf(at));
-  const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
-  /** What waits: a column after a column, each in its order. */
-  /** Every card that waits, whatever the source in force: what the tab's count and the third press count. */
-  function waitingAll() { return [...S.cards.values()].filter((c) => c.done === undefined).sort(before); }
-  /** The list's order: a column after a column, each in its order, newest first. */
-  function before(a, b) { const keys = KEYS[P.by], column = (c) => keys.indexOf(keyOf(P.by, c)); return column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at; }
-
-  const waiting = () => waitingAll().filter(inSrc);
-  const doneAll = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
-  const done = () => doneAll().filter(inSrc);
 
   // ---- What the seller does ----
   /** The file as it is now, its marks set: what cx wrote to it since it was drawn stays. */
@@ -871,28 +591,6 @@
   // The kit draws a card's question anew at each choice, its options box a new one: each new box is fitted as it comes.
   new MutationObserver(() => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options:not([data-fit])")) fit(box); })
     .observe(page, { childList: true, subtree: true });
-  /**
-   * Words the page put in the message box were sent from it, naming a card: the card is answered, marked with what the page drafted,
-   * or with no words where the page holds none (it was opened again between). The seller may have changed the words in the box before
-   * sending; the page learns nothing of what they typed, so the mark keeps the words it drafted. A platform that does not tell `sent`
-   * never calls this, and a drafted card waits as it did.
-   */
-  async function sentFromBox(file) {
-    const c = S.cards.get(file);
-    // The computer coming on reloads the cards as the held message goes: a card not yet published by the load under way is marked once it is.
-    if (c === undefined && reading) { sentLate.add(file); return; }
-    if (c === undefined || c.done !== undefined || S.busy.has(file)) return;
-    const kept = S.drafted.get(file);
-    S.drafted.delete(file);
-    S.busy.add(file);
-    moved(c, "answered", kept?.words, kept?.answers);
-    S.fields.delete(file);
-    S.asking.delete(file);
-    draw();
-    try { await mark(c, "answered", kept?.words, kept?.answers); } catch { S.cards.set(file, c); }
-    S.busy.delete(file);
-    draw();
-  }
   /** Dismissed, a card leaves and nothing is sent. A line stands where it stood until the list is next drawn anew, and takes it back. */
   async function dismiss(c) {
     if (S.busy.has(c.file)) return;
@@ -962,49 +660,7 @@
     document.getElementById(idOf(c.file))?.querySelector(".t-copy")?.focus({ preventScroll: true });
     setTimeout(() => { if (S.copied === c.file) { S.copied = undefined; draw(); } }, COPIED_MS);
   }
-
-  /** The Inbox that has never held a card, as the board draws an empty board: the Inbox's mark in the board's pen, a title,
-   *  one line on how to have cx put something here. Today's line goes; 暂无待处理, once every card is done, stays. */
-  const voidOf = () => h("div", { class: "t-void" }, icon(...GLYPH.tray), h("h2", { class: "t-void-title" }, W.noneYetTitle()), h("p", { class: "t-void-line" }, W.noneYet()));
-
-  // ---- Drawing ----
-  /**
-   * A draw builds again only what changed. An element is kept by its name with the key of what it shows; a list's children are made the
-   * new ones in place, what left taken out first, so a card that stays is neither built nor moved and its fold is not measured again.
-   */
-  const kept = new Map();
-  let keeping = new Set();
-  function keep(name, key, make) {
-    keeping.add(name);
-    const was = kept.get(name);
-    if (was !== undefined && was.key === key) return was.el;
-    const el = make();
-    kept.set(name, { key, el });
-    return el;
-  }
-  function sync(parent, children) {
-    const want = children.flat(Infinity).filter((one) => one !== undefined && one !== null && one !== false);
-    const staying = new Set(want);
-    for (const one of [...parent.childNodes]) if (!staying.has(one)) one.remove();
-    want.forEach((one, at) => { if (parent.childNodes[at] !== one) parent.insertBefore(one, parent.childNodes[at] ?? null); });
-  }
   const idOf = (file) => `c-${[...new TextEncoder().encode(file)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
-  const status = h("p", { class: "unseen", role: "status" });
-  const sayIt = (words) => { status.textContent = ""; setTimeout(() => { status.textContent = words; }, 50); };
-  // What a reader is told of a view the third press changed, in the page's own counts; and after the press that settled the last
-  // card of the source in force, that none is left.
-  // The view's words for none with a source's name: what stands before the name and after it. English names the source last ("from"), the
-  // copy seat's words; Chinese first, against a Chinese name's end and a space after a Latin one's.
-  const aroundName = (name, words) => (zh() ? ["", `${/[\u4e00-\u9fff]$/.test(name) ? "" : " "}${words}`] : [`${words} from `, ""]);
-  const noneOf = () => { if (srcNow() === undefined || waitingAll().length === 0) return W.none(); const name = fromName(srcNow()); return aroundName(name, W.none()).join(name); };
-  const seenSaid = () => { if (S.view === "history") return allRead() ? `${W.history()}${w(": ", "：")}${W.items(done().length)}` : W.history(); const list = waiting(), asks = list.filter((c) => c.asks).length; return W.count(asks, list.length - asks) || noneOf(); };
-  const thenNone = (words) => (srcNow() !== undefined && waiting().length === 0 ? `${words}${w(". ", "。")}${noneOf()}` : words);
-  function focusAfter(at) {
-    if (S.view === "card") { document.getElementById(idOf(S.alone))?.focus(); return; }
-    const list = waiting();
-    const to = list[Math.min(at, list.length - 1)];
-    (to ? document.getElementById(idOf(to.file)) : document.querySelector(".t-left > button") ?? document.querySelector(".t-top > .t-quiet"))?.focus();
-  }
   const markPress = (glyph, word, name, press, off, going = false) => h("button", { type: "button", class: going ? "t-mark t-going" : "t-mark", title: word, "aria-label": name, disabled: off, onclick: press }, icon(...GLYPH[glyph]));
   const quiet = (glyph, words, press) => h("button", { type: "button", class: "t-quiet", onclick: press }, glyph && icon(...GLYPH[glyph]), h("span", {}, words));
   /**
@@ -1269,12 +925,462 @@
     if (c === undefined || text === "") return;
     if (!(await answer(c, text))) throw new Error("unsent");
   } })).get(file);
-  const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), S.unkept.has(file), Kit.lang].join("|"), () => goneOf(file));
   function goneOf(file) {
     const { title } = S.gone.get(file);
     return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))),
       S.unkept.has(file) && h("p", { class: "t-fail", role: "alert" }, W.unkept()));
   }
+  /** A card of 已处理: its title the press that opens it; a question said once, its answer under it; the day, what was done and the mark at its foot. */
+  /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), drawn (m). */
+  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : "m"; };
+  /** Words as they read, for comparing: no picture, a link as its words, no heading, list or quote marks, no emphasis or code marks, one space. */
+  const flat = (text) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/gm, "")
+    .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
+  /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
+  const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
+  /**
+   * The words a closed card shows of its body: none of a table, code, a rule or a picture, which wait for the open card, nor of a heading
+   * that stands right before one of those, as the card's rules hide them. Read from the body as written, so it holds before its drawing comes.
+   */
+  function previewOf(body) {
+    const lines = body.split(/\r?\n/), kept = [];
+    const under = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+    let fence, table = false, blank = true;
+    for (let at = 0; at < lines.length; at++) {
+      const line = lines[at], mark = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; continue; }
+      if (mark !== undefined) { fence = mark; kept.push(null); continue; }
+      const empty = line.trim() === "";
+      if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(null); continue; }
+      blank = empty;
+      if (line.includes("|") && (table || /^[ \t]*\|.*\|[ \t]*$/.test(line) || (under.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-")))) { table = true; kept.push(null); continue; }
+      table = false;
+      kept.push(/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line) ? null : line.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
+    }
+    // A heading with nothing but a blank between it and a table, code or a rule is hidden with it.
+    const out = kept.filter((line, at) => line !== null && !(/^[ \t]*#{1,6}[ \t]/.test(line) && kept.slice(at + 1).find((one) => one === null || one.trim() !== "") === null));
+    return flat(out.join("\n"));
+  }
+  function aloneOf(c) {
+    const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
+    const fail = (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept());
+    if (open && c.form !== undefined) {
+      let asked = S.asking.get(c.file);
+      if (asked === undefined || !asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c, undefined, true));
+      else asked.under.replaceChildren(...meta(c).childNodes);
+      // The whole card: its title and its words, and its question under them.
+      return h("article", { class: "t-page t-asks t-form t-card", id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+        h("div", { class: "t-page-head" },
+          h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
+          markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
+        wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
+        asked.element, fail);
+    }
+    const box = open && c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
+    if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); }
+    const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt))));
+    return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+      questionsOf(c),
+      h("div", { class: "t-page-head" },
+        h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
+        open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
+      open ? meta(c) : done,
+      c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
+      open && keysOf(c),
+      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
+      box, fail,
+      !open && c.done === "dismissed" && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
+  }
+  /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
+  function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
+  page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
+  return {
+    words: W, tip: () => tipFor,
+    GLYPH, aloneOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
+    moved, questionsOf, quiet, readCard, showTip, told, w, who, whoKey, wordsOf, zh
+  };
+};
+/* card.js: end */
+(() => {
+  "use strict";
+  const { h, icon } = Kit;
+  const board = window.cxBoard;
+  const page = document.getElementById("page");
+  // The signed words: comchatx `spikes/board/README.md` rows 2 to 17 and 25 to 44 (2026-11-11); the option card's lines by their keys
+  // on main; the two presses, the ways, the levels and the groups of time (copy 678 c1, 681 §4 and c3, signed 2026-11-18).
+  const W = {
+    history: () => w("Done", "已处理"), back: () => w("Back", "返回"), search: () => w("Search", "搜索"),
+    more: () => w("Show", "展开"), less: () => w("Show less", "收起"),
+    none: () => w("Nothing to do", "暂无待处理"),
+    noneDone: () => w("Nothing done yet", "暂无已处理"), notFound: () => w("No title has these words.", "标题里没有这些字。"),
+    count: (asks, tells) => [asks > 0 && w(`${asks} to answer`, `${asks} 条待作答`), tells > 0 && w(`${tells} to read`, `${tells} 条待查看`)].filter(Boolean).join(w(", ", "，")),
+    split: () => w("Grouping", "分组"), inside: () => w("Ordering", "排序"),
+    // The third press's name, which it prints, its list's first row, the clear key's name, and the way to every card where none is left.
+    source: () => w("Source", "来源"), all: () => w("All", "全部"), clear: () => w("Clear filter", "清除筛选"), everyCard: (n) => w(`Show all ${n}`, `查看全部 ${n} 条`),
+    groups: { today: () => w("Today", "今天"), three: () => w("Last 3 days", "最近 3 天"), older: () => w("Older", "更早") },
+    kinds: { asks: () => w("Questions", "提问"), tells: () => w("Updates", "汇报") },
+    // The Inbox that has never held a card: what this place is for, and how to have cx put something in it.
+    noneYetTitle: () => w("Nothing needs your review yet", "还没有要你处理的事"),
+    noneYet: () => w("Ask cx to put what it finds and what needs your decision here.", "让 cx 把发现和要你决定的事放在这里。"),
+  };
+
+  // ---- How the seller groups and orders the cards: two picks, kept in a small file of the tab that is no card ----
+  // Unread and read, a fourth way beside kind, urgency and time, in both picks.
+  const WAYS = ["kind", "level", "time", "read"], IN_FOR = { kind: "level", level: "time", time: "level", read: "level" };
+  const KEYS = { kind: ["asks", "tells"], level: ["3", "2", "1"], time: ["today", "three", "older"], read: ["new", "seen"] };
+  const PICKS = "inbox.json";
+  // Each grouping keeps the sorting the seller chose under it (`ins`); `in` is the one in force, so a page that knows only `by` and `in`
+  // reads the file as before.
+  const P = { by: "kind", in: "level", ins: {} };
+  function readPicks(text) {
+    const kept = json(text);
+    if (!WAYS.includes(kept?.by)) return;
+    P.by = kept.by;
+    P.ins = Object.fromEntries(Object.entries(kept.ins ?? {}).filter(([by, sort]) => WAYS.includes(by) && WAYS.includes(sort) && sort !== by));
+    P.in = P.ins[P.by] ?? (WAYS.includes(kept.in) && kept.in !== kept.by ? kept.in : IN_FOR[kept.by]);
+  }
+  // Read beside the tab's first read, never before it; a tab without the file, or one it cannot read, has the default pairing.
+  const picked = board.read(PICKS).then(readPicks, () => {});
+  function choose(pick, to) {
+    stay.clear();
+    if (pick === "by") { P.by = to; P.in = P.ins[to] ?? (P.in === to ? IN_FOR[to] : P.in); } else { P.in = to; P.ins[P.by] = to; }
+    void board.write(PICKS, `${JSON.stringify({ by: P.by, in: P.in, ins: P.ins })}\n`).catch(() => {});
+  }
+
+  // ---- Where a card came from ----
+  // A card's source is the package named in its head (`from`), cx itself where the head names none. What a source is drawn by, its two
+  // names and its mark as the package's own `comchatx` field holds them, is kept in a file of the tab beside the cards, so a plugin
+  // taken off the computer keeps its name and tile on the cards it left.
+  const SOURCES = "inbox-sources.json";
+  const sources = new Map();
+  // Read again when the list gives the file a new time: the Inbox's extension adds a source as its first card comes.
+  const readSources = () => board.read(SOURCES).then((text) => { const kept = json(text); if (kept !== null && typeof kept === "object" && !Array.isArray(kept)) for (const [name, one] of Object.entries(kept)) sources.set(name, one); }, () => {});
+  let sourcesRead = readSources(), sourcesAt;
+  const fromName = (from) => (from === "" ? "cx" : (zh() ? sources.get(from)?.nameZh : undefined) ?? sources.get(from)?.name ?? from);
+  /** The sources of some cards, cx first, then by their names as the page prints them. */
+  const fromsOf = (cards) => [...new Set(cards.map((c) => c.from))].sort((a, b) => Number(b === "") - Number(a === "") || fromName(a).localeCompare(fromName(b), zh() ? "zh" : "en", { numeric: true }));
+  // A mark as the Plugins page draws it (main's src/web/mark-shapes.ts `drawMark`, its shapes and numbers copied): the 24-unit grid is
+  // the tile's middle 60%; the shape the mark stands on, then the package's paths in order, a `cut` path taken out of all before it.
+  const MARK = { box: { x: -8, y: -8, size: 40 },
+    plate: "M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18V6a2.5 2.5 0 0 1 2.5-2.5z",
+    book: "M6.2 2.2h11.6a2.2 2.2 0 0 1 2.2 2.2v15.2a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.6V4.4a2.2 2.2 0 0 1 2.2-2.2zM7.6 17.4H18.1V19.6H7.6a1.1 1.1 0 0 1 0-2.2z", onCover: "translate(12 9.8) scale(0.68) translate(-12 -12)",
+    glass: { under: "translate(0.4 0.4) scale(0.84)", clear: 6.1, lens: "M11.8 16.6a4.8 4.8 0 1 1 9.6 0a4.8 4.8 0 1 1-9.6 0zM13.6 16.6a3 3 0 1 1 6 0a3 3 0 1 1-6 0z", handle: "M20.2 20.2l1.9 1.9", width: 2.4 },
+    pi: { viewBox: "0 0 560 560", paths: ["M420 280H280V140H0V0H420V280Z", "M560 560H420V280H560V560Z", "M140 560H0V140H140V280H280V420H140V560Z"] } };
+  let cuts = 0, still;
+  const el = (tag, attrs, ...children) => { const node = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [key, value] of Object.entries(attrs)) if (value !== undefined) node.setAttribute(key, String(value)); node.append(...children); return node; };
+  const pathOf = (path, ink, place) => (path.width !== undefined
+    ? el("path", { d: path.d, fill: "none", stroke: ink, "stroke-width": path.width, "stroke-linecap": "round", "stroke-linejoin": "round", transform: place })
+    : el("path", { d: path.d, fill: ink, "fill-rule": path.rule, transform: place }));
+  function cutOf(drawn, holes) {
+    if (holes.length === 0) return [...drawn];
+    const id = `t-cut-${++cuts}`, area = { x: MARK.box.x, y: MARK.box.y, width: MARK.box.size, height: MARK.box.size };
+    return [el("mask", { id, maskUnits: "userSpaceOnUse", ...area }, el("rect", { ...area, fill: "white" }), ...holes), el("g", { mask: `url(#${id})` }, ...drawn)];
+  }
+  const inkOf = (ink) => (ink === undefined || ink === "text" ? "currentColor" : ink === "cx-forest" || ink === "cx-sand" ? `var(--${ink})` : ink);
+  const pathsOf = (under, draw, place) => (draw ?? []).reduce((drawn, path) => (path.cut === true ? cutOf(drawn, [pathOf(path, "black", place)]) : [...drawn, pathOf(path, inkOf(path.ink), place)]), [...under]);
+  /** cx standing still without its hands, the whole tile's figure (mark-shapes.ts `figure`, at its default place and size). */
+  function figure() {
+    const Cx = window.CxCharacter;
+    if (Cx === undefined) return [];
+    still ??= Cx.mount(document.createElement("div"), { size: Cx.MARK_W, state: "ready", motion: "still" }).element;
+    const drawn = still.cloneNode(true);
+    drawn.querySelector(".cx-hands")?.remove();
+    const own = `-t${++cuts}`;
+    for (const named of drawn.querySelectorAll("[id]")) named.id += own;
+    for (const user of drawn.querySelectorAll("[mask], [clip-path]")) for (const key of ["mask", "clip-path"]) { const ref = user.getAttribute(key); if (ref !== null) user.setAttribute(key, ref.replace(/url\(#([^)]+)\)/, `url(#$1${own})`)); }
+    const k = 32.9 / Cx.MARK_W, box = Cx.BOX;
+    for (const [key, value] of Object.entries({ x: 12 + box.x * k, y: 12 + box.y * k, width: box.w * k, height: box.h * k })) drawn.setAttribute(key, String(value));
+    return [drawn];
+  }
+  function markOf(mark) {
+    const { box, glass } = MARK;
+    const ground = mark.ground === undefined ? [] : [el("rect", { x: box.x, y: box.y, width: box.size, height: box.size, fill: mark.ground })];
+    const shape = mark.on === "cx" ? pathsOf(figure(), mark.draw)
+      : mark.on === "board" ? pathsOf([el("path", { d: MARK.plate, fill: "currentColor" })], mark.draw)
+      : mark.on === "book" ? pathsOf([el("path", { d: MARK.book, fill: "currentColor", "fill-rule": "evenodd" })], mark.draw, MARK.onCover)
+      : mark.on === "glass" ? [...cutOf([el("g", { transform: glass.under }, ...pathsOf([], mark.draw))], [el("circle", { cx: 16.6, cy: 16.6, r: glass.clear, fill: "black" })]),
+          el("path", { d: glass.lens, fill: "currentColor", "fill-rule": "evenodd" }), el("path", { d: glass.handle, fill: "none", stroke: "currentColor", "stroke-width": glass.width, "stroke-linecap": "round" })]
+      : pathsOf([], mark.draw);
+    return el("svg", { viewBox: `${box.x} ${box.y} ${box.size} ${box.size}`, "aria-hidden": "true" }, ...ground, ...shape);
+  }
+  /** A source's tile: the plugin's drawn mark; pi's own mark for a package that names none of ours; cx in the tile for cx; else the name's first letter. */
+  function tileOf(from) {
+    const one = from === "" ? { mark: { on: "cx" } } : sources.get(from);
+    if (one?.mark?.draw !== undefined || one?.mark?.on !== undefined) return h("span", { class: "t-tile", "aria-hidden": "true" }, markOf(one.mark));
+    if (one?.pi === true) return h("span", { class: "t-tile t-logo", "aria-hidden": "true" }, el("svg", { viewBox: MARK.pi.viewBox, fill: "currentColor", "aria-hidden": "true" }, ...MARK.pi.paths.map((d) => el("path", { d }))));
+    return h("span", { class: "t-tile", "aria-hidden": "true" }, [...fromName(from).replace(/^@/, "")][0]?.toUpperCase() ?? "");
+  }
+
+  // ---- The done cards the page has read, kept in a file of the tab of their own, apart from the seller's picks ----
+  /** File → the time the board gave it when the page read it done: a later page reads such a file only once 已处理 needs it. */
+  const DONE_LIST = "inbox-done.json";
+  const known = new Map();
+  let knownSaid = "{}";
+  // A list the board refuses or that does not read is none: the page reads every file, as a page without it does.
+  const doneRead = board.read(DONE_LIST).then((text) => {
+    const kept = json(text);
+    if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
+    for (const [file, at] of Object.entries(kept)) if (typeof at === "number") known.set(file, at);
+    knownSaid = JSON.stringify(Object.fromEntries(known));
+  }, () => {});
+  /** The page's own writes to its tab, file → the time the board gave: a word naming them alone is not read again. */
+  const own = new Map();
+  /** Cards this page itself marked done or brought back: they alone do not write the done list. */
+  const mine = new Set();
+  /** Cards marked done here that the seller had opened: 撤销 brings each back opened. */
+  const seenDone = new Set();
+  function keepDone() {
+    const said = JSON.stringify(Object.fromEntries(known));
+    if (said === knownSaid) return;
+    const was = json(knownSaid) ?? {};
+    const moved = (file) => !mine.has(file);
+    if (![...known].some(([file, at]) => was[file] !== at && moved(file)) && !Object.keys(was).some((file) => !known.has(file) && moved(file))) return;
+    knownSaid = said;
+    void board.write(DONE_LIST, `${said}\n`).then((wrote) => { own.set(DONE_LIST, wrote.modified); }, () => {});
+  }
+
+  // ---- The cards the seller opened, kept in a file of the tab of their own, each with the time the board gave its file then ----
+  /** File → the time its file had when the seller opened the card: a card cx wrote again since has another time, and its dot is back. */
+  const OPENED = "inbox-opened.json";
+  const opened = new Map();
+  /** The list as another page left it (the card's own tab writes it too), joined to what this page holds. */
+  let openedAt;
+  const readOpened = () => board.read(OPENED).then((text) => {
+    const kept = json(text);
+    if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return;
+    for (const [file, at] of Object.entries(kept)) if (typeof at === "number" && (opened.get(file) ?? 0) <= at) opened.set(file, at);
+  }, () => {});
+  const openedFirst = readOpened();
+  /** The list written whole, once the one kept is read into it: a card's own tab draws its card before that read is back. */
+  const keepOpened = () => void openedFirst.then(() => board.write(OPENED, `${JSON.stringify(Object.fromEntries(opened))}\n`)).then((wrote) => { openedAt = wrote.modified; own.set(OPENED, wrote.modified); }, () => {});
+  const seen = (c) => opened.get(c.file) === c.modified;
+  /** Cards the seller opened at their title: each keeps the place it had unread, its dot gone, until the seller next picks a grouping or
+   *  an ordering or opens 已处理, so the row under the pointer stays where it was. */
+  const stay = new Set();
+  const seenAs = (c) => seen(c) && !stay.has(c.file);
+  function see(c) {
+    if (seen(c)) return;
+    opened.set(c.file, c.modified);
+    draw();
+    keepOpened();
+  }
+  /** The page's own write to a card's file (✓, ×, an answer, a level, a card back from 已处理) leaves an opened card opened: only cx writing
+   *  the card again brings its dot back. */
+  function carry(file, from, to) {
+    if (opened.get(file) !== from || from === to) return;
+    opened.set(file, to);
+    keepOpened();
+  }
+
+  // ---- What the tab holds ----
+  const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
+    src: undefined }; // The source in force, none is every source
+  let reading = false, again = false, first = true;
+  /** The waiting list as last drawn, and the view it was drawn for. */
+  let drawnAs = new Map(), drawnFor = "", unplaced = false;
+  /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
+  const unread = new Map();
+  /** The files the board handed in by `file`, for a card on a tab of its own. */
+  const handed = new Set();
+  let doneWanted = false;
+  /** 已处理 draws a count only once every card it counts has been read: until then a number would be short of the truth. */
+  const allRead = () => unread.size === 0;
+  const wantDone = () => { if (doneWanted) return; doneWanted = true; if (unread.size > 0) void load(); };
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  // Half the frame's 32 asks out at once, so the page's other asks (its count, a write) find room beside a wave.
+  const WAVE = 16, DRAWING = 8;
+  /**
+   * The tab read again: its list, then every Markdown file not read at the time the list gives it, waiting ones first, `WAVE` at once.
+   * The frame holds at most 32 of a page's asks out at once: a read it refuses `busy` is still owed, and is asked again a second later.
+   * The page draws the read once it is whole, so no card it held goes and no count drops while it reads; until the first read is whole
+   * it draws nothing. A card's own tab reads no card: the board hands it its file.
+   */
+  /** Cards the board said were sent from the message box while a load was out, before the card was in the page. */
+  const sentLate = new Set();
+  /**
+   * Where cards come into the page: the read's publish and a card the board hands its own tab. A card a kept `sent` names is marked as it
+   * comes; what a load ends without is let go (`loaded`).
+   */
+  function enter(cards) {
+    S.cards = cards;
+    // Marked once the caller has drawn what came: a publish holds no wait between its parts.
+    for (const file of [...sentLate]) if (cards.has(file)) { sentLate.delete(file); queueMicrotask(() => void sentFromBox(file)); }
+  }
+  const loaded = () => sentLate.clear();
+  async function load() {
+    if (reading) { again = true; return; }
+    reading = true;
+    const held = new Set(S.cards.keys());
+    const read = new Map(S.cards);
+    let listed, openedListed;
+    try {
+      const whole = await board.list();
+      listed = whole.filter((one) => /\.md$/i.test(one.file));
+      const named = whole.find((one) => one.file === SOURCES);
+      openedListed = whole.find((one) => one.file === OPENED)?.modified;
+      if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
+      if (named !== undefined) sourcesAt = named.modified;
+      await doneRead;
+      const now = new Set(listed.map((one) => one.file));
+      for (const file of [...read.keys()]) if (!now.has(file)) read.delete(file);
+      for (const file of [...unread.keys()]) if (!now.has(file)) unread.delete(file);
+      // A file the done list holds as done at the time the board gives it is done still: read when 已处理 needs it.
+      const skipped = (one) => !doneWanted && !read.has(one.file) && known.get(one.file) === one.modified;
+      for (const one of listed) if (skipped(one)) unread.set(one.file, one.modified);
+      // What may wait is read first; a file known done, in any folder, after it; each newest first.
+      const late = (one) => Number(/^done\//.test(one.file) || known.get(one.file) === one.modified);
+      const stale = listed.filter((one) => !skipped(one) && read.get(one.file)?.modified !== one.modified)
+        .sort((a, b) => late(a) - late(b) || b.modified - a.modified);
+      // Each read answered is taken as it comes, `WAVE` out at once: one that fails or is slow holds no other.
+      await new Promise((whole) => {
+        const left = [...stale];
+        let out = 0;
+        const next = () => {
+          while (out < WAVE && left.length > 0 && S.view !== "card") {
+            const one = left.shift();
+            out += 1;
+            board.read(one.file).then((text) => { read.set(one.file, readCard(one.file, one.modified, text)); came(one.file); },
+              (error) => { if (error?.message !== "busy") return; out += 1; void pause(1000).then(() => { out -= 1; left.unshift(one); next(); }); })
+              .finally(() => { out -= 1; next(); });
+          }
+          if (out === 0 && (left.length === 0 || S.view === "card")) whole();
+        };
+        /** A card read: one that waits and is new to the page is drawn now, in its place; one the page holds changes once the read is whole. */
+        const came = (file) => {
+          const c = read.get(file);
+          unread.delete(file);
+          if (c.done !== undefined) { if (S.ready && S.view === "history" && !S.cards.has(file)) { S.cards.set(file, c); soon(); } return; }
+          if (S.cards.has(file) || S.view === "card") return;
+          S.cards.set(file, c);
+          soon();
+        };
+        next();
+      });
+    } catch { /* the board said no: what was read stands */ }
+    if (S.view === "card") { reading = false; again = false; loaded(); return; }
+    await picked;
+    await sourcesRead;
+    await openedFirst;
+    // The opened list is read again only where its time moved since the page read or wrote it.
+    if (!first && openedListed !== openedAt) { await readOpened(); openedAt = openedListed; } else if (first) openedAt = openedListed;
+    reading = false;
+    if (listed !== undefined) {
+      // A card the seller pressed while the read was out keeps the press.
+      for (const [file, c] of S.cards) if (S.busy.has(file) && read.has(file)) read.set(file, c);
+      // The page's own copy stands where the read's is not newer: a card's mark may have failed since. One the board handed in stands where the read has none too.
+      for (const [file, c] of S.cards) { const got = read.get(file); if (got === undefined ? handed.has(file) : !(got.modified > c.modified)) read.set(file, c); }
+      for (const file of [...S.cards.keys()]) if (!read.has(file)) { S.fields.delete(file); S.asking.delete(file); }
+      enter(read);
+      S.ready = true;
+      known.clear();
+      // A press still out is not yet what the file says.
+      for (const c of read.values()) if (c.done !== undefined && !S.busy.has(c.file)) known.set(c.file, c.modified);
+      for (const [file, at] of unread) known.set(file, at);
+      keepDone();
+    }
+    // A card that asks, which this read brought and the page did not hold, asks for the board by its own name; the first read asks for none.
+    const fresh = first ? [] : [...S.cards.values()].filter((c) => c.asks && c.done === undefined && !held.has(c.file)).sort((a, b) => b.at - a.at);
+    if (listed !== undefined) first = false;
+    if (fresh.length > 0) void board.show(fresh[0].file).catch(() => {});
+    draw();
+    if (wanted !== undefined) bring();
+    loaded();
+    if (again) { again = false; void load(); }
+  }
+
+  const rank = (c) => c.level;
+  const startOf = (at) => new Date(at).setHours(0, 0, 0, 0);
+  /** The group of time a card is in, by when it was written or done: today, within three days, older. */
+  function groupOf(at) { const ago = Math.round((startOf(Date.now()) - startOf(at)) / (24 * 60 * 60 * 1000)); return ago <= 0 ? "today" : ago <= 3 ? "three" : "older"; }
+  // The source in force narrows both views, and stands until the seller clears it, with none of its cards left too.
+  const srcNow = () => S.src;
+  const inSrc = (c) => srcNow() === undefined || c.from === srcNow();
+  const keyOf = (way, c, at = c.at) => (way === "kind" ? (c.asks ? "asks" : "tells") : way === "level" ? String(rank(c)) : way === "read" ? (seenAs(c) ? "seen" : "new") : groupOf(at));
+  const FIRST = { level: (a, b) => rank(b) - rank(a), time: () => 0, kind: (a, b) => Number(b.asks) - Number(a.asks), read: (a, b) => Number(seenAs(a)) - Number(seenAs(b)) };
+  /** What waits: a column after a column, each in its order. */
+  /** Every card that waits, whatever the source in force: what the tab's count and the third press count. */
+  function waitingAll() { return [...S.cards.values()].filter((c) => c.done === undefined).sort(before); }
+  /** The list's order: a column after a column, each in its order, newest first. */
+  function before(a, b) { const keys = KEYS[P.by], column = (c) => keys.indexOf(keyOf(P.by, c)); return column(a) - column(b) || FIRST[P.in](a, b) || b.at - a.at; }
+
+  const waiting = () => waitingAll().filter(inSrc);
+  const doneAll = () => [...S.cards.values()].filter((c) => c.done !== undefined).sort((a, b) => b.doneAt - a.doneAt);
+  const done = () => doneAll().filter(inSrc);
+  /**
+   * Words the page put in the message box were sent from it, naming a card: the card is answered, marked with what the page drafted,
+   * or with no words where the page holds none (it was opened again between). The seller may have changed the words in the box before
+   * sending; the page learns nothing of what they typed, so the mark keeps the words it drafted. A platform that does not tell `sent`
+   * never calls this, and a drafted card waits as it did.
+   */
+  async function sentFromBox(file) {
+    const c = S.cards.get(file);
+    // The computer coming on reloads the cards as the held message goes: a card not yet published by the load under way is marked once it is.
+    if (c === undefined && reading) { sentLate.add(file); return; }
+    if (c === undefined || c.done !== undefined || S.busy.has(file)) return;
+    const kept = S.drafted.get(file);
+    S.drafted.delete(file);
+    S.busy.add(file);
+    moved(c, "answered", kept?.words, kept?.answers);
+    S.fields.delete(file);
+    S.asking.delete(file);
+    draw();
+    try { await mark(c, "answered", kept?.words, kept?.answers); } catch { S.cards.set(file, c); }
+    S.busy.delete(file);
+    draw();
+  }
+
+  /** The Inbox that has never held a card, as the board draws an empty board: the Inbox's mark in the board's pen, a title,
+   *  one line on how to have cx put something here. Today's line goes; 暂无待处理, once every card is done, stays. */
+  const voidOf = () => h("div", { class: "t-void" }, icon(...GLYPH.tray), h("h2", { class: "t-void-title" }, W.noneYetTitle()), h("p", { class: "t-void-line" }, W.noneYet()));
+
+  // ---- Drawing ----
+  /**
+   * A draw builds again only what changed. An element is kept by its name with the key of what it shows; a list's children are made the
+   * new ones in place, what left taken out first, so a card that stays is neither built nor moved and its fold is not measured again.
+   */
+  const kept = new Map();
+  let keeping = new Set();
+  function keep(name, key, make) {
+    keeping.add(name);
+    const was = kept.get(name);
+    if (was !== undefined && was.key === key) return was.el;
+    const el = make();
+    kept.set(name, { key, el });
+    return el;
+  }
+  function sync(parent, children) {
+    const want = children.flat(Infinity).filter((one) => one !== undefined && one !== null && one !== false);
+    const staying = new Set(want);
+    for (const one of [...parent.childNodes]) if (!staying.has(one)) one.remove();
+    want.forEach((one, at) => { if (parent.childNodes[at] !== one) parent.insertBefore(one, parent.childNodes[at] ?? null); });
+  }
+  const status = h("p", { class: "unseen", role: "status" });
+  const sayIt = (words) => { status.textContent = ""; setTimeout(() => { status.textContent = words; }, 50); };
+  // What a reader is told of a view the third press changed, in the page's own counts; and after the press that settled the last
+  // card of the source in force, that none is left.
+  // The view's words for none with a source's name: what stands before the name and after it. English names the source last ("from"), the
+  // copy seat's words; Chinese first, against a Chinese name's end and a space after a Latin one's.
+  const aroundName = (name, words) => (zh() ? ["", `${/[\u4e00-\u9fff]$/.test(name) ? "" : " "}${words}`] : [`${words} from `, ""]);
+  const noneOf = () => { if (srcNow() === undefined || waitingAll().length === 0) return W.none(); const name = fromName(srcNow()); return aroundName(name, W.none()).join(name); };
+  const seenSaid = () => { if (S.view === "history") return allRead() ? `${W.history()}${w(": ", "：")}${W.items(done().length)}` : W.history(); const list = waiting(), asks = list.filter((c) => c.asks).length; return W.count(asks, list.length - asks) || noneOf(); };
+  const thenNone = (words) => (srcNow() !== undefined && waiting().length === 0 ? `${words}${w(". ", "。")}${noneOf()}` : words);
+  function focusAfter(at) {
+    if (S.view === "card") { document.getElementById(idOf(S.alone))?.focus(); return; }
+    const list = waiting();
+    const to = list[Math.min(at, list.length - 1)];
+    (to ? document.getElementById(idOf(to.file)) : document.querySelector(".t-left > button") ?? document.querySelector(".t-top > .t-quiet"))?.focus();
+  }
+  // ---- The card (`card.js`) ----
+  const {
+    words, tip,
+    GLYPH, aloneOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
+    moved, questionsOf, quiet, readCard, showTip, told, w, who, whoKey, wordsOf, zh
+  } = window.cxInboxCard({
+    S, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
+    seen, thenNone, waiting, waitingAll
+  });
+  Object.assign(W, words);
+  const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), S.unkept.has(file), Kit.lang].join("|"), () => goneOf(file));
   /** A view's top bar, its two presses and its one button, drawn whatever the count of cards. */
   const top = (view, button, cards) => keep(`top:${view}`, [S.menu, P.by, P.in, Kit.lang, srcKey(cards)].join("|"), () => h("div", { class: "t-top" }, controls(cards), button()));
   /** One of the two presses: it prints the way in force after its mark; its menu ticks the one in force. */
@@ -1419,9 +1525,6 @@
     }
     return out;
   }
-  /** A card of 已处理: its title the press that opens it; a question said once, its answer under it; the day, what was done and the mark at its foot. */
-  /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), drawn (m). */
-  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : "m"; };
   const pastCard = (c) => (S.shown.has(c.file) && c.form === undefined && askWords(c), keep(`past:${c.file}`, [c.modified, S.shown.has(c.file), S.shown.has(c.file) ? drawnOf(c) : "", Kit.lang, whoKey()].join("|"), () => pastOf(c)));
   function pastOf(c) {
     const open = S.shown.has(c.file), id = idOf(c.file);
@@ -1490,64 +1593,6 @@
     if (!seen(c)) setTimeout(() => see(c), 0);
     return [keep(`alone:${c.file}`, [c.modified, c.level, c.done, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, drawnOf(c), S.asking.get(c.file)?.n, whoKey(), mayRetry()].join("|"), () => aloneOf(c))];
   }
-  /** Words as they read, for comparing: no picture, a link as its words, no heading, list or quote marks, no emphasis or code marks, one space. */
-  const flat = (text) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/gm, "")
-    .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
-  /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
-  const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
-  /**
-   * The words a closed card shows of its body: none of a table, code, a rule or a picture, which wait for the open card, nor of a heading
-   * that stands right before one of those, as the card's rules hide them. Read from the body as written, so it holds before its drawing comes.
-   */
-  function previewOf(body) {
-    const lines = body.split(/\r?\n/), kept = [];
-    const under = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-    let fence, table = false, blank = true;
-    for (let at = 0; at < lines.length; at++) {
-      const line = lines[at], mark = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-      if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; continue; }
-      if (mark !== undefined) { fence = mark; kept.push(null); continue; }
-      const empty = line.trim() === "";
-      if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(null); continue; }
-      blank = empty;
-      if (line.includes("|") && (table || /^[ \t]*\|.*\|[ \t]*$/.test(line) || (under.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-")))) { table = true; kept.push(null); continue; }
-      table = false;
-      kept.push(/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line) ? null : line.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
-    }
-    // A heading with nothing but a blank between it and a table, code or a rule is hidden with it.
-    const out = kept.filter((line, at) => line !== null && !(/^[ \t]*#{1,6}[ \t]/.test(line) && kept.slice(at + 1).find((one) => one === null || one.trim() !== "") === null));
-    return flat(out.join("\n"));
-  }
-  function aloneOf(c) {
-    const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
-    const fail = (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept());
-    if (open && c.form !== undefined) {
-      let asked = S.asking.get(c.file);
-      if (asked === undefined || !asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c, undefined, true));
-      else asked.under.replaceChildren(...meta(c).childNodes);
-      // The whole card: its title and its words, and its question under them.
-      return h("article", { class: "t-page t-asks t-form t-card", id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
-        h("div", { class: "t-page-head" },
-          h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
-          markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
-        wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
-        asked.element, fail);
-    }
-    const box = open && c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
-    if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); }
-    const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt))));
-    return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
-      questionsOf(c),
-      h("div", { class: "t-page-head" },
-        h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
-        open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
-      open ? meta(c) : done,
-      c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
-      open && keysOf(c),
-      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
-      box, fail,
-      !open && c.done === "dismissed" && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
-  }
   // The count the board holds, set once it is answered; one refused is asked again at the next drawing.
   let counted, counting;
   // The board takes a page out of sight by giving it no room, and says nothing to it. A frame from another site so hidden hears no
@@ -1589,7 +1634,7 @@
     for (const card of page.querySelectorAll(".entry.t-card.t-asks")) long(card);
     for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box);
     // A draw while a mark's small card is open (a card landing, the board pulled wider) leaves it open.
-    if (tipFor !== undefined) { const c = S.cards.get(tipFor); if (c !== undefined && S.view === "now") showTip(c, true); }
+    if (tip() !== undefined) { const c = S.cards.get(tip()); if (c !== undefined && S.view === "now") showTip(c, true); }
     // A title cut at two lines with … says itself whole under a pointer, as a row of ComChatX's own History does (its `app.css`, "a longer
     // one ends in an ellipsis, and its whole title is the row's tip"); one not cut has no tip. The closed card's, and the open card's.
     for (const name of page.querySelectorAll(".t-name, .t-page-title")) {
@@ -1637,9 +1682,6 @@
   // The board opens a card's file on a tab of its own with this page, as it opens a file with its viewer, and hands it the file: `file`
   // is its path in the Inbox's tab, the name the page's list gives it.
   board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); S.alone = file; S.view = "card"; if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) enter(new Map(S.cards).set(file, readCard(file, given.modified, given.text))); draw(); });
-  /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
-  function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
-  page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   // A card's own tab is handed its file again by the board when it changes.
   // A finger, a pen or a button down, its lift within half a second, or a mouse resting on the list: the list's places stand (`placed`).
   // The half second after the last lift is ended by its own timer, never by reading the clock: a timer and the clock need not agree.

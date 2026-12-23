@@ -1,0 +1,174 @@
+  .t-menu { position: absolute; z-index: 3; left: calc(var(--space-3) * -1); top: calc(100% + var(--space-2)); display: flex; flex-direction: column; min-width: 10rem; padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); box-shadow: var(--float-shadow); }
+  .t-menu [role="group"] { display: flex; flex-direction: column; }
+  .t-menu button { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-4); border: none; border-radius: var(--radius-small); background: none; text-align: start; white-space: nowrap; }
+  .t-menu button:hover:not(:disabled) { background: var(--float-hover); }
+  .t-menu button[aria-checked="true"] { font-weight: var(--weight-strong); }
+  .t-menu .t-ticked { flex: none; display: inline-flex; width: 1rem; height: 1rem; }
+  .t-menu .t-ticked > svg { width: 1rem; height: 1rem; }
+  /* The mark of urgency: three bars, as many in ink as the level, the rest the theme's track. It leads the line under the title, so
+     titles keep one left edge and the marks read down a column. No colour is added. */
+  .t-meta { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+  .entry.t-card > .t-meta { margin-top: var(--space-1); }
+  .t-level { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-7); height: var(--space-7); margin: 0 calc(var(--space-2) * -1); padding: 0; border: none; border-radius: var(--radius-small); background: none; color: var(--ink); }
+  span.t-level { width: auto; height: auto; margin: 0; }
+  .t-bars { display: block; width: 1rem; height: 1rem; }
+  .t-bars > rect { fill: var(--line); }
+  .t-bars > rect.lit { fill: currentColor; }
+  /* The mark's small card is the level's name alone, as the kit's label is drawn: beside its mark, on the mark's own line, where it
+     covers the day and no control. */
+  .t-card { position: relative; }
+  .t-tip { position: absolute; z-index: 2; white-space: nowrap; padding: var(--space-1) var(--space-4); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); box-shadow: var(--float-shadow); pointer-events: none; }
+  .entry > .t-tip.t-tip { margin: 0; }
+  .t-quiet { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--space-7); padding: 0; border: none; background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
+  .t-quiet:hover:not(:disabled) { background: none; color: var(--ink); }
+  .t-quiet[hidden] { display: none; }
+  .t-head { display: flex; align-items: flex-start; gap: var(--space-4); }
+  .t-head > .entry-title { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+  .t-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-7); height: var(--space-7); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) 0 0; padding: 0; border: none; border-radius: var(--radius-round); background: none; color: var(--quiet); }
+  .t-mark:hover:not(:disabled) { color: var(--ink); }
+  /* A press whose write has not answered within a third of a second: the mark's room holds a ring, still under reduced motion. */
+  .t-mark.t-going > svg { visibility: hidden; }
+  .t-mark.t-going { position: relative; }
+  .t-mark.t-going::after { content: ""; position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: t-turn 0.8s linear infinite; }
+  @keyframes t-turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .t-mark.t-going::after { animation: none; } }
+  .t-when { color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); }
+  .t-words > p { margin: 0; overflow-wrap: anywhere; }
+  .t-words > p + p { margin-top: var(--space-3); }
+  .t-words.markdown, .t-past-words.markdown { margin-bottom: 0; }
+  .entry.t-card > .t-more { margin-top: 0; }
+  .t-card.t-asks > .t-head { padding-right: calc(var(--space-7) - var(--space-2) + var(--space-4)); min-height: calc(var(--space-7) - var(--space-1)); }
+  .t-card.t-asks > .t-mark { position: absolute; top: calc(var(--space-4) - var(--space-1)); right: calc(var(--space-5) - var(--space-2)); margin: 0; }
+  /* A card that asks with options: the kit's questionnaire, its heading the question in front, clear of the × at the corner. */
+  .t-form > .kit-asked > .entry-title { min-height: calc(var(--space-7) - var(--space-1)); padding-right: calc(var(--space-7) - var(--space-2) + var(--space-4)); font-weight: var(--weight-strong); }
+  /* A person who shares the board: the round account mark, the line's size, their name on hover. On the organisation's board it marks
+     who moved a card there, in the line under its title before its time, and who answered, finished or dismissed one, before the day. */
+  .t-who { flex: none; display: inline-grid; place-items: center; width: calc(var(--size-small) + var(--space-3)); height: calc(var(--size-small) + var(--space-3)); border-radius: var(--radius-round); background: var(--ink); color: var(--raised); font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; vertical-align: middle; }
+  .t-when > .t-who { margin-inline-end: var(--space-2); }
+  .t-meta > .t-who { margin-inline: var(--space-2); }
+  /* The move key, on one's own board when one is in an organisation: the organisation's square, as on a task's row, in the key's ink. */
+  .t-org { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-small); background: currentColor; font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; }
+  .t-org > span { color: var(--raised); }
+  .t-form > .kit-asked > .entry-title + .t-meta { margin-top: calc(var(--space-1) - var(--space-4)); }
+  .t-gone { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: 0 var(--space-5); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }
+  .t-gone > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-fail { margin: 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }
+  /* A card that waits is one size by its kind, whatever its words: the title in two lines at most, the words cut where the card
+     ends with the clamp's own mark, as the title is cut, the acts at the end of the line under the title. A card
+     that asks is taller by the chat's box. The title is set as a heading in an answer is and the words as the conversation is, so a
+     card reads as cx's answer does in the chat; the spaces are the theme's, a step looser than the kit's card. */
+  .entry.t-card { --t-line: calc(var(--size-body) * var(--leading-body)); --t-title: calc(var(--size-lead) * var(--leading-tight));
+    --t-box: calc(2.8rem + 2 * var(--space-3) + 2px + var(--size-small) * var(--leading-small) + 2 * var(--space-2) + 2px);
+    --t-rest: calc(2 * var(--space-6) + 2px + 2 * var(--t-title) + var(--space-2) + var(--space-7) + var(--space-5));
+    display: flex; flex-direction: column; height: calc(var(--t-rest) + 3 * var(--t-line)); padding: var(--space-6); }
+  .entry.t-card.t-asks { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box)); }
+  .entry.t-card > * { flex: none; }
+  .entry.t-card > * + *:not([hidden]) { margin-top: var(--space-5); }
+  .entry.t-card > .t-meta { margin-top: var(--space-2); }
+  .entry.t-card > .t-mark, .entry.t-card > .t-tip { margin: 0; } /* drawn over the card, out of its flow */
+  .entry.t-card > .t-words { flex: 0 1 auto; min-height: 0; margin-bottom: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .entry.t-card.t-asks > .t-words { -webkit-line-clamp: 2; line-clamp: 2; } /* whole lines: what the card has over goes under the words */
+  /* The preview is the words as one run of text: each block of the Markdown in line after the one before, a heading in the strong
+     weight as a run-in head, a table left to the card's tab. */
+  .entry.t-card > .t-words :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote) { display: inline; margin: 0; padding: 0; border: none; color: inherit; font-size: inherit; line-height: inherit; }
+  .entry.t-card > .t-words > :is(h1, h2, h3, h4, h5, h6) { font-weight: var(--weight-strong); }
+  .entry.t-card > .t-words > * + *::before, .entry.t-card > .t-words li + li::before { content: " "; }
+  .entry.t-card > .t-words :is(table, pre, hr, img), .entry.t-card > .t-words > :is(h1, h2, h3, h4, h5, h6):has(+ :is(table, pre, hr)) { display: none; }
+  .t-words.entry-body, .t-page-words:not(.markdown-body) { font-size: var(--size-body); line-height: var(--leading-body); }
+  .t-words.entry-body p { margin: var(--space-4) 0; }
+  .t-words.entry-body > :first-child { margin-top: 0; }
+  .t-words.entry-body > :last-child { margin-bottom: 0; }
+  /* An answer that outgrows the box's resting size grows it by one line, then scrolls in it; the words give that line up and keep the
+     clamp's mark. A line that says the answer was not sent stands close under the box, as a field's error does, and takes the same. */
+  .entry.t-card .cx-box textarea { max-height: calc(2.8rem + var(--t-line)); }
+  .entry.t-card.t-asks.t-long > .t-words, .entry.t-card.t-asks:has(> .t-fail) > .t-words { -webkit-line-clamp: 1; line-clamp: 1; }
+  .entry.t-card > .t-fail:not([hidden]) { margin-top: var(--space-2); }
+  /* A card that asks with options is as tall as every card that asks: its title a press as every title is, its options scrolling in
+     their own frame, its foot with 提交 at the card's foot; each option keeps its line, where the cost of a choice is said. The whole
+     form is on the card's tab. As on every card, only one part gives up height: the options; the title keeps each line it takes, and
+     the level and the time stand under it. */
+  .entry.t-card.t-form > .kit-asked { flex: 1 1 0; min-height: 0; }
+  .entry.t-card.t-form > .kit-asked > * { flex: none; }
+  .entry.t-card.t-form > .kit-asked > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }
+  .entry.t-card.t-form > .kit-asked > .kit-options { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  /* Options that go on past the box's foot fade there, as the board's tab strip fades where its tabs go on (the platform's app.css,
+     .board-tabs.cut-end), over --space-7; at the end of the scroll the fade is gone. */
+  .entry.t-card.t-form > .kit-asked > .kit-options.t-cut { mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-7)), transparent); }
+  .entry.t-card.t-form > .kit-asked > .kit-asked-message, .t-page.t-form > .kit-asked > .kit-asked-message { font-size: var(--size-body); line-height: var(--leading-body); }
+  .entry.t-card.t-form > .kit-asked > .kit-asked-message { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .entry.t-card.t-form > .kit-asked > .kit-asked-foot { flex: none; margin-top: auto; }
+  .t-head > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }
+  .t-card.t-asks > .t-mark { top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2)); }
+  /* The title is the press that opens the card on a tab of its own, as a file's name in the chat opens the file's: under the pointer a
+     shade behind it, as behind every press of the page, and no underline. */
+  .t-name { display: block; width: calc(100% + 2 * var(--space-2)); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1); padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: start; }
+  /* Under the pointer every press the page draws takes the theme's ground for that job (`--float-hover`, main's theme.css: "the ground
+     under the pointer app-wide on anything a person can press"), the title as its marks; 0.4.1 draws the marks, the level and the two
+     picks on --hover, which in the dark theme is another colour than the kit's own presses. A row under 已处理 is one of them. */
+  .t-name:hover:not(:disabled), .t-mark:hover:not(:disabled), .t-level:hover:not(:disabled), .t-sortbtn:hover:not(:disabled), .t-sortbtn[aria-expanded="true"], .t-week:hover:not(:disabled), .t-open:hover:not(:disabled) { background: var(--float-hover); }
+  .t-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  /* The card's acts stand at its corner in one row, 复制 before the card's own ✓ or ×, as a file's tab ends its row with 复制 and
+     下载; the line under the title keeps the level and the time, as signed. The level mark opens the page's own menu, as the two
+     presses at its head open theirs. */
+  .t-head > .t-acts { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) 0 0; }
+  .t-head > .t-acts > .t-mark { margin: 0; }
+  .t-card.t-form > .t-quote { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); margin: 0; }
+  .t-card.t-form > .t-copy { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + var(--space-7) + var(--space-2)); margin: 0; }
+  .t-form > .kit-asked > .entry-title { padding-right: calc(3 * var(--space-7) + 2 * var(--space-2) - var(--space-2) + var(--space-4)); }
+  /* On a card that asks with options the move key stands before 引用 and 复制, a key's width further in, and the question makes room. */
+  .t-card.t-form > .t-move { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 3 * (var(--space-7) + var(--space-2))); margin: 0; }
+  .t-card.t-form:not(:has(> .t-quote)) > .t-move { right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); }
+  .t-card.t-form:has(> .t-move) > .kit-asked > .entry-title { padding-right: calc(4 * var(--space-7) + 3 * var(--space-2) - var(--space-2) + var(--space-4)); }
+  .t-meta { position: relative; }
+  .t-levels { min-width: 9rem; }
+  /* A card not yet opened carries the board's own dot, the one a tab carries while it holds something not seen, in the
+     card's margin beside its title's first line, so titles keep one edge; opening the whole card takes it away. */
+  .entry.t-card.t-new::before { content: ""; position: absolute; left: calc((var(--space-6) - var(--space-3)) / 2 - 1px); top: calc(var(--space-6) + var(--t-title) / 2 - var(--space-3) / 2); width: var(--space-3); height: var(--space-3); border-radius: var(--radius-round); background: var(--ink); }
+  .t-levels button > .t-bars { flex: none; }
+  /* A card on a tab of its own: the whole card, its words as cx's answer is drawn, its acts where the card has them. */
+  .t-page { max-width: 44rem; }
+  .t-page:focus { outline: none; }
+  .t-page-head { display: flex; align-items: flex-start; gap: var(--space-4); }
+  /* The whole card's title is the theme's for a page's title (26px), over GitHub's headings in its words (24px and less below the
+     first level). */
+  .t-page { --t-page-title: var(--size-display); }
+  .t-page-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t-page-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+  /* The open card's title in two lines at most, with the clamp's ellipsis, as the closed card's: only where its words say it again, so
+     a title they do not hold (said once, a heading, what was asked) stands whole. The file keeps the whole title. */
+  .t-page-title.t-twice { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .t-page-head > .t-mark { margin: 0 calc(var(--space-2) * -1) 0 0; }
+  .t-page.t-form > .t-mark { top: calc((var(--t-page-title) * var(--leading-tight) - var(--space-7)) / 2); right: calc(var(--space-2) * -1); }
+  .t-page > .t-meta { margin-top: var(--space-3); }
+  .t-page > .t-page-words { margin: var(--space-6) 0 0; }
+  .t-page > .t-yours { margin: var(--space-6) 0 0; color: var(--quiet); font-size: var(--size-body); line-height: var(--leading-body); overflow-wrap: anywhere; }
+  .t-page > .cx-box { margin-top: var(--space-7); }
+  .t-page > .t-fail { margin-top: var(--space-2); }
+  .t-page > .t-gone { margin-top: var(--space-6); padding: 0; }
+  .t-page.t-form > .kit-asked > .entry-title { font-size: var(--t-page-title); }
+  /* The level in colour on its lit bars only, 加急 the theme's warning yellow (`--warn`) and 特急 the theme's red; the track, the ground and every word stay as they
+     were. One mark, one look, wherever it stands: the card, its menu, the whole card, 已处理. */
+  .t-bars.t-l2 > rect.lit { fill: var(--warn); }
+  .t-bars.t-l3 > rect.lit { fill: var(--bad); }
+  /* What the seller asked, over the card's title, drawn as the chat draws a quoted message over a message: a 3 px bar in the edge's
+     colour, the words quiet and small. One line a question on the card in the list, its height added to the card's own; every word on
+     the card's own tab and in 已处理 opened. */
+  .t-qs { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+  .t-q { position: relative; margin: 0; padding: 0 0 0 calc(var(--space-4) + 3px); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
+  .t-q::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--edge); }
+  .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }
+  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
+  .entry.t-card.t-asks.t-asked-on { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
+  /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
+     where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
+  .entry.t-card.t-ended { height: auto; }
+  /* A card with no words to show closed is drawn as one with no answer: its height is its own, the title and the line under it. */
+  .entry.t-card.t-bare { height: auto; }
+  .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
+  .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */
+  .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }
+  .entry.t-card.t-new.t-asked-on::before { translate: 0 var(--t-qh); }
+  .t-page > .t-qs { margin-bottom: var(--space-4); }
+  .t-page > .t-keys { margin-top: var(--space-6); }
