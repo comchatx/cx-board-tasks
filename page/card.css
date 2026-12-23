@@ -83,17 +83,14 @@
   .entry.t-card .cx-box textarea { max-height: calc(2.8rem + var(--t-line)); }
   .entry.t-card.t-asks.t-long > .t-words, .entry.t-card.t-asks:has(> .t-fail) > .t-words { -webkit-line-clamp: 1; line-clamp: 1; }
   .entry.t-card > .t-fail:not([hidden]) { margin-top: var(--space-2); }
-  /* A card that asks with options is as tall as every card that asks: its title a press as every title is, its options scrolling in
+  /* A card that asks with options is as tall as every card that asks: its title a press as every title is, its options, those that fit, in
      their own frame, its foot with 提交 at the card's foot; each option keeps its line, where the cost of a choice is said. The whole
      form is on the card's tab. As on every card, only one part gives up height: the options; the title keeps each line it takes, and
      the level and the time stand under it. */
   .entry.t-card.t-form > .kit-asked { flex: 1 1 0; min-height: 0; }
   .entry.t-card.t-form > .kit-asked > * { flex: none; }
   .entry.t-card.t-form > .kit-asked > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }
-  .entry.t-card.t-form > .kit-asked > .kit-options { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  /* Options that go on past the box's foot fade there, as the board's tab strip fades where its tabs go on (the platform's app.css,
-     .board-tabs.cut-end), over --space-7; at the end of the scroll the fade is gone. */
-  .entry.t-card.t-form > .kit-asked > .kit-options.t-cut { mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-7)), transparent); }
+  .entry.t-card.t-form > .kit-asked > .kit-options { flex: 0 1 auto; min-height: 0; overflow: hidden; }
   .entry.t-card.t-form > .kit-asked > .kit-asked-message, .t-page.t-form > .kit-asked > .kit-asked-message { font-size: var(--size-body); line-height: var(--leading-body); }
   .entry.t-card.t-form > .kit-asked > .kit-asked-message { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .entry.t-card.t-form > .kit-asked > .kit-asked-foot { flex: none; margin-top: auto; }
@@ -165,6 +162,35 @@
   .entry.t-card.t-ended { height: auto; }
   /* A card with no words to show closed is drawn as one with no answer: its height is its own, the title and the line under it. */
   .entry.t-card.t-bare { height: auto; }
+  /* A card that asks for an install. Its rows are the platform's own, lent to `.t-place`: no words and no answer box, and the card is as
+     tall as its rows. A row's first mark stands on the title's left edge, its press on the card's right one, so the place reaches past both. */
+  .entry.t-card.t-asks.t-lent { height: auto; }
+  .t-place { margin-inline: calc((var(--space-3) + var(--space-2)) * -1) calc(var(--space-4) * -1); }
+  .t-place:focus { outline: none; } /* the keyboard is handed on to the row at once */
+  .entry.t-card > .t-place, .entry.t-done > .t-place { margin-block: var(--space-3) calc(var(--space-2) * -1); }
+  .entry.t-done > .t-place + .t-meta { margin-top: var(--space-4); }
+  .t-page > .t-place { margin-top: var(--space-5); }
+  /* Where the card's title is its question, the line over the options goes (it still names them to a screen reader). */
+  .t-page.t-once > .kit-asked { margin-top: var(--space-6); }
+  .t-page.t-once > .kit-asked > .entry-title { display: none; }
+  .t-page.t-once > .kit-asked > .entry-title + * { margin-top: 0; }
+  /* cx's closing words on a question's card stand where a confirm's own message does, and the card is taller by their two lines, so its options
+     keep the room they have. The preview's rules are the ones `.t-card > .t-words` has. */
+  .entry.t-card.t-asks.t-form.t-closing { height: calc(var(--t-rest) + 4 * var(--t-line) + 2 * var(--space-5) + var(--t-box)); }
+  .t-form > .kit-asked > .entry-title + .t-under { margin-top: calc(var(--space-1) - var(--space-4)); }
+  .t-under > .t-words { margin: var(--space-5) 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .t-under > .t-words :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote) { display: inline; margin: 0; padding: 0; border: none; color: inherit; font-size: inherit; line-height: inherit; }
+  .t-under > .t-words > * + *::before, .t-under > .t-words li + li::before { content: " "; }
+  .t-under > .t-words :is(table, pre, hr, img) { display: none; }
+  /* The row under the options that fit: the last line of their frame, its words under theirs. */
+  .kit-options > [hidden] { display: none; }
+  .kit-options:has(+ .t-rest) { border-bottom: none; border-end-start-radius: 0; border-end-end-radius: 0; }
+  .kit-asked > .t-rest { margin-top: calc(var(--space-4) * -1); padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--space-6) + var(--space-4)); border: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-align: start; }
+  .kit-asked > .t-rest:hover { background: var(--float-hover); color: var(--ink); }
+  .entry.t-card.t-asks.t-form:has(> .kit-asked:is([data-all], [data-tall])) { height: auto; }
+  .entry.t-card.t-form > .kit-asked:is([data-all], [data-tall]), .entry.t-card.t-form > .kit-asked:is([data-all], [data-tall]) > .kit-options { flex: none; }
+  /* × goes at the press of Install and comes back with one that failed or was taken back; a member has none. Its room stays, so no key moves. */
+  .t-card:has(> .t-place[role="group"]:not([data-cx-closes])) > .t-mark, .t-page:has(> .t-place[role="group"]:not([data-cx-closes])) > .t-page-head > .t-mark { visibility: hidden; }
   .t-ended-words:is([data-ended="error"], [data-ended="balance"], [data-ended="balanceOff"]) { color: var(--bad); }
   .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */

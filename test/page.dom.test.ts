@@ -1956,3 +1956,80 @@ it("draws a title that ends in a colon without it, closed and open, and copies a
   await settle();
   expect(document.querySelector(".t-page-title")?.textContent).toBe("库存不足");
 });
+
+const INSTALL = (more = "", words = ""): string => `---\ntitle: "Install one of these?"\nasks: true\nquestions: ${JSON.stringify({ form: "comchatx.plugins/1", ask: "a1", title: "Install one of these?", packages: ["cx-review-lens"] })}\n${more}---\n${words}`;
+const ASKED_BY_TOOL = (words = "", more = ""): string => `---\ntitle: "Which supplier?"\nasks: true\nquestions: ${JSON.stringify({ form: "comchatx.options/1", ask: "a1", questions: ONE })}\n${more}---\n${words}`;
+const wholeOf = async (made: Board, file: string): Promise<HTMLElement> => {
+  const one = made.held.get(file)!;
+  made.tell("file", { path: `board/acct/inbox/${file}`, name: file, tab: "inbox", file, modified: one.modified, text: one.text });
+  await settle();
+  return document.querySelector<HTMLElement>(".t-page")!;
+};
+
+it("leaves the platform's install rows their place on a card that asks for an install, with cx's words over it, in the list, whole and done, and no box, form or move key", async () => {
+  const made = open({ "i.md": INSTALL("", "\nThey read reviews.\n"), "d.md": INSTALL("done: unanswered\ndoneAt: 2026-12-23T10:00:00.000Z\n") }, "zh");
+  await settle();
+  const card = cardOf("i.md"), place = card.querySelector<HTMLElement>(".t-place")!;
+  expect([place.dataset["cxLent"], place.hasAttribute("data-cx-lent-rows"), card.querySelector(".t-words")!.textContent, card.querySelector("textarea"), card.querySelector(".kit-asked"), card.querySelector(".t-move")]).toEqual(["i.md", true, "They read reviews.", null, null, null]);
+  made.tell("files", []);
+  await settle();
+  expect(cardOf("i.md").querySelector(".t-place")).toBe(place);
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  const done = document.querySelector<HTMLElement>(".t-done")!;
+  expect(done.querySelector(".t-when")!.textContent).toContain("未作答");
+  done.querySelector<HTMLButtonElement>(".t-open")!.click();
+  await settle();
+  expect(document.querySelector<HTMLElement>(".t-done .t-place")!.dataset["cxLent"]).toBe("d.md");
+  expect((await wholeOf(made, "i.md")).querySelectorAll(".t-place")).toHaveLength(1);
+});
+
+it("declines an install at × by the platform's own road and leaves its file to the package that asked, with no 撤销; one the road refuses stays and says so", async () => {
+  const answer = vi.fn(async () => undefined);
+  const made = open({ "i.md": INSTALL() }, "en", { answer });
+  await settle();
+  answer.mockRejectedValueOnce(new Error("offline"));
+  cardOf("i.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
+  await settle();
+  expect([cardOf("i.md").querySelector(".t-fail")!.textContent, made.board.write.mock.calls.filter(([file]) => file === "i.md")]).toEqual(["Your answer was not sent.", []]);
+  cardOf("i.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
+  await settle();
+  expect(answer.mock.calls).toEqual([[{ card: "i.md" }], [{ card: "i.md" }]]);
+  expect([document.querySelector(".t-card"), document.querySelector(".t-gone"), made.board.write.mock.calls.filter(([file]) => file === "i.md"), made.board.send.mock.calls]).toEqual([null, null, [], []]);
+});
+
+it("only puts an install away, with its 撤销, where nothing is asked on it any more", async () => {
+  const made = open({ "i.md": INSTALL() }, "en", { answer: vi.fn(async () => { throw new Error("no_question"); }) });
+  await settle();
+  cardOf("i.md").querySelector<HTMLButtonElement>(":scope > .t-mark")!.click();
+  await settle();
+  expect([made.held.get("i.md")!.text.includes("done: dismissed"), document.querySelector(".t-gone button")!.textContent]).toEqual([true, "Undo"]);
+});
+
+it("draws the words cx ended its turn with under the question it asked by a tool, in the list and whole, and none on a card cx wrote itself, whose words are on its own tab", async () => {
+  const made = open({ "t.md": ASKED_BY_TOOL("\nYiwu is **cheaper**.\n"), "n.md": ASKED_BY_TOOL(), "own.md": FORM(ONE) });
+  await settle();
+  expect(["t.md", "n.md", "own.md"].map((file) => cardOf(file).querySelector(".t-words")?.textContent)).toEqual(["Yiwu is **cheaper**.", undefined, undefined]);
+  const whole = await wholeOf(made, "t.md");
+  expect([whole.querySelector(".t-page-words")!.textContent, whole.classList.contains("t-once"), [...whole.querySelectorAll("h1")].map((one) => one.textContent)]).toEqual(["Yiwu is **cheaper**.", true, ["Which supplier?"]]);
+  expect((await wholeOf(made, "n.md")).querySelector(".t-page-words")).toBeNull();
+  expect((await wholeOf(made, "own.md")).querySelector(".t-page-words")!.textContent).toContain("Who ships it?");
+});
+
+it("copies what a card asks and its options, where nothing is written under it", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  open({ "n.md": ASKED_BY_TOOL() });
+  await settle();
+  cardOf("n.md").querySelector<HTMLButtonElement>(".t-copy")!.click();
+  await settle();
+  expect(copied).toEqual(["Which supplier?\n\nWhich supplier?\n- Yiwu A\n- Ningbo B"]);
+});
+
+it("says what a helper did about a card done, as the card holds it", async () => {
+  open({ "g.md": '---\ntitle: "The mug lost its Buy Box"\ndid: "Lowered to $25.70 and won it back at 16:00."\ndone: read\ndoneAt: 2026-12-23T10:00:00.000Z\n---\n' });
+  await settle();
+  document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
+  await settle();
+  expect(document.querySelector(".t-done .t-said")!.textContent).toBe("Lowered to $25.70 and won it back at 16:00.");
+});

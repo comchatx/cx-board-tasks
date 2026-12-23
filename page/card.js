@@ -32,8 +32,9 @@ window.cxInboxCard = (host) => {
     // The ✓ takes a card to 已处理, and is not called read: read is a card opened.
     tick: () => w("Mark as done", "完成"), tickIt: (title) => named(w("Mark as done", "标为完成"), title),
     undo: () => w("Undo", "撤销"), gone: (title) => named(w("Dismissed", "已忽略"), title),
-    how: { answered: () => w("Answered", "已回答"), read: () => w("Done", "已完成"), dismissed: () => w("Dismissed", "已忽略") },
+    how: { answered: () => w("Answered", "已回答"), read: () => w("Done", "已完成"), dismissed: () => w("Dismissed", "已忽略"), unanswered: () => W.unanswered() },
     at: (how, when) => w(`${how} · ${when}`, `${when} ${how}`),
+    rest: (n) => w(`View ${n} more`, `查看其余 ${n} 项`),
     items: (n) => w(`${n}`, `${n} 条`), you: () => w("You", "你"),
     unsent: () => w("Your answer was not sent.", "回答没有发出去。"),
     unkept: () => w("That did not go through. Try again.", "没有成功，请重试。"),
@@ -87,7 +88,7 @@ window.cxInboxCard = (host) => {
 
   // ---- A card, read from its file ----
   const ASKING = new Set(["proposal", "choice", "input"]);
-  const DONE = new Set(["read", "answered", "dismissed"]);
+  const DONE = new Set(["read", "answered", "dismissed", "unanswered"]);
   /** A front-matter value: a JSON-quoted string as written, a single-quoted one, or the bare text. */
   function value(raw) {
     const text = raw.trim();
@@ -133,6 +134,8 @@ window.cxInboxCard = (host) => {
     const written = Date.parse(keys.get("written") ?? "");
     const form = formOf(keys.get("questions"));
     const answers = json(keys.get("answers") ?? "");
+    // A card a tool of cx's asked with names its asking: the words under its head are the ones cx ended that turn with, and stand under the question.
+    const asking = json(keys.get("questions") ?? ""), lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
     // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
     const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
@@ -142,10 +145,11 @@ window.cxInboxCard = (host) => {
       file, modified, at: Number.isFinite(written) ? written : modified, text, title, titled, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
       // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
       asked, sent, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
-      asks: form !== undefined || keys.get("asks") === "true" || ASKING.has(keys.get("kind")),
+      asks: form !== undefined || lent || keys.get("asks") === "true" || ASKING.has(keys.get("kind")), lent, spelt, closing,
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
       from: keys.get("from") ?? "", // The package that wrote the card; none is cx with no plugin behind it
+      did: keys.get("did") ?? "",
     };
   }
   /**
@@ -262,21 +266,41 @@ window.cxInboxCard = (host) => {
     return true;
   }
   /**
-   * A card's options box, where its options are more than fit: it stops at the foot of the last option it holds whole, where one fits,
-   * and fades at its foot while there is more to scroll to (`t-cut`).
+   * a card's options, where they are more than its room holds: those that fit stand whole, a chosen one among them, and the row under them says
+   * how many wait. Its press opens them in place, the keyboard on the first that was hidden, and the card is as tall as they are until 收起. Measured at the
+   * card's own height each time, so a card that holds them all has no row. The kit draws the box anew at each choice; the element round it keeps `data-all`.
    */
   function fit(box) {
-    box.style.maxHeight = "";
-    const room = box.clientHeight;
-    if (box.scrollHeight > room + 1) {
-      const top = box.getBoundingClientRect().top - box.scrollTop;
-      const ends = [...box.children].map((one) => one.getBoundingClientRect().bottom - top).filter((end) => end <= room + 0.5);
-      if (ends.length > 0) box.style.maxHeight = `${Math.max(...ends)}px`;
+    const form = box.parentElement, rows = [...box.children], opened = form.dataset.all !== undefined, kept = form.querySelector(":scope > .t-rest");
+    box.dataset.fit = "1";
+    delete form.dataset.all;
+    delete form.dataset.tall;
+    for (const row of rows) row.hidden = false;
+    const room = box.offsetHeight + (kept?.offsetHeight ?? 0);
+    if (box.scrollHeight + box.offsetHeight - box.clientHeight <= room + 1) { kept?.remove(); return; }
+    const key = kept ?? h("button", { type: "button", class: "t-rest" });
+    if (kept === null) box.after(key);
+    const tall = new Map(rows.map((row) => [row, row.offsetHeight])), shown = new Set(rows.filter((row) => row.querySelector("input:checked") !== null));
+    let left = room - key.offsetHeight - [...shown].reduce((sum, row) => sum + tall.get(row), 0);
+    for (const row of rows) {
+      if (shown.has(row)) continue;
+      if (tall.get(row) > left && shown.size > 0) break;
+      shown.add(row);
+      left -= tall.get(row);
     }
-    more(box);
-    if (!box.dataset.fit) { box.dataset.fit = "1"; box.addEventListener("scroll", () => more(box), { passive: true }); }
+    const waiting = rows.filter((row) => !shown.has(row));
+    key.textContent = opened ? W.less() : W.rest(waiting.length);
+    key.setAttribute("aria-expanded", String(opened));
+    key.onclick = () => {
+      if (opened) delete form.dataset.all; else form.dataset.all = "";
+      fit(box);
+      if (opened) key.scrollIntoView({ block: "nearest" }); else waiting[0]?.querySelector("input")?.focus({ preventScroll: true });
+    };
+    if (opened) { form.dataset.all = ""; return; }
+    for (const row of waiting) row.hidden = true;
+    if (left < 0) form.dataset.tall = "";
   }
-  const more = (box) => box.classList.toggle("t-cut", box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+
   addEventListener("resize", () => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box); });
   // The kit draws a card's question anew at each choice, its options box a new one: each new box is fitted as it comes.
   new MutationObserver(() => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options:not([data-fit])")) fit(box); })
@@ -288,13 +312,17 @@ window.cxInboxCard = (host) => {
     S.unkept.delete(c.file);
     under(c.file);
     draw(); focusAfter(at + 1);
-    let kept = false;
-    try { kept = await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    let kept = false, told = false;
+    // An install is declined first, and the package that asked marks its card: here it only leaves. One that did not go stays, and says so.
+    S.failed.delete(c.file);
+    try { told = c.lent && await declined(c); }
+    catch { over(c.file); S.failed.add(c.file); draw(); document.getElementById(idOf(c.file))?.focus({ preventScroll: true }); return; }
+    if (told) moved(c, "dismissed"); else try { kept = await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
     over(c.file);
-    // 撤销 stands where the card stood, for a dismissal that was kept.
-    if (kept) S.gone.set(c.file, { title: c.title, at: waiting().filter((one) => before(one, c) < 0).length });
-    leave(c.file, kept ? W.said.dismissed() : undefined);
-    if (kept) document.querySelector(`[data-for="${CSS.escape(c.file)}"] button`)?.focus();
+    // 撤销 stands where the card stood, for a dismissal that was kept and that cx was not told of.
+    if (kept && !told) S.gone.set(c.file, { title: c.title, at: waiting().filter((one) => before(one, c) < 0).length });
+    leave(c.file, kept || told ? W.said.dismissed() : undefined);
+    if (kept && !told) document.querySelector(`[data-for="${CSS.escape(c.file)}"] button`)?.focus();
   }
 
   async function undo(file) {
@@ -342,8 +370,14 @@ window.cxInboxCard = (host) => {
   }
   /** 复制 puts the card's title and words on the clipboard and says 已复制 for a moment, to the eye and to a screen reader, as the chat's row does. */
   const COPIED_MS = 1500;
+  /** A card's words, copied and quoted: its title, and what is written under it; where nothing is, what it asks and each option. */
+  const said = (c) => {
+    const words = c.body.trim(), asked = words !== "" || c.form?.questions === undefined ? words
+      : c.form.questions.map((one) => [one.words, ...one.options.map((option) => `- ${option.name}${option.line === undefined ? "" : `: ${option.line}`}`)].join("\n")).join("\n\n");
+    return asked === "" ? c.titled : `${c.titled}\n\n${asked}`;
+  };
   async function copy(c) {
-    const text = `${c.titled}\n\n${c.body.trim()}`;
+    const text = said(c);
     try { await navigator.clipboard.writeText(text); } catch { return; } // a board that does not let the page write the clipboard: no tick, nothing said
     S.copied = c.file;
     draw(); sayIt(W.copied());
@@ -400,7 +434,7 @@ window.cxInboxCard = (host) => {
     const box = on && document.getElementById(idOf(c.file));
     if (!box) return;
     const mark = box.querySelector(".t-level");
-    const tip = h("div", { class: "t-tip", "aria-hidden": "true" }, W.levelWords[c.level - 1]());
+    const tip = h("div", { class: "t-tip", "data-cx-over": "", "aria-hidden": "true" }, W.levelWords[c.level - 1]());
     box.append(tip);
     // The mark stands in the line under the title, which holds the level's menu; the small card is placed from where both are drawn.
     const at = mark.getBoundingClientRect(), edge = box.getBoundingClientRect();
@@ -426,7 +460,7 @@ window.cxInboxCard = (host) => {
     const name = W.way("in", "level");
     const item = (k) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(c.level === k), onclick: () => { S.levels = undefined; void relevel(c, k); } },
       h("span", { class: "t-ticked" }, c.level === k && icon(...GLYPH.tick)), bars(k), h("span", {}, W.levelWords[k - 1]()));
-    return h("div", { class: "t-menu t-levels", role: "menu", id: `${idOf(c.file)}-levels`, "aria-label": name,
+    return h("div", { class: "t-menu t-levels", "data-cx-over": "", role: "menu", id: `${idOf(c.file)}-levels`, "aria-label": name,
       onkeydown: (event) => {
         const all = [...event.currentTarget.querySelectorAll("button")], at = all.indexOf(document.activeElement);
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); shutLevels(c); }
@@ -444,7 +478,7 @@ window.cxInboxCard = (host) => {
   const quotes = () => board.context?.quote === true;
   function quoteMark(c) {
     if (!quotes()) return undefined;
-    const text = `${c.titled}\n\n${c.body.trim()}`;
+    const text = said(c);
     return h("button", { type: "button", class: "t-mark t-quote", title: W.quote(), "aria-label": named(W.quote(), c.title),
       onclick: () => void board.quote({ text, card: c.file, title: c.title, whole: true }).catch(() => {}) }, icon(...GLYPH.quote));
   }
@@ -452,7 +486,7 @@ window.cxInboxCard = (host) => {
   /** The move key, on one's own board when one is in an organisation and the board can call the package's command: the organisation's mark. */
   const moves = () => board.context?.board === "own" && typeof board.context?.organization?.letter === "string" && typeof board.command === "function";
   function moveMark(c) {
-    if (!moves()) return undefined;
+    if (!moves() || c.lent) return undefined;
     return h("button", { type: "button", class: "t-mark t-move", title: W.move(), "aria-label": named(W.move(), c.title), disabled: S.busy.has(c.file), onclick: () => void moveOut(c) },
       h("span", { class: "t-org", "aria-hidden": "true" }, h("span", {}, board.context.organization.letter)));
   }
@@ -516,13 +550,30 @@ window.cxInboxCard = (host) => {
   const keysOf = (c) => ["stopped", "error", "balance", "balanceOff"].includes(c.ended) && mayRetry() && h("div", { class: "t-keys" }, h("button", { type: "button", "aria-label": W.retryIt(c.title), disabled: S.busy.has(c.file), onclick: () => void retry(c) }, W.retry()));
 
   /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
+  /** The place a card leaves for the platform's own install rows, one element a card for as long as the page lives: the height the platform gave it stays across a draw. */
+  const places = new Map();
+  const placeOf = (c) => places.get(c.file) ?? places.set(c.file, h("div", { class: "t-place", "data-cx-lent": c.file, "data-cx-lent-rows": "" })).get(c.file);
+  /** Whether the card's title is its one question: the whole card then says it once, its level and its time under it. */
+  const once = (c) => (c.form.form === "comchatx.confirm/1" ? c.form.title === c.title : c.form.questions.length === 1 && c.form.questions[0].words === c.title);
+  /** What was chosen on a card of one question, for the whole card, whose title is that question. */
+  const chosen = (c) => (c.answers.form === "comchatx.confirm/1" ? (c.answers.confirmed ? W.asked().yes : W.asked().no) : told(c.answers.answers[0]));
+  /**
+   * × on a card that asks for an install declines it by the platform's own road, which tells cx. False where nothing is asked on the card
+   * any more (its conversation is gone): it is then only put away, as any other card.
+   */
+  async function declined(c) {
+    if (typeof board.answer !== "function") return false;
+    try { await board.answer({ card: c.file }); return true; }
+    catch (error) { if (error?.message === "no_question") return false; throw error; }
+  }
   function card(c) {
     if (c.form !== undefined) {
+      if (c.closing) askWords(c);
       let asked = S.asking.get(c.file);
       if (asked === undefined || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
-      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
+      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, c.closing && drawnOf(c), S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
     }
-    askWords(c);
+    if (!c.lent || c.closing) askWords(c);
     return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey(), mayRetry()].join("|"), () => cardOf(c));
   }
   function cardOf(c) {
@@ -531,12 +582,12 @@ window.cxInboxCard = (host) => {
     // No 展开 — the card keeps its size, and the whole card is one press away on its own tab.
     // A card whose body shows no words closed (a table, code or a picture alone, or none) draws no box for them: its title and day, as a card with no answer.
     const bare = c.ended === undefined && !c.asks && previewOf(c.body) === "";
-    const words = !bare && wordsOf(c, { class: "t-words entry-body", dir: "auto" });
-    const box = c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
+    const words = c.lent ? [c.closing && wordsOf(c, { class: "t-words entry-body", dir: "auto" }), placeOf(c)] : !bare && wordsOf(c, { class: "t-words entry-body", dir: "auto" });
+    const box = c.asks && !c.lent && fieldOf(c.file), field = box && box.querySelector("textarea");
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); if (failed) field.setAttribute("aria-describedby", `${id}-fail`); else field.removeAttribute("aria-describedby"); }
     // An asking card's × comes after its answer and Send, so Tab meets them first; it is drawn at the card's corner all the same.
     const qs = c.lines.length > 0;
-    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}${c.ended ? " t-ended" : ""}${bare ? " t-bare" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}${c.ended ? " t-ended" : ""}${bare ? " t-bare" : ""}${c.lent ? " t-lent" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
       qs && questionsOf(c),
       h("div", { class: "t-head" },
         h("h3", { class: "entry-title" }, nameOf(c)),
@@ -567,7 +618,8 @@ window.cxInboxCard = (host) => {
   let askings = 0;
   function asking(c, sent, alone = false) {
     const under = meta(c);
-    const element = Kit.questions({ form: c.form, words: W.asked(), under, answer: (value) => {
+    const holder = c.closing && !alone ? h("div", { class: "t-under" }, under, wordsOf(c, { class: "t-words entry-body", dir: "auto" })) : under;
+    const element = Kit.questions({ form: c.form, words: W.asked(), under: alone && once(c) ? undefined : holder, answer: (value) => {
       const now = S.cards.get(c.file) ?? c;
       if (value.answers !== undefined && value.answers.every((one) => one === null)) { void dismiss(now); return; }
       void answer(now, answerWords(now.form, value), value);
@@ -589,9 +641,9 @@ window.cxInboxCard = (host) => {
     // On the card's own tab the card's title is the page's heading, so the question keeps the kit's own words.
     if (!alone) {
       titled();
-      new MutationObserver((changes) => { if (changes.some((one) => one.target === element)) titled(); }).observe(element, { childList: true });
+      new MutationObserver((changes) => { if (changes.some((one) => [...one.addedNodes].some((node) => node.classList?.contains("entry-title")))) titled(); }).observe(element, { childList: true });
     }
-    return { form: JSON.stringify(c.form), lang: Kit.lang, modified: c.modified, under, element, titled: alone ? () => {} : titled, alone, n: ++askings };
+    return { form: JSON.stringify(c.form), lang: Kit.lang, modified: c.modified, under, holder, element, titled: alone ? () => {} : titled, alone, n: ++askings };
   }
   function askingCard(c) {
     const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file);
@@ -599,9 +651,10 @@ window.cxInboxCard = (host) => {
     // One element for as long as the card's questions are the same in one language: a rewrite of its words alone keeps it, and its time.
     if (asked === undefined || asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
     else { asked.under.replaceChildren(...meta(c).childNodes); asked.modified = c.modified; }
+    if (c.closing) asked.holder.replaceChildren(asked.under, wordsOf(c, { class: "t-words entry-body", dir: "auto" }));
     asked.titled();
     const qs = c.lines.length > 0;
-    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${c.closing ? " t-closing" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
       qs && questionsOf(c), asked.element, moveMark(c), quoteMark(c), copyMark(c),
       (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
       markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
@@ -659,14 +712,15 @@ window.cxInboxCard = (host) => {
       if (asked === undefined || !asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c, undefined, true));
       else asked.under.replaceChildren(...meta(c).childNodes);
       // The whole card: its title and its words, and its question under them.
-      return h("article", { class: "t-page t-asks t-form t-card", id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+      return h("article", { class: `t-page t-asks t-form t-card${once(c) ? " t-once" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+        c.closing && questionsOf(c),
         h("div", { class: "t-page-head" },
           h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
           markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
-        wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
+        once(c) && asked.under, (!c.spelt || c.closing) && wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
         asked.element, fail);
     }
-    const box = open && c.asks && fieldOf(c.file), field = box && box.querySelector("textarea");
+    const box = open && c.asks && !c.lent && fieldOf(c.file), field = box && box.querySelector("textarea");
     if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); }
     const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt))));
     return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
@@ -675,18 +729,19 @@ window.cxInboxCard = (host) => {
         h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
         open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
-      c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
+      c.lent ? [c.closing && wordsOf(c, { class: "t-page-words", dir: "auto" }, true), placeOf(c)] : c.spelt && !c.closing ? false : c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
       open && keysOf(c),
-      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
+      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c.answers !== undefined && once(c) ? { ...c, answer: chosen(c) } : c)),
+      !open && c.did !== "" && h("p", { class: "t-yours", dir: "auto" }, c.did),
       box, fail,
-      !open && c.done === "dismissed" && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
+      !open && c.done === "dismissed" && !c.lent && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
   }
   /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   return {
     words: W, tip: () => tipFor,
-    GLYPH, aloneOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
+    GLYPH, aloneOf, placeOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
     moved, questionsOf, quiet, readCard, showTip, told, w, who, whoKey, wordsOf, zh
   };
 };
