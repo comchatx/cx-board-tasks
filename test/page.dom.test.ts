@@ -1843,9 +1843,8 @@ it("draws an answer's card with its first sentence as the title and every word o
   await settle();
   await settle();
   for (const [n, one] of SAID.entries()) {
-    // An answer of code alone shows no words closed, and the closed card draws no box for them; the open card draws the code.
-    const closed = one.asked === undefined ? shown(cardOf(fileOf(n)), ".t-words") : cardOf(fileOf(n)).querySelector(".t-words");
-    expect([cardOf(fileOf(n)).querySelector(".entry-title")!.textContent, closed], one.answer).toEqual([one.title, one.asked === undefined ? one.shown : null]);
+    // Of an answer of code alone the closed card shows one line; the open card draws the whole.
+    expect([cardOf(fileOf(n)).querySelector(".entry-title")!.textContent, shown(cardOf(fileOf(n)), ".t-words").trim()], one.answer).toEqual([one.title, one.shown.trim()]);
   }
   expect([...cardOf(fileOf(0)).querySelectorAll(".t-words a")].map((one) => one.getAttribute("href"))).toEqual(["https://www.amazon.com/dp/B0EXAMPLE1"]);
   for (const n of [0, 7, 11]) {
@@ -1911,7 +1910,7 @@ it("gives a title cut at two lines its whole words as its tip, as ComChatX's His
   height.mockRestore();
 });
 
-it("draws no box under a closed card's title where its words show nothing closed: a table, code or a picture alone, or none", async () => {
+it("draws no box under a closed card's title where its words show nothing closed: a table or a picture alone, or none", async () => {
   const table = "| 站点 | 币种 |\n| --- | --- |\n| 美国 | 美元（USD） |";
   const asked = "列一个三行两列的表：站点和币种，美国、加拿大、英国";
   const files = {
@@ -1927,7 +1926,7 @@ it("draws no box under a closed card's title where its words show nothing closed
   await settle();
   await settle();
   const drawn = Object.keys(files).map((file) => [file, cardOf(file).classList.contains("t-bare"), cardOf(file).querySelector(":scope > .t-words") !== null]);
-  expect(drawn).toEqual([["table.md", true, false], ["bars.md", true, false], ["code.md", true, false], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
+  expect(drawn).toEqual([["table.md", true, false], ["bars.md", true, false], ["code.md", false, true], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
   // Its title and the line under it stay, as on a card with no answer.
   expect([cardOf("table.md").querySelector(".entry-title")!.textContent, cardOf("table.md").querySelector(".t-meta") !== null, cardOf("table.md").querySelectorAll(".t-q").length]).toEqual([asked, true, 0]);
 });
@@ -2064,4 +2063,29 @@ it("looks again a second later for a card it could not read, and then counts wit
   const reads = made.board.read.mock.calls.filter(([file]) => file === "bad.md").length;
   await new Promise((done) => setTimeout(done, 1_300));
   expect([reads, made.board.read.mock.calls.filter(([file]) => file === "bad.md").length]).toEqual([2, 2]);
+});
+
+const drawnAs = (html: Readonly<Record<string, string>>) => ({ markdown: vi.fn(async (text: string) => Object.entries(html).find(([held]) => text.includes(held))![1]) });
+const closed = (file: string): string => cardOf(file).querySelector(".t-words")!.innerHTML.replace(/ dir="auto"/g, "");
+
+it("shows a block of one line on the closed card as code in the line, the space before it outside, the heading above it and the words after it", async () => {
+  open({ "a.md": "---\ntitle: Done\n---\n\n## date -u\n\n```\nWed Dec 23 13:30:26 UTC 2026\n```\n\nThat is all.\n" }, "en",
+    drawnAs({ "date -u": "<h2>date -u</h2><pre><code>Wed Dec 23 13:30:26 UTC 2026\n</code></pre><p>That is all.</p>" }));
+  await settle();
+  expect(closed("a.md")).toBe("<h2>date -u</h2><p> <code>Wed Dec 23 13:30:26 UTC 2026</code></p><p>That is all.</p>");
+});
+
+it("shows of a longer block the first line with a letter or a figure in it and that there is more, under a question too, and nothing of one with neither; the open card keeps the whole", async () => {
+  const block = "<pre><code>{\n  \"sku\": 6,\n  \"left\": 13\n}\n</code></pre>", asks = { form: "comchatx.options/1", ask: "a1", questions: [{ words: "Send it?", options: [{ name: "Yes" }, { name: "No" }] }] };
+  const made = open({
+    "a.md": "---\ntitle: Stock\n---\n\nWritten:\n\n```json\n{\n  \"sku\": 6\n}\n```\n",
+    "b.md": `---\ntitle: "Send it?"\nasks: true\nquestions: ${JSON.stringify(asks)}\n---\n\nIt says:\n\n\`\`\`json\n{\n\`\`\`\n`,
+    "c.md": "---\ntitle: Rule\n---\n\n```\n-----\n```\n",
+  }, "en", drawnAs({ "Written": `<p>Written:</p>${block}`, "It says": `<p>It says:</p>${block}`, "-----": "<pre><code>-----\n</code></pre>" }));
+  await settle();
+  const line = "<p> <code>\"sku\": 6, …</code></p>";
+  expect([closed("a.md"), closed("b.md"), cardOf("b.md").querySelector(".t-under > .t-words") !== null, cardOf("c.md").classList.contains("t-bare")]).toEqual([`<p>Written:</p>${line}`, `<p>It says:</p>${line}`, true, true]);
+  made.tell("file", { file: "a.md", modified: made.held.get("a.md")!.modified, text: made.held.get("a.md")!.text });
+  await settle();
+  expect(document.querySelector(".t-page-words pre")?.textContent).toBe("{\n  \"sku\": 6,\n  \"left\": 13\n}\n");
 });

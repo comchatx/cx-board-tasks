@@ -393,12 +393,19 @@ window.cxInboxCard = (host) => {
    * again a second later. At most `DRAWING` are out at once, the rest asked as those end, so the frame's 32 asks out keep room for the
    * tab's reads, the icon's count and the seller's presses.
    */
+  /** What a closed card shows of a code block: its first line with a letter or a figure in it, and that there is more. */
+  const codeLine = (text) => {
+    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== ""), first = lines.find((line) => /[\p{L}\p{N}]/u.test(line));
+    return first === undefined ? "" : `${first.trim()}${lines.length > 1 ? " …" : ""}`;
+  };
   function wordsOf(c, attrs, whole = false) {
     const drawn = S.drawn.get(c.file);
     if (drawn?.modified === c.modified && drawn.html !== null) {
       const rules = whole ? "markdown-body" : "markdown";
       const box = h("div", { ...attrs, class: `${attrs.class ?? ""} ${rules}`.trim() });
       box.innerHTML = drawn.html;
+      // The space before the line stands outside its ground.
+      if (/\bt-words\b/.test(attrs.class)) for (const block of box.querySelectorAll("pre")) { const line = codeLine(block.textContent); if (line === "") block.remove(); else block.replaceWith(h("p", {}, " ", h("code", {}, line))); }
       return box;
     }
     askWords(c);
@@ -682,7 +689,7 @@ window.cxInboxCard = (host) => {
   /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
   const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
   /**
-   * The words a closed card shows of its body: none of a table, code, a rule or a picture, which wait for the open card, nor of a heading
+   * The words a closed card shows of its body: of code its line, and none of a table, a rule or a picture, which wait for the open card, nor of a heading
    * that stands right before one of those, as the card's rules hide them. Read from the body as written, so it holds before its drawing comes.
    */
   function previewOf(body) {
@@ -691,16 +698,16 @@ window.cxInboxCard = (host) => {
     let fence, table = false, blank = true;
     for (let at = 0; at < lines.length; at++) {
       const line = lines[at], mark = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-      if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; continue; }
-      if (mark !== undefined) { fence = mark; kept.push(null); continue; }
+      if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; else kept.push(codeLine(line)); continue; }
+      if (mark !== undefined) { fence = mark; continue; }
       const empty = line.trim() === "";
-      if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(null); continue; }
+      if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(codeLine(line)); continue; }
       blank = empty;
       if (line.includes("|") && (table || /^[ \t]*\|.*\|[ \t]*$/.test(line) || (under.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-")))) { table = true; kept.push(null); continue; }
       table = false;
       kept.push(/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line) ? null : line.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
     }
-    // A heading with nothing but a blank between it and a table, code or a rule is hidden with it.
+    // A heading with nothing but a blank between it and a table or a rule is hidden with it.
     const out = kept.filter((line, at) => line !== null && !(/^[ \t]*#{1,6}[ \t]/.test(line) && kept.slice(at + 1).find((one) => one === null || one.trim() !== "") === null));
     return flat(out.join("\n"));
   }

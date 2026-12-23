@@ -6,6 +6,10 @@
 - A card that asks for an install stands in the Inbox, with the platform's own rows, and goes to 已处理 / Done once a plugin is installed.
 - A card whose options do not all fit says how many more there are, 「查看其余 N 项」 / View N more, and opens them in place.
 - A question is said once on its card's own tab, and a card opened from the chat comes with its column's heading whole over it.
+- A closed card shows the first line of a code block, as inline code, with 「…」 where the block has more. Until now it left the block out.
+- An answer to a message sent while cx was asking is a card of its own, and cx's words are written only where the asking they belong to still stands.
+- The tab's count is written only once every card is read; a card that cannot be read is tried once more a second later and then left out.
+- A plugin whose first card comes while the page is open is named at once.
 - A card that tells is as tall as its words, up to the height it had. A plugin's name and mark are what the installed plugin says now.
 - A card's own code and styles are `page/card.js` and `page/card.css`, taken into the page by `node scripts/fill-card.mjs`.
 
