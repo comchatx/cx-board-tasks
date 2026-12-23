@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0
+## 0.11.0-next.0
 
 - Where cx asks on a card in the Inbox with `ask_user_question`, `propose` or `suggest_plugins`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. Where it asks nothing, each answer leaves a card, as before.
 - A card that asks for an install stands in the Inbox, with the platform's own rows, and goes to 已处理 / Done once a plugin is installed.
