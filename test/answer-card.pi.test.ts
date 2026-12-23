@@ -25,14 +25,25 @@ beforeEach(() => {
 });
 afterEach(() => { rmSync(cwd, { recursive: true, force: true }); });
 
+/** A tool that asks the seller on a card of its own, as cx-ask-user-question's do; `gone` takes the card away again before cx speaks. */
+const ASKED = '---\ntitle: "How should it ship?"\nasks: true\nquestions: {"form":"comchatx.options/1"}\n---\n';
+const asker = (pi: ExtensionAPI): void => pi.registerTool({
+  name: "ask", label: "Ask", description: "Asks", parameters: { type: "object", properties: { file: { type: "string" }, gone: { type: "boolean" } }, required: ["file"] } as never,
+  async execute(_call, params) {
+    const { file, gone } = params as { file: string; gone?: boolean };
+    mkdirSync(join(file, ".."), { recursive: true });
+    if (gone !== true) writeFileSync(file, ASKED);
+    return { content: [{ type: "text", text: "Asked." }], details: { ask: "a1", file } };
+  },
+});
 async function session() {
   const agentDir = join(cwd, ".agent");
-  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); }] } as never);
+  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); asker(pi); }] } as never);
   await resourceLoader.reload();
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
   await modelRuntime.setRuntimeApiKey(faux.getModel().provider, "stand-in");
-  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "read", "edit", "write"], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
+  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "read", "edit", "write", "ask"], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
   return session;
 }
 const cards = (): readonly string[] => { try { return readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")).sort(); } catch { return []; } };
@@ -204,6 +215,51 @@ it("on pi, a message the seller queued while cx answered settles with the first:
     await pi.waitForIdle();
     expect(cards()).toEqual(["---\nasked: [\"how many blue?\",\"and the red one?\"]\ntitle: \"12 red.\"\n---\n"]);
     expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[]).map(([target]) => target)).toEqual(["assistant stop"]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, the words cx ends a run with stand on the card it asked with, with what the seller asked, and leave no second card; the answer's entry names that card", async () => {
+  const pi = await session();
+  const ask = (...files: readonly string[]) => fauxAssistantMessage(files.map((file) => fauxToolCall("ask", { file })), { stopReason: "toolUse" });
+  const said = (asked: string, words: string): string => `${ASKED.slice(0, -4)}asked: ["${asked}"]\n---\n\n${words}\n`;
+  const read = (file: string): string => readFileSync(file, "utf8");
+  try {
+    const one = join(inbox, "one.md"), two = join(inbox, "two.md"), three = join(inbox, "three.md");
+    faux.setResponses([ask(one), fauxAssistantMessage([fauxText("## Sea or air\n\nSea saves **$400**.")])]);
+    await pi.prompt("ship the lot");
+    expect(cards()).toEqual([said("ship the lot", "## Sea or air\n\nSea saves **$400**.")]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([["assistant stop", "card:inbox/one.md"]]);
+    // Two asked at once: the words stand on the later, once.
+    faux.setResponses([ask(two, three), fauxAssistantMessage([fauxText("Two things.")])]);
+    await pi.prompt("and these");
+    expect([read(two), read(three), cards().length]).toEqual([ASKED, said("and these", "Two things."), 3]);
+    // The next run asked nothing: its words are a card of their own.
+    faux.setResponses([fauxAssistantMessage([fauxText("Noted.")])]);
+    await pi.prompt("thanks");
+    expect([read(three), cards().length]).toEqual([said("and these", "Two things."), 4]);
+    // A scheduled run's question says it is the scheduled run's, as every card of its does.
+    const four = join(inbox, "four.md");
+    faux.setResponses([ask(four), fauxAssistantMessage([fauxText("Low.")])]);
+    await pi.sendCustomMessage({ customType: "cx-schedule.run", content: "Check the stock.", display: true }, { triggerTurn: true });
+    await pi.waitForIdle();
+    expect([read(four), cards().length]).toEqual([`---\nfrom: "@comchatx/cx-schedule"\n${ASKED.slice(4)}\nLow.\n`, 5]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, the words are a card of their own where the card asked with stands on another tab, or is gone", async () => {
+  const pi = await session();
+  try {
+    const other = join(cwd, "board", "acct-1", "buybox", "a.md");
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("ask", { file: other })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Elsewhere.")])]);
+    await pi.prompt("one");
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("ask", { file: join(inbox, "x.md"), gone: true })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Gone.")])]);
+    await pi.prompt("two");
+    expect(readFileSync(other, "utf8")).toBe(ASKED);
+    expect(cards()).toEqual(['---\nasked: ["one"]\ntitle: "Elsewhere."\n---\n', '---\nasked: ["two"]\ntitle: "Gone."\n---\n']);
   } finally {
     pi.dispose();
   }
