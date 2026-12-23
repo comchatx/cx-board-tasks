@@ -34,6 +34,7 @@ window.cxInboxCard = (host) => {
     undo: () => w("Undo", "撤销"), gone: (title) => named(w("Dismissed", "已忽略"), title),
     how: { answered: () => w("Answered", "已回答"), read: () => w("Done", "已完成"), dismissed: () => w("Dismissed", "已忽略"), unanswered: () => W.unanswered() },
     at: (how, when) => w(`${how} · ${when}`, `${when} ${how}`),
+    more: () => w("Show", "展开"), less: () => w("Show less", "收起"),
     rest: (n) => w(`View ${n} more`, `查看其余 ${n} 项`),
     items: (n) => w(`${n}`, `${n} 条`), you: () => w("You", "你"),
     unsent: () => w("Your answer was not sent.", "回答没有发出去。"),
@@ -278,7 +279,7 @@ window.cxInboxCard = (host) => {
     for (const row of rows) row.hidden = false;
     const room = box.offsetHeight + (kept?.offsetHeight ?? 0);
     if (box.scrollHeight + box.offsetHeight - box.clientHeight <= room + 1) { kept?.remove(); return; }
-    const key = kept ?? h("button", { type: "button", class: "t-rest" });
+    const key = kept ?? h("button", { type: "button", class: "t-rest" }, W.rest(rows.length));
     if (kept === null) box.after(key);
     const tall = new Map(rows.map((row) => [row, row.offsetHeight])), shown = new Set(rows.filter((row) => row.querySelector("input:checked") !== null));
     let left = room - key.offsetHeight - [...shown].reduce((sum, row) => sum + tall.get(row), 0);

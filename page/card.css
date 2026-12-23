@@ -60,8 +60,8 @@
   .entry.t-card { --t-line: calc(var(--size-body) * var(--leading-body)); --t-title: calc(var(--size-lead) * var(--leading-tight));
     --t-box: calc(2.8rem + 2 * var(--space-3) + 2px + var(--size-small) * var(--leading-small) + 2 * var(--space-2) + 2px);
     --t-rest: calc(2 * var(--space-6) + 2px + 2 * var(--t-title) + var(--space-2) + var(--space-7) + var(--space-5));
-    display: flex; flex-direction: column; height: calc(var(--t-rest) + 3 * var(--t-line)); padding: var(--space-6); }
-  .entry.t-card.t-asks { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box)); }
+    display: flex; flex-direction: column; max-height: calc(var(--t-rest) + 3 * var(--t-line)); padding: var(--space-6); }
+  .entry.t-card.t-asks { max-height: none; height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box)); }
   .entry.t-card > * { flex: none; }
   .entry.t-card > * + *:not([hidden]) { margin-top: var(--space-5); }
   .entry.t-card > .t-meta { margin-top: var(--space-2); }
@@ -155,8 +155,8 @@
   .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }
-  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
-  .entry.t-card.t-asks.t-asked-on { height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
+  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); max-height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
+  .entry.t-card.t-asks.t-asked-on { max-height: none; height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
   /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
      where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */
   .entry.t-card.t-ended { height: auto; }
@@ -176,7 +176,7 @@
   .t-page.t-once > .kit-asked > .entry-title + * { margin-top: 0; }
   /* cx's closing words on a question's card stand where a confirm's own message does, and the card is taller by their two lines, so its options
      keep the room they have. The preview's rules are the ones `.t-card > .t-words` has. */
-  .entry.t-card.t-asks.t-form.t-closing { height: calc(var(--t-rest) + 4 * var(--t-line) + 2 * var(--space-5) + var(--t-box)); }
+  .entry.t-card.t-asks.t-form.t-closing { height: calc(var(--t-rest) + 4 * var(--t-line) + 2 * var(--space-5) + var(--t-box) + var(--t-qh, 0px)); }
   .t-form > .kit-asked > .entry-title + .t-under { margin-top: calc(var(--space-1) - var(--space-4)); }
   .t-under > .t-words { margin: var(--space-5) 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .t-under > .t-words :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote) { display: inline; margin: 0; padding: 0; border: none; color: inherit; font-size: inherit; line-height: inherit; }

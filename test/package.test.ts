@@ -80,3 +80,9 @@ it("the Inbox's page takes page/card.js and page/card.css in whole at their mark
   const page = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
   for (const file of ["card.css", "card.js"]) expect(filled(page, file, readFileSync(join(ROOT, "page", file), "utf8")) === page, `${file}: run node scripts/fill-card.mjs`).toBe(true);
 });
+
+it("holds in page/card.js every word the card says", () => {
+  const card = readFileSync(join(ROOT, "page", "card.js"), "utf8"), words = card.slice(card.indexOf("  const W = {"), card.indexOf("\n  };", card.indexOf("  const W = {")));
+  const said = [...new Set([...card.matchAll(/(?<![\w$.])W\.(\w+)/g)].map((one) => one[1]!))];
+  expect(said.filter((name) => !new RegExp(`(?<![\\w.])${name}:`).test(words))).toEqual([]);
+});

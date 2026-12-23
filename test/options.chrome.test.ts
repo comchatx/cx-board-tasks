@@ -48,37 +48,43 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise((done) => server.close(done)); });
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-/** The options box as drawn: its height, whether it fades, the card's height, and how far under the box's foot the nearest option's foot lies. */
+/** The options as drawn: how many stand and how many wait, the row under them, the card's height, whether the box scrolls, and which are chosen. */
 const read = `(() => {
-  const box = document.querySelector(".t-card .kit-options"), card = document.querySelector(".t-card");
-  const foot = box.getBoundingClientRect().bottom;
-  const ends = [...box.children].map((one) => one.getBoundingClientRect().bottom);
-  return { more: box.classList.contains("t-cut"), card: Math.round(card.getBoundingClientRect().height), whole: Math.min(...ends.map((end) => Math.abs(end - foot))) < 1, scrolls: box.scrollHeight > box.clientHeight + 1 };
+  const card = document.querySelector(".t-card"), box = card.querySelector(".kit-options"), rows = [...box.children], key = card.querySelector(".t-rest");
+  return { shown: rows.filter((one) => one.offsetHeight > 0).length, of: rows.length, says: key?.textContent ?? null, open: key?.getAttribute("aria-expanded") ?? null, card: Math.round(card.getBoundingClientRect().height),
+    scrolls: box.scrollHeight > box.clientHeight + 1, chosen: rows.map((one, at) => (one.querySelector("input:checked") && one.offsetHeight > 0 ? at : -1)).filter((at) => at >= 0), at: rows.findIndex((one) => one.contains(document.activeElement)) };
 })()`;
+type Seen = { shown: number; of: number; says: string | null; open: string | null; card: number; scrolls: boolean; chosen: number[]; at: number };
 
 for (const width of [384, 288]) {
-  it.skipIf(at === undefined)(`fades the options box's foot only while more options lie under it, the box stopping at a whole option, the card's height kept, at ${String(width)} px`, async () => {
-    const browser = await chrome(at!, width, 800);
-    try {
-      const seen: Record<number, unknown> = {};
-      for (const n of [2, 3, 5]) {
-        await browser.open(`${address}?n=${String(n)}`);
-        await pause(800);
-        seen[n] = await browser.evaluate(read);
-      }
-      // Five options are more than a card that asks holds at either width; two fit.
-      expect(seen[5]).toEqual({ more: true, card: (seen[2] as { card: number }).card, whole: true, scrolls: true });
-      expect(seen[2]).toMatchObject({ more: false, scrolls: false });
-      // An option chosen by the pointer: the kit draws the question anew, and its new box stops and fades as the one before did.
-      const first = await browser.evaluate<{ x: number; y: number }>(`(() => { const one = document.querySelector(".t-card .kit-options .kit-option").getBoundingClientRect(); return { x: one.left + 24, y: one.top + one.height / 2 }; })()`);
-      await browser.press(first.x, first.y);
+  it.skipIf(at === undefined)(`shows the options that fit whole and says how many wait, opens them in place and folds them again with the chosen one left out, at ${String(width)} px`, async () => {
+    const browser = await chrome(at!, width, 1200);
+    const press = async (selector: string): Promise<void> => {
+      const where = await browser.evaluate<{ x: number; y: number }>(`(() => { const one = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: one.left + 24, y: one.top + one.height / 2 }; })()`);
+      await browser.press(where.x, where.y);
       await pause(300);
-      expect(await browser.evaluate<boolean>(`document.querySelector(".t-card .kit-options input").checked`)).toBe(true);
-      expect(await browser.evaluate(read)).toEqual(seen[5]);
-      // Scrolled to its end, the box no longer fades.
-      await browser.evaluate(`(() => { const box = document.querySelector(".t-card .kit-options"); box.scrollTop = box.scrollHeight; box.dispatchEvent(new Event("scroll")); return 1; })()`);
-      await pause(200);
-      expect(await browser.evaluate<boolean>(`document.querySelector(".t-card .kit-options").classList.contains("t-cut")`)).toBe(false);
+    };
+    try {
+      await browser.open(`${address}?n=2&lang=zh`);
+      await pause(800);
+      const two = await browser.evaluate<Seen>(read);
+      expect(two).toMatchObject({ shown: 3, says: null, scrolls: false });
+      await browser.open(`${address}?n=5&lang=zh`);
+      await pause(800);
+      const shut = await browser.evaluate<Seen>(read);
+      expect(shut).toMatchObject({ of: 6, says: `查看其余 ${6 - shut.shown} 项`, open: "false", card: two.card, scrolls: false });
+      expect(shut.shown).toBeGreaterThan(0);
+      await press(".t-rest");
+      const open = await browser.evaluate<Seen>(read);
+      expect(open).toMatchObject({ shown: 6, says: "收起", open: "true", at: shut.shown, scrolls: false });
+      expect(open.card).toBeGreaterThan(shut.card);
+      // The kit draws the question anew at a choice: the options stay open, and folded the chosen one stays in sight.
+      await press(".t-card .kit-option:nth-child(5)");
+      expect(await browser.evaluate<Seen>(read)).toMatchObject({ shown: 6, chosen: [4] });
+      await press(".t-rest");
+      const folded = await browser.evaluate<Seen>(read);
+      expect(folded).toMatchObject({ chosen: [4], open: "false", card: two.card });
+      expect(folded.shown).toBeLessThan(6);
     } finally { await browser.close(); }
   }, 60_000);
 }
