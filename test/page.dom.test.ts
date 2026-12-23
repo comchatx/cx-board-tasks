@@ -2033,3 +2033,35 @@ it("says what a helper did about a card done, as the card holds it", async () =>
   await settle();
   expect(document.querySelector(".t-done .t-said")!.textContent).toBe("Lowered to $25.70 and won it back at 16:00.");
 });
+
+it("says no count while a read is out, nor after one that left a card unread, and says it once every card is read", async () => {
+  const made = open({ "a.md": TELL });
+  await settle();
+  const read = made.board.read.getMockImplementation()!, g = gate();
+  made.board.read.mockImplementation(async (file) => { if (file === "c.md") { await g.promise; throw new Error("unreadable"); } return await read(file); });
+  made.add("b.md", ASK);
+  made.add("c.md", TELL);
+  made.tell("files");
+  await new Promise((done) => setTimeout(done, 60));
+  expect(cards()).toHaveLength(2);
+  expect(made.board.count.mock.calls).toEqual([[1, "1 to read"]]);
+  g.release();
+  await settle();
+  expect(made.board.count.mock.calls).toHaveLength(1);
+  made.board.read.mockImplementation(read);
+  made.tell("files");
+  await settle();
+  expect(made.board.count.mock.calls).toEqual([[1, "1 to read"], [3, "1 to answer, 2 to read"]]);
+});
+
+it("looks again a second later for a card it could not read, and then counts without one that is refused again", async () => {
+  const made = open({ "a.md": TELL, "bad.md": TELL });
+  const read = made.board.read.getMockImplementation()!;
+  made.board.read.mockImplementation(async (file) => { if (file === "bad.md") throw new Error("too_large"); return await read(file); });
+  await settle();
+  expect([cards().length, made.board.count.mock.calls]).toEqual([1, []]);
+  await expect.poll(() => made.board.count.mock.calls, { timeout: 3_000 }).toEqual([[1, "1 to read"]]);
+  const reads = made.board.read.mock.calls.filter(([file]) => file === "bad.md").length;
+  await new Promise((done) => setTimeout(done, 1_300));
+  expect([reads, made.board.read.mock.calls.filter(([file]) => file === "bad.md").length]).toEqual([2, 2]);
+});

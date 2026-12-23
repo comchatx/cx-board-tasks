@@ -444,8 +444,7 @@ window.cxInboxCard = (host) => {
   }
   const json = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
   /** The questions a card asks, in the platform's form; none where its front matter holds no form whole, and the card has a field. */
-  function formOf(text) {
-    const form = text === undefined ? undefined : json(text);
+  function formOf(form) {
     if (form?.form === "comchatx.confirm/1") return typeof form.title === "string" && form.title.trim() !== "" ? form : undefined;
     if (form?.form !== "comchatx.options/1" || !Array.isArray(form.questions) || form.questions.length === 0) return undefined;
     const whole = form.questions.every((one) => typeof one?.words === "string" && Array.isArray(one.options) && one.options.length > 0 && one.options.every((option) => typeof option?.name === "string"));
@@ -469,10 +468,10 @@ window.cxInboxCard = (host) => {
     const done = DONE.has(keys.get("done")) ? keys.get("done") : undefined;
     const at = Date.parse(keys.get("doneAt") ?? "");
     const written = Date.parse(keys.get("written") ?? "");
-    const form = formOf(keys.get("questions"));
+    const asking = json(keys.get("questions") ?? ""), form = formOf(asking);
     const answers = json(keys.get("answers") ?? "");
     // A card a tool of cx's asked with names its asking: the words under its head are the ones cx ended that turn with, and stand under the question.
-    const asking = json(keys.get("questions") ?? ""), lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
+    const lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
     // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
     const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
@@ -1257,6 +1256,9 @@ window.cxInboxCard = (host) => {
   const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
     src: undefined }; // The source in force, none is every source
   let reading = false, again = false, first = true;
+  /** Whether the last read left a card unread, and each file refused, by its time: one refused twice at one time is not waited for. */
+  let gap = false;
+  const refused = new Map();
   /** The waiting list as last drawn, and the view it was drawn for. */
   let drawnAs = new Map(), drawnFor = "", unplaced = false;
   /** Done cards known from the done list and not read: file → the time the board gives it. 已处理, or a card brought into view, reads them. */
@@ -1291,6 +1293,7 @@ window.cxInboxCard = (host) => {
   async function load() {
     if (reading) { again = true; return; }
     reading = true;
+    gap = false;
     const held = new Set(S.cards.keys());
     const read = new Map(S.cards);
     let listed, openedListed;
@@ -1300,7 +1303,7 @@ window.cxInboxCard = (host) => {
       const named = whole.find((one) => one.file === SOURCES);
       openedListed = whole.find((one) => one.file === OPENED)?.modified;
       if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
-      if (named !== undefined) sourcesAt = named.modified;
+      sourcesAt = named?.modified ?? null;
       await doneRead;
       const now = new Set(listed.map((one) => one.file));
       for (const file of [...read.keys()]) if (!now.has(file)) read.delete(file);
@@ -1321,7 +1324,7 @@ window.cxInboxCard = (host) => {
             const one = left.shift();
             out += 1;
             board.read(one.file).then((text) => { read.set(one.file, readCard(one.file, one.modified, text)); came(one.file); },
-              (error) => { if (error?.message !== "busy") return; out += 1; void pause(1000).then(() => { out -= 1; left.unshift(one); next(); }); })
+              (error) => { if (error?.message !== "busy") { gap ||= refused.get(one.file) !== one.modified; refused.set(one.file, one.modified); return; } out += 1; void pause(1000).then(() => { out -= 1; left.unshift(one); next(); }); })
               .finally(() => { out -= 1; next(); });
           }
           if (out === 0 && (left.length === 0 || S.view === "card")) whole();
@@ -1367,6 +1370,7 @@ window.cxInboxCard = (host) => {
     if (wanted !== undefined) bring();
     loaded();
     if (again) { again = false; void load(); }
+    else if (gap) void pause(1000).then(load);
   }
 
   const rank = (c) => c.level;
@@ -1750,8 +1754,8 @@ window.cxInboxCard = (host) => {
     }
     page.style.minHeight = listed ? `${Math.ceil(listed.getBoundingClientRect().bottom - page.getBoundingClientRect().top + 8)}px` : "";
     // The card's own tab holds no count of the Inbox's.
-    // The count is said once the read is whole.
-    if (S.view === "card" || !S.ready) return;
+    // The count is said once the read is whole: not while one is out, nor after one that left a file unread.
+    if (S.view === "card" || !S.ready || reading || gap) return;
     const list = waitingAll(); // The tab's count is the whole Inbox's, whatever the source in force
     const asks = list.filter((c) => c.asks).length, tells = list.length - asks;
     const words = W.count(asks, tells);

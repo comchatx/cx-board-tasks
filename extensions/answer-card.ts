@@ -362,24 +362,26 @@ export function cardsIn(boards: readonly string[]): Set<string> {
   return files;
 }
 
-/** The card a tool asked the seller on, as its result says (`details: { ask, file }`), whatever package's tool it is. */
-function askedOn(message: Message): string | undefined {
+/** The card a tool asked the seller on and the asking it holds, as its result says (`details: { ask, file }`), whatever package's tool it is. */
+function askedOn(message: Message): { readonly ask: string; readonly file: string } | undefined {
   const details = message.role === "toolResult" ? message.details as { ask?: unknown; file?: unknown } | undefined : undefined;
-  return typeof details?.ask === "string" && typeof details.file === "string" ? details.file : undefined;
+  return typeof details?.ask === "string" && typeof details.file === "string" ? { ask: details.ask, file: details.file } : undefined;
 }
 
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
- * that card: what cx says about a question stands under it, and no second card is left. None where the run asked on no such card.
+ * that card: what cx says about a question stands under it, and no second card is left. None where nothing was asked since the last message
+ * cx was given, as a message queued meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
 function wordsOnAsking(messages: readonly Message[], person: string, answer: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
-  const file = messages.map(askedOn).findLast((one) => one !== undefined && one.startsWith(join(person, TAB) + sep));
-  if (file === undefined) return undefined;
+  const since = messages.slice(messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1);
+  const on = since.map(askedOn).findLast((one) => one?.file.startsWith(join(person, TAB) + sep));
+  if (on === undefined) return undefined;
   try {
-    const text = withWords(readFileSync(file, "utf8"), askedHead(asked), answer);
-    if (text === undefined) return undefined;
-    writeWhole(file, text);
-    return { file, text };
+    const held = readFileSync(on.file, "utf8"), text = withWords(held, askedHead(asked), answer);
+    if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
+    writeWhole(on.file, text);
+    return { file: on.file, text };
   } catch { return undefined; /* moved or gone since */ }
 }
 
@@ -389,7 +391,7 @@ function toolsWrote(messages: readonly Message[], cwd: string): { readonly named
   let shell = false;
   for (const message of messages) {
     const asking = askedOn(message);
-    if (asking !== undefined) named.add(asking);
+    if (asking !== undefined) named.add(asking.file);
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;

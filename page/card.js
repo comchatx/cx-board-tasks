@@ -108,8 +108,7 @@ window.cxInboxCard = (host) => {
   }
   const json = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
   /** The questions a card asks, in the platform's form; none where its front matter holds no form whole, and the card has a field. */
-  function formOf(text) {
-    const form = text === undefined ? undefined : json(text);
+  function formOf(form) {
     if (form?.form === "comchatx.confirm/1") return typeof form.title === "string" && form.title.trim() !== "" ? form : undefined;
     if (form?.form !== "comchatx.options/1" || !Array.isArray(form.questions) || form.questions.length === 0) return undefined;
     const whole = form.questions.every((one) => typeof one?.words === "string" && Array.isArray(one.options) && one.options.length > 0 && one.options.every((option) => typeof option?.name === "string"));
@@ -133,10 +132,10 @@ window.cxInboxCard = (host) => {
     const done = DONE.has(keys.get("done")) ? keys.get("done") : undefined;
     const at = Date.parse(keys.get("doneAt") ?? "");
     const written = Date.parse(keys.get("written") ?? "");
-    const form = formOf(keys.get("questions"));
+    const asking = json(keys.get("questions") ?? ""), form = formOf(asking);
     const answers = json(keys.get("answers") ?? "");
     // A card a tool of cx's asked with names its asking: the words under its head are the ones cx ended that turn with, and stand under the question.
-    const asking = json(keys.get("questions") ?? ""), lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
+    const lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
     // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
     const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
