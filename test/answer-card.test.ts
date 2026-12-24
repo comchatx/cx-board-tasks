@@ -314,6 +314,17 @@ it("takes the first sentence of the first line with words as the title, by the w
   expect(titled("Stock is at https://example.com/a?b=1 today. Reorder.")[0]).toBe("Stock is at https://example.com/a?b=1 today.");
 });
 
+it("takes no HTML tag into the title, and a line of tags or a comment alone for no line with words; every word stays under it, and other words in angle brackets stay in the title", () => {
+  const said = [
+    ["</p>\n\n这款水壶有货。还剩 40 件。", "这款水壶有货。"], ["</p>这款水壶有货。还剩 40 件。", "这款水壶有货。"], ["<b>有货</b>。还剩 40 件。", "有货。"],
+    ["<p align=\"center\">\n  <b>Stock</b>\n</p>\n\n40 left.", "Stock"], ["<br/>\nIn stock.", "In stock."], ["In stock<br>40 left", "In stock 40 left"], ["<details>\n<summary>Stock</summary>\n\n40 left.\n</details>", "Stock"],
+    ["<!-- note -->\nIn stock.", "In stock."], ["</p>\n\n## Stock\n\n40 left.", "Stock"], ["## <b>Stock</b>\n\n40 left.", "Stock"], ["</p>", ""],
+    ["把 <SKU> 换成你的货号。好了。", "把 <SKU> 换成你的货号。"], ["Put <B> after <price>. Done.", "Put <B> after <price>."], ["<5% of listings lost it. Fine.", "<5% of listings lost it."], ["Write `<br>` for a new line. Done.", "Write <br> for a new line."],
+  ] as const;
+  for (const [answer, title] of said) expect([answer, cardOf(answer).title]).toEqual([answer, title]);
+  for (const [answer, title] of said) if (title !== "") expect(titled(answer)[1], answer).toBe(`${answer}\n`);
+});
+
 it("keeps every word of the answer in the card's file, whatever its title takes", () => {
   for (const answer of ["## 2024. Q4 figures\nSales rose.", "# 2025. Sales are up.", "Here is the label. [SKU]: B012345678", "See below. [Amazon]: https://example.org/deal", "[Open][ref]\n\n[ref]: https://example.org/item", "Done. 1. Reorder.", "Done. > Reorder."]) {
     expect(titled(answer)[1], answer).toBe(`${answer}\n`);
