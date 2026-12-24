@@ -100,7 +100,6 @@ for (const width of [384, 390, 769]) {
         expect(whole).toMatchObject({ shown: n + 1, of: n + 1, says: null, scrolls: false });
         expect(whole.card).toBeGreaterThan(short.card);
       }
-      console.log(`HEIGHTS ${String(width)}: fixed ${String(short.card)}, three plain ${String((await seen(3, "")).card)}, three with a line ${String((await seen(3, "&lines")).card)}`);
       const four = await seen(4, "&lines");
       expect(four).toMatchObject({ of: 5, says: `查看其余 ${String(5 - four.shown)} 项`, card: short.card, scrolls: false });
     } finally { await browser.close(); }
