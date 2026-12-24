@@ -2023,7 +2023,7 @@ it("keeps each member's unsent words in a file of their own on an organisation's
 });
 
 it("hands a questionnaire the words left under its own answer, and keeps what it says was left", async () => {
-  const made = open({ "q.md": FORM(TWO), "inbox-unsent.json": '{"q.md":["Yiwu C",""]}\n' });
+  const made = open({ "q.md": FORM(TWO), "inbox-unsent.json": '{"q.md":{"Which supplier?":"Yiwu C"}}\n' });
   const host = window as unknown as { Kit: { questions: (given: Record<string, unknown>) => HTMLElement } }, was = host.Kit.questions;
   const given: { left?: unknown; leave?: (words?: string[]) => void }[] = [];
   host.Kit = { ...host.Kit, questions: (one) => { given.push(one); return was(one); } };
@@ -2031,5 +2031,69 @@ it("hands a questionnaire the words left under its own answer, and keeps what it
   expect(given.at(-1)!.left).toEqual(["Yiwu C", ""]);
   given.at(-1)!.leave!(["", "300"]);
   await left();
-  expect(keptWords(made)).toEqual({ "q.md": ["", "300"] });
+  expect(keptWords(made)).toEqual({ "q.md": { "How many?": "300" } });
+  // The card asks something else by now: the words go with the question they were given to, and a box's words answer no question.
+  for (const [asks, held] of [[{ words: "What size?", options: [{ name: "Large" }] }, "{}"], [{ ...TWO[1]!, own: false }, "{}"], [ONE[0], '{"q.md":"Old message"}']] as const) {
+    if (held !== "{}") made.add("inbox-unsent.json", held);
+    made.add("q.md", FORM([asks]));
+    made.tell("files");
+    await settle();
+    expect(given.at(-1)!.left).toEqual([""]);
+  }
+});
+
+it("keeps newer words over a read of the file from before they were written, and over one that comes while their write is out and is then refused", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "inbox-unsent.json": '{"a.md":"old"}\n' });
+  await settle();
+  const held = async (): Promise<() => void> => {
+    const before = made.held.get("inbox-unsent.json")!.text;
+    let answer!: () => void;
+    made.board.read.mockImplementation(async (file: string) => { if (file !== "inbox-unsent.json") return made.held.get(file)!.text; await new Promise<void>((done) => { answer = done; }); return before; });
+    made.add("inbox-unsent.json", before);
+    made.tell("files");
+    await settle();
+    made.board.read.mockImplementation(async (file: string) => made.held.get(file)!.text);
+    return answer;
+  };
+  let answer = await held();
+  typed("a.md", "new");
+  await left();
+  answer();
+  await settle();
+  expect([boxOf("a.md"), keptWords(made)]).toEqual(["new", { "a.md": "new" }]);
+  answer = await held();
+  typed("a.md", "newest");
+  made.refuse["write"] = ["asleep"];
+  await left();
+  answer();
+  await settle();
+  expect([boxOf("a.md"), keptWords(made)]).toEqual(["newest", { "a.md": "new" }]);
+  await left();
+  expect(keptWords(made)).toEqual({ "a.md": "newest" });
+});
+
+it("writes its own card's words alone, so what another page cleared or wrote meanwhile stays so, and writes nothing where the file cannot be read", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "c.md": ASK, "inbox-unsent.json": '{"a.md":"old"}\n' });
+  await settle();
+  made.add("inbox-unsent.json", '{"c.md":"from there"}\n');
+  typed("b.md", "from here");
+  made.refuse["read"] = ["asleep"];
+  await left();
+  expect(keptWords(made)).toEqual({ "c.md": "from there" });
+  await left();
+  expect([keptWords(made), boxOf("a.md"), boxOf("c.md")]).toEqual([{ "b.md": "from here", "c.md": "from there" }, "", "from there"]);
+});
+
+it("lets go of a card's words on its own tab once another hand has done it", async () => {
+  const made = open({ "a.md": ASK, "inbox-unsent.json": '{"a.md":"kept"}\n' });
+  await settle();
+  const show = (): void => made.tell("file", { file: "a.md", ...made.held.get("a.md")! });
+  show();
+  await settle();
+  expect(document.querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value).toBe("kept");
+  made.add("a.md", ASK.replace("asks: true", `asks: true\ndone: answered\ndoneAt: ${ago(1)}`));
+  show();
+  await settle();
+  await left();
+  expect(keptWords(made)).toEqual({});
 });
