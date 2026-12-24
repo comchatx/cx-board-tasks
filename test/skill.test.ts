@@ -92,3 +92,8 @@ it("says what a card's `from` is, in the form the Inbox reads it, and that a car
   expect(fromOf(`---\n${line}\ntitle: A card\n---\nWords.\n`)).toBe("@comchatx/cx-featured-offer");
   expect(skill).toContain("the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.");
 });
+
+it("says how a file cx made opens from a card, and that a name in the title opens nothing", () => {
+  expect(skill).toContain("A file you made for the seller opens from a card where the card's words, under its title, name it whole in inline code");
+  expect(skill).toContain("The title is drawn as plain words, so a name there opens nothing.");
+});

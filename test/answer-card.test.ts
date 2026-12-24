@@ -138,6 +138,8 @@ it("names a file by its name, in the line the chat sends now and in the one it s
     ['Compare these.\n\n<file name="a.csv"/>\n<file name="b.csv"/>', "Compare these.\n\na.csv\nb.csv"], ['Compare these.\n\n<file name="a.csv"/>\n@b.csv', "Compare these.\n\na.csv\nb.csv"],
     ['Read this.\n\n<file name="Q3 plan (2).pdf"/>', "Read this.\n\nQ3 plan (2).pdf"], ['Read this.\n\n@"Q3 plan (2).pdf"', "Read this.\n\nQ3 plan (2).pdf"],
     ['<file name="a "b" <c>.csv"/>', 'a "b" <c>.csv'],
+    ['Read this.\n\n<file name="/tenant/七月 销量.csv"/>', "Read this.\n\n七月 销量.csv"], ['<file name="/tenant/a "b" <c>.csv"/>', 'a "b" <c>.csv'],
+    ['Compare these.\n\n<file name="/tenant/a.csv"/>\n<file name="b.csv"/>\n@c.csv', "Compare these.\n\na.csv\nb.csv\nc.csv"],
   ] as const) {
     // A run with no answer: the question is the title too, and 重试 sends it with its file.
     expect(settle([[user(sent), said("", "error")]]), sent).toEqual([`---\nasked: ${JSON.stringify([shown])}\nsent: ${JSON.stringify([sent])}\nended: "error"\ntitle: ${JSON.stringify(shown.replace(/\s+/g, " "))}\n---\n`]);
@@ -473,4 +475,9 @@ it("ends the first sentence before a bracket or a quotation mark that opens the 
 
 it("still says a plain, a strong or a code sentence once", () => {
   expect(bodies(["Done. Next.", "**Stock is low.** Reorder.", "`npm ci` first. Then run.", "库存不足：\n- 水壶\n- 茶杯", "It is $24.10 now. Reorder."])).toEqual(["Next.\n", "Reorder.\n", "Then run.\n", "- 水壶\n- 茶杯\n", "Reorder.\n"]);
+});
+
+it("keeps the body whole where the title names a file in inline code: the body draws it as a press that opens the file, the title as words", () => {
+  const files = ["做好了，放在看板的新页签 **「报表」** 上：`20261224-014445-sales-merged.xlsx`\n\n里面两个工作表。", "Done: `报表/sales.xlsx`. Next."];
+  expect(bodies(files)).toEqual(whole(files));
 });

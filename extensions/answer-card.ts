@@ -110,8 +110,8 @@ export const BALANCE_REFUSALS = [
 const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
 const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
-/** A file's line, the host's (`quote.ts`), copied: as the chat sends it, and the `@name` or `@"name"` that messages sent before it hold. */
-const FILE_LINE = /^(?:<file name="(.+)"\/>|@(?:"(.+)"|(\S+)))$/su;
+/** A file's line, the host's (`quote.ts`), copied: by its path under `/tenant/` as the chat sends it, by its bare name as it sent it before, and the `@name` or `@"name"` that messages sent before those hold. */
+const FILE_LINE = /^(?:<file name="(?:\/tenant\/)?(.+)"\/>|@(?:"(.+)"|(\S+)))$/su;
 
 /** A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name; a quote alone, by its words. */
 export function shownOf(sent: string): string {
@@ -201,9 +201,10 @@ const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t
 const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
 /**
  * Where a sentence keeps something only the body can draw: a link, a picture, a bracket that may be a reference link, an address the board
- * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape or a character's code.
+ * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape, a character's code, or a file named in inline code, which the board draws as a press
+ * that opens the file.
  */
-const DRAWN = /[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
+const DRAWN = /`[^`\n]+\.[a-z0-9]{1,8}`|[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
 /** A line that draws otherwise once the line of words above it is gone: a link's definition, a heading's underline, or an indent. */
 const LEANS = /^(?: {4}|\t| {0,3}(?:\[[^\]]*\]:|=+[ \t]*$|-+[ \t]*$))/;
 
