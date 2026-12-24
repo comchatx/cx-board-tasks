@@ -253,6 +253,28 @@ it("on pi, the words cx ends a run with stand on the card it asked with, with wh
   }
 });
 
+it("on pi, the answer cx gives in the reply that asks stands on the card before the words it ends with, and alone where it ends with none", async () => {
+  const pi = await session();
+  const answering = (words: string, file: string) => fauxAssistantMessage([fauxText(words), fauxToolCall("ask", { file })], { stopReason: "toolUse" });
+  const body = (file: string): string => readFileSync(file, "utf8").split("\n---\n").slice(1).join("\n---\n");
+  try {
+    const one = join(inbox, "one.md"), two = join(inbox, "two.md");
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("Let me look first."), fauxToolCall("bash", { command: "echo 3" })], { stopReason: "toolUse" }),
+      answering("Three listings lost it:\n\n- `B0A`\n- `B0B`", one),
+      fauxAssistantMessage([fauxText("All listed above.")]),
+    ]);
+    await pi.prompt("who lost the Buy Box?");
+    // The reply that asked, and no step before it.
+    expect([body(one), cards().length]).toEqual(["\nThree listings lost it:\n\n- `B0A`\n- `B0B`\n\nAll listed above.\n", 1]);
+    faux.setResponses([answering("Sea is cheaper.", two), fauxAssistantMessage([])]);
+    await pi.prompt("sea or air?");
+    expect([body(two), cards().length]).toEqual(["\nSea is cheaper.\n", 2]);
+  } finally {
+    pi.dispose();
+  }
+});
+
 it("on pi, the words are a card of their own where the card asked with stands on another tab, or is gone", async () => {
   const pi = await session();
   try {

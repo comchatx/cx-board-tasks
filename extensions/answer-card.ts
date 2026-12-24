@@ -42,12 +42,14 @@ const unblank = (words: string): string => words.replace(/^(?:[ \t]*\r?\n)+/, ""
 
 const parts = (message: Message): readonly Part[] => (typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content ?? []);
 
+/** The words of one message, as written. */
+const wordsOf = (message: Message): string => unblank(parts(message).filter((one) => one.type === "text").map((one) => one.text ?? "").join(""));
+
 /** The answer a run ends with, as cx wrote it: its last reply, where that reply finished with words. */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
-  const text = unblank(parts(last).filter((one) => one.type === "text").map((one) => one.text ?? "").join(""));
-  return text === "" ? undefined : text;
+  return wordsOf(last) || undefined;
 }
 
 /** Whether a run's last reply finished with no words. */
@@ -370,15 +372,20 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
 
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
- * that card: what cx says about a question stands under it, and no second card is left. None where nothing was asked since the last message
- * cx was given, as a message queued meanwhile has an answer of its own, and none where the file holds another asking by now.
+ * that card: what cx says about a question stands under it, and no second card is left. The words of the reply that asked stand before
+ * them: where cx answers and asks in one reply, its last words alone would leave the answer out. None where neither has words, where
+ * nothing was asked since the last message cx was given, as a message queued meanwhile has an answer of its own, and none where the file
+ * holds another asking by now.
  */
-function wordsOnAsking(messages: readonly Message[], person: string, answer: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
+function wordsOnAsking(messages: readonly Message[], person: string, answer: string | undefined, asked: Asked): { readonly file: string; readonly text: string } | undefined {
   const since = messages.slice(messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1);
-  const on = since.map(askedOn).findLast((one) => one?.file.startsWith(join(person, TAB) + sep));
-  if (on === undefined) return undefined;
+  const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
+  if (at < 0) return undefined;
+  const on = askedOn(since[at]!)!, asking = since.slice(0, at).findLast((one) => one.role === "assistant");
+  const words = [asking === undefined ? "" : wordsOf(asking), answer ?? ""].filter((one) => one !== "").join("\n\n");
+  if (words === "") return undefined;
   try {
-    const held = readFileSync(on.file, "utf8"), text = withWords(held, askedHead(asked), answer);
+    const held = readFileSync(on.file, "utf8"), text = withWords(held, askedHead(asked), words);
     if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
     writeWhole(on.file, text);
     return { file: on.file, text };
@@ -457,11 +464,12 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       }
     }
     const answer = answerOf(messages);
+    const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, answer, asked) : undefined;
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
-    if (answer === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
+    if (answer === undefined && onAsking === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
     if (answer !== undefined) {
       const left = (): { readonly file: string; readonly text: string } => { const card = cardOf(answer, from, asked); return { file: writeCard(person, card, now()), text: card.text }; };
-      const { file, text } = wordsOnAsking(messages, person, answer, asked) ?? left();
+      const { file, text } = onAsking ?? left();
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole.
       const last = messages.findLast((one) => one.role === "assistant")!;
       const leaf = ctx.sessionManager.getLeafEntry();
