@@ -11,14 +11,14 @@ const KIT = join(ROOT, "node_modules", "@comchatx", "cx-board", "kit");
 const THEME = JSON.parse(readFileSync(join(import.meta.dirname, "theme.json"), "utf8")) as Record<"light" | "dark", Record<string, string>>;
 const NAMES = ["Yiwu A, 7 days", "Ningbo B, 10 days", "Shenzhen C, 12 days", "Xiamen D, 14 days", "Qingdao E, 21 days"];
 /** A card that asks one question with `n` options. */
-const card = (n: number): string => `---\ntitle: Pick a supplier\nlevel: 2\nquestions: ${JSON.stringify(JSON.stringify({ form: "comchatx.options/1", questions: [{ words: "Which supplier?", options: NAMES.slice(0, n).map((name) => ({ name })) }] }))}\n---\nWho ships it?\n`;
+const card = (n: number, lines = false): string => `---\ntitle: Pick a supplier\nlevel: 2\nquestions: ${JSON.stringify(JSON.stringify({ form: "comchatx.options/1", questions: [{ words: "Which supplier?", options: NAMES.slice(0, n).map((name) => ({ name, ...(lines ? { line: "Seven days by sea, then two by road; the price holds until the end of the month" } : {}) })) }] }))}\n---\nWho ships it?\n`;
 
 /** The page as the board hands it: the theme's values, a bridge over one card file, then the kit. */
-function page(n: number, locale: string, theme: "light" | "dark"): string {
+function page(n: number, locale: string, theme: "light" | "dark", lines: boolean): string {
   const values = Object.entries(THEME[theme]).map(([name, value]) => `${name}: ${value};`).join(" ");
   const bridge = `<script>
 (() => {
-  const files = new Map([["q.md", ${JSON.stringify(card(n))}]]);
+  const files = new Map([["q.md", ${JSON.stringify(card(n, lines))}]]);
   window.cxBoard = {
     context: { theme: ${JSON.stringify(theme)}, locale: ${JSON.stringify(locale)}, width: 384, quote: false },
     on: () => {},
@@ -38,7 +38,7 @@ let address = "";
 beforeAll(async () => {
   server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://options.invalid");
-    const body = page(Number(url.searchParams.get("n") ?? "2"), url.searchParams.get("lang") ?? "en", url.searchParams.get("theme") === "dark" ? "dark" : "light");
+    const body = page(Number(url.searchParams.get("n") ?? "2"), url.searchParams.get("lang") ?? "en", url.searchParams.get("theme") === "dark" ? "dark" : "light", url.searchParams.has("lines"));
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(body);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -85,6 +85,24 @@ for (const width of [384, 288]) {
       const folded = await browser.evaluate<Seen>(read);
       expect(folded).toMatchObject({ chosen: [4], open: "false", card: two.card });
       expect(folded.shown).toBeLessThan(6);
+    } finally { await browser.close(); }
+  }, 60_000);
+}
+
+for (const width of [384, 390, 769]) {
+  it.skipIf(at === undefined)(`shows three options or fewer whole on a card that grows to hold them, and folds four, at ${String(width)} px`, async () => {
+    const browser = await chrome(at!, width, 1200);
+    const seen = async (n: number, lines: string): Promise<Seen> => { await browser.open(`${address}?n=${String(n)}&lang=zh${lines}`); await pause(800); return browser.evaluate<Seen>(read); };
+    try {
+      const short = await seen(1, "");
+      for (const n of [2, 3]) {
+        const whole = await seen(n, "&lines");
+        expect(whole).toMatchObject({ shown: n + 1, of: n + 1, says: null, scrolls: false });
+        expect(whole.card).toBeGreaterThan(short.card);
+      }
+      console.log(`HEIGHTS ${String(width)}: fixed ${String(short.card)}, three plain ${String((await seen(3, "")).card)}, three with a line ${String((await seen(3, "&lines")).card)}`);
+      const four = await seen(4, "&lines");
+      expect(four).toMatchObject({ of: 5, says: `查看其余 ${String(5 - four.shown)} 项`, card: short.card, scrolls: false });
     } finally { await browser.close(); }
   }, 60_000);
 }

@@ -4,7 +4,7 @@
 
 - Where cx asks on a card in the Inbox with `ask_user_question`, `propose` or `suggest_plugins`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. Where it asks nothing, each answer leaves a card, as before.
 - A card that asks for an install stands in the Inbox, with the platform's own rows, and goes to 已处理 / Done once a plugin is installed.
-- A card whose options do not all fit says how many more there are, 「查看其余 N 项」 / View N more, and opens them in place.
+- A card with three options or fewer shows them all. One with four or more that do not all fit says how many more there are, 「查看其余 N 项」 / View N more, and opens them in place.
 - A question is said once on its card's own tab, and a card opened from the chat comes with its column's heading whole over it.
 - A closed card shows the first line of a code block, as inline code, with 「…」 where the block has more. Until now it left the block out.
 - An answer to a message sent while cx was asking is a card of its own, and cx's words are written only where the asking they belong to still stands.
