@@ -2083,17 +2083,3 @@ it("writes its own card's words alone, so what another page cleared or wrote mea
   await left();
   expect([keptWords(made), boxOf("a.md"), boxOf("c.md")]).toEqual([{ "b.md": "from here", "c.md": "from there" }, "", "from there"]);
 });
-
-it("lets go of a card's words on its own tab once another hand has done it", async () => {
-  const made = open({ "a.md": ASK, "inbox-unsent.json": '{"a.md":"kept"}\n' });
-  await settle();
-  const show = (): void => made.tell("file", { file: "a.md", ...made.held.get("a.md")! });
-  show();
-  await settle();
-  expect(document.querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value).toBe("kept");
-  made.add("a.md", ASK.replace("asks: true", `asks: true\ndone: answered\ndoneAt: ${ago(1)}`));
-  show();
-  await settle();
-  await left();
-  expect(keptWords(made)).toEqual({});
-});

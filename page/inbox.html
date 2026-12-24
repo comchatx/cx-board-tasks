@@ -1704,7 +1704,7 @@
 
   // The board opens a card's file on a tab of its own with this page, as it opens a file with its viewer, and hands it the file: `file`
   // is its path in the Inbox's tab, the name the page's list gives it.
-  board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); S.alone = file; S.view = "card"; if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) enter(new Map(S.cards).set(file, readCard(file, given.modified, given.text))); if (S.cards.get(file)?.done !== undefined && !S.gone.has(file)) note(file, undefined); draw(); });
+  board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); S.alone = file; S.view = "card"; if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) enter(new Map(S.cards).set(file, readCard(file, given.modified, given.text))); draw(); });
   /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
