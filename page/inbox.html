@@ -630,6 +630,49 @@
   // ---- What the tab holds ----
   const S = { cards: new Map(), view: "now", find: "", shown: new Set(), weeks: new Set(), gone: new Map(), menu: undefined, failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), ready: false, levels: undefined, copied: undefined, alone: undefined, drafted: new Map(),
     src: undefined }; // The source in force, none is every source
+
+  // ---- What the seller typed on a card and has not sent: kept in a file of the tab of its own, so the card's tab closed, or the page loaded again, loses none of it ----
+  const UNSENT_MS = 400;
+  /** On the organisation's board the members share the tab's files, and what one has not sent is no other's: a file for each, none until the board says who looks. */
+  const unsentFile = () => (!onOrg() ? "inbox-unsent.json" : board.context.person === undefined ? undefined : `inbox-unsent-${board.context.person}.json`);
+  /** File → the words in its answer box, or those under 其他, a question each. `owed` are those this page has not written yet. */
+  const unsent = new Map(), owed = new Set();
+  let unsentAt, unsentFrom, unsentRest;
+  const readUnsent = () => (unsentFrom = unsentFile()) === undefined ? Promise.resolve() : board.read(unsentFrom).then((text) => {
+    const kept = json(text) ?? {};
+    for (const file of new Set([...unsent.keys(), ...Object.keys(kept)])) {
+      if (owed.has(file) || JSON.stringify(unsent.get(file)) === JSON.stringify(kept[file])) continue;
+      unsent.set(file, kept[file]);
+      put(file);
+      S.asking.delete(file);
+    }
+    draw();
+  }, () => {});
+  /** A card's answer box stands with its words, but the one the seller is typing in. */
+  function put(file) {
+    const field = S.fields.get(file)?.querySelector("textarea"), words = unsent.get(file) ?? "";
+    if (!field || field === document.activeElement || typeof words !== "string" || field.value === words) return;
+    field.value = words;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  /** Noted at each key, and written once they rest, or at once as the seller leaves the page. */
+  function note(file, what) {
+    if (JSON.stringify(unsent.get(file)) === JSON.stringify(what)) return;
+    unsent.set(file, what);
+    owed.add(file);
+    clearTimeout(unsentRest);
+    unsentRest = setTimeout(writeUnsent, UNSENT_MS);
+  }
+  function writeUnsent() {
+    clearTimeout(unsentRest);
+    const file = unsentFile();
+    if (owed.size === 0 || file === undefined) return;
+    // Words a write did not keep are still this page's to write: no read puts older ones in their place.
+    let going = [];
+    void unsentFirst.then(() => { going = [...owed]; owed.clear(); return board.write(file, `${JSON.stringify(Object.fromEntries([...unsent].filter(([, what]) => what)))}\n`); }).then((wrote) => { unsentAt = wrote.modified; own.set(file, wrote.modified); }, () => { for (const one of going) owed.add(one); });
+  }
+  const unsentFirst = Promise.resolve().then(readUnsent);
+  addEventListener("blur", writeUnsent);
   let reading = false, again = false, first = true;
   /** The waiting list as last drawn, and the view it was drawn for. */
   let drawnAs = new Map(), drawnFor = "", unplaced = false;
@@ -668,12 +711,13 @@
     reading = true;
     const held = new Set(S.cards.keys());
     const read = new Map(S.cards);
-    let listed, openedListed;
+    let listed, openedListed, unsentListed;
     try {
       const whole = await board.list();
       listed = whole.filter((one) => /\.md$/i.test(one.file));
       const named = whole.find((one) => one.file === SOURCES);
       openedListed = whole.find((one) => one.file === OPENED)?.modified;
+      unsentListed = whole.find((one) => one.file === unsentFile())?.modified;
       if (named !== undefined && sourcesAt !== undefined && named.modified !== sourcesAt) sourcesRead = readSources();
       if (named !== undefined) sourcesAt = named.modified;
       await doneRead;
@@ -717,6 +761,9 @@
     await picked;
     await sourcesRead;
     await openedFirst;
+    await unsentFirst;
+    if (!first && unsentListed !== unsentAt) await readUnsent();
+    unsentAt = unsentListed;
     // The opened list is read again only where its time moved since the page read or wrote it.
     if (!first && openedListed !== openedAt) { await readOpened(); openedAt = openedListed; } else if (first) openedAt = openedListed;
     reading = false;
@@ -732,6 +779,8 @@
       // A press still out is not yet what the file says.
       for (const c of read.values()) if (c.done !== undefined && !S.busy.has(c.file)) known.set(c.file, c.modified);
       for (const [file, at] of unread) known.set(file, at);
+      // A card done by any hand, dismissed or answered in the chat, holds no words to send; one dismissed here keeps its own while 撤销 stands.
+      for (const file of unsent.keys()) if (known.has(file) && !S.gone.has(file)) note(file, undefined);
       keepDone();
     }
     // A card that asks, which this read brought and the page did not hold, asks for the board by its own name; the first read asks for none.
@@ -840,6 +889,7 @@
     if (said === "drafted") { S.drafted.set(c.file, { words, answers }); back(); return false; }
     // The keyboard goes on to the next card only for an answer the page sent itself, and only where the page still has it.
     if (document.hasFocus()) focusAfter(at);
+    note(c.file, undefined);
     S.drafted.delete(c.file);
     S.failed.delete(c.file);
     S.fields.delete(c.file);
@@ -883,6 +933,7 @@
     if (c === undefined && reading) { sentLate.add(file); return; }
     if (c === undefined || c.done !== undefined || S.busy.has(file)) return;
     const kept = S.drafted.get(file);
+    note(file, undefined);
     S.drafted.delete(file);
     S.busy.add(file);
     moved(c, "answered", kept?.words, kept?.answers);
@@ -1221,7 +1272,7 @@
   let askings = 0;
   function asking(c, sent, alone = false) {
     const under = meta(c);
-    const element = Kit.questions({ form: c.form, words: W.asked(), under, answer: (value) => {
+    const element = Kit.questions({ form: c.form, words: W.asked(), under, left: sent === undefined ? unsent.get(c.file) : undefined, leave: (what) => note(c.file, what), answer: (value) => {
       const now = S.cards.get(c.file) ?? c;
       if (value.answers !== undefined && value.answers.every((one) => one === null)) { void dismiss(now); return; }
       void answer(now, answerWords(now.form, value), value);
@@ -1264,11 +1315,16 @@
    * A card's answer box is the chat's own, as the board hands every page one (`cxBoard.box`): one element for as long as the page lives,
    * so the browser keeps its words, caret and selection across a draw. Words that did not go stay in it.
    */
-  const fieldOf = (file) => S.fields.get(file) ?? S.fields.set(file, board.box({ placeholder: W.reply(), send: async (words) => {
-    const c = S.cards.get(file), text = words.trim();
-    if (c === undefined || text === "") return;
-    if (!(await answer(c, text))) throw new Error("unsent");
-  } })).get(file);
+  const fieldOf = (file) => {
+    if (S.fields.has(file)) return S.fields.get(file);
+    S.fields.set(file, board.box({ placeholder: W.reply(), send: async (words) => {
+      const c = S.cards.get(file), text = words.trim();
+      if (c === undefined || text === "") return;
+      if (!(await answer(c, text))) throw new Error("unsent");
+    } }));
+    put(file);
+    return S.fields.get(file);
+  };
   const goneLine = (file) => keep(`gone:${file}`, [S.gone.get(file).title, S.busy.has(file), S.unkept.has(file), Kit.lang].join("|"), () => goneOf(file));
   function goneOf(file) {
     const { title } = S.gone.get(file);
@@ -1640,6 +1696,7 @@
   /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
   function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
+  page.addEventListener("input", (event) => { const card = event.target.closest(".cx-box")?.closest("[data-file]"); if (card) note(card.dataset.file, event.target.value); });
   // A card's own tab is handed its file again by the board when it changes.
   // A finger, a pen or a button down, its lift within half a second, or a mouse resting on the list: the list's places stand (`placed`).
   // The half second after the last lift is ended by its own timer, never by reading the clock: a timer and the clock need not agree.
@@ -1657,12 +1714,12 @@
   page.addEventListener("pointerleave", (event) => { if (event.pointerType !== "mouse") return; resting = false; if (unplaced) draw(); });
   // A word that names only files the page holds at those times, its own writes among them, is not read again; one that names none is.
   board.on("files", (given) => {
-    if (S.view === "card") return;
+    if (S.view === "card") { void readUnsent(); return; }
     const named = given?.files;
     if (Array.isArray(named) && named.length > 0 && named.every((one) => one.tab === undefined && (S.cards.get(one.file)?.modified === one.modified || own.get(one.file) === one.modified))) return;
     void load();
   });
-  board.on("context", () => draw());
+  board.on("context", () => { if (unsentFile() !== unsentFrom) void readUnsent().then(writeUnsent); draw(); });
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());
