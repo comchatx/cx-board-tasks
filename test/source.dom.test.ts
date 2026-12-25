@@ -213,3 +213,15 @@ it("on the organisation's Inbox, a card a member moved there is shown under wher
   await choose("Amazon Buy Box Guard");
   expect(titles()).toEqual(["Buy Box lost", "Floor price"]);
 });
+
+it("names a plugin whose first card comes with the Inbox's first file of sources, the page standing open", async () => {
+  const made = open({ "cx-1.md": card("Storage fees rose") });
+  await settle();
+  made.add("bb-1.md", card("Buy Box lost", GUARD));
+  made.add("inbox-sources.json", SOURCES);
+  made.tell("files");
+  await settle();
+  press()!.click();
+  await settle();
+  expect(rows()).toEqual(["✓ All2", "cx1", "Amazon Buy Box Guard1"]);
+});

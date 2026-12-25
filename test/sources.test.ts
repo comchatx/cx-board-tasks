@@ -64,6 +64,18 @@ it("adds each source a card names, anywhere under the Inbox, keeps every entry i
   writeSources(join(root, "board", "none"), "inbox", installed);
 });
 
+it("takes a plugin's name and mark as the installed one says them now, and keeps the last known of one taken off the computer", () => {
+  put(join(board, "inbox", "a.md"), `---\nfrom: "${GUARD}"\ntitle: A\n---\n`);
+  install(GUARD, { comchatx: { name: "Old name", mark: MARK } });
+  writeSources(board, "inbox", installed);
+  install(GUARD, { comchatx: { name: "New name", mark: MARK } });
+  writeSources(board, "inbox", installed);
+  expect(kept(board)).toMatchObject({ [GUARD]: { name: "New name" } });
+  rmSync(join(installed, GUARD), { recursive: true });
+  writeSources(board, "inbox", installed);
+  expect(kept(board)).toMatchObject({ [GUARD]: { name: "New name" } });
+});
+
 it("carries a moved card's source to the organisation's file, keeping what the organisation's holds", () => {
   put(join(board, "inbox", SOURCES), `${JSON.stringify({ [GUARD]: { name: "Guard", pi: true } })}\n`);
   put(join(org, "inbox", SOURCES), `${JSON.stringify({ "@x/y": { name: "Y", pi: true } })}\n`);

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+- Where cx asks on a card in the Inbox with `ask_user_question`, `propose` or `suggest_plugins`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. Where it asks nothing, each answer leaves a card, as before.
+- A card that asks for an install stands in the Inbox, with the platform's own rows, and goes to 已处理 / Done once a plugin is installed.
+- A card whose options do not all fit says how many more there are, 「查看其余 N 项」 / View N more, and opens them in place.
+- A question is said once on its card's own tab, and a card opened from the chat comes with its column's heading whole over it.
+- A closed card shows the first line of a code block, as inline code, with 「…」 where the block has more. Until now it left the block out.
+- An answer to a message sent while cx was asking is a card of its own, and cx's words are written only where the asking they belong to still stands.
+- The tab's count is written only once every card is read; a card that cannot be read is tried once more a second later and then left out.
+- A plugin whose first card comes while the page is open is named at once.
+- A card that tells is as tall as its words, up to the height it had. A plugin's name and mark are what the installed plugin says now.
+- A card's own code and styles are `page/card.js` and `page/card.css`, taken into the page by `node scripts/fill-card.mjs`.
+
 - 0.10.6: a file cx names in its answer's first sentence can be pressed on the card again. The sentence is the card's title, drawn as plain words; where it holds inline code with a dot or a slash, as a file's name does, it now stands in the card's words too, as a sentence with a link does. An attached file the chat names by its path, `<file name="/tenant/…"/>`, is shown by its name alone, as the lines sent before are, after a command and a quote too; `@team/path` stays the seller's words; 重试 / Try again sends the message as it was sent. The skill says how a file opens from a card.
 - 0.10.5: a card names an attached file by its name again. The chat now names a file with the line `<file name="…"/>`, which a card's title and what the seller asked showed as it stands; the `@name` line of messages sent before is read as before. 重试 / Try again sends the message with its file's line, as it was sent. A title that ends in a colon is drawn without it, 「库存不足」 for 「库存不足：」, on cards from before too; the card's file, and its words copied or quoted, keep it. A title taken from an answer's first sentence no longer ends in the bracket or quotation mark that opens the next one, 「…原样转给你。」 for 「…原样转给你。（」: the words under the title begin with it.
 - 0.10.4: an answer's card says its first sentence once: where the title is a sentence taken from the start of the answer's first line, or its heading there, the words under it begin after it. The words stay whole where the first line is a list's or a quote's or is set in, where the board draws more of the taken words than the title says (struck words, a link, an email or a web address, a picture, a bracket, an escape, a mark other than strong or code), and where what follows would draw otherwise on its own. A closed card whose words show nothing closed (a table, code, a rule or a picture alone, or no words) draws its title and the line under it, with no empty box; the open card draws the table or code as before.

@@ -1,7 +1,7 @@
 import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withFrom, writeSources, writeWhole } from "./sources.js";
+import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
 export const TAB = "inbox";
@@ -16,7 +16,7 @@ export const BOARD_READ_MAX = 5 * 1024 * 1024;
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -370,11 +370,36 @@ export function cardsIn(boards: readonly string[]): Set<string> {
   return files;
 }
 
-/** The paths a run's `write` and `edit` calls name, and whether it ran a shell. */
+/** The card a tool asked the seller on and the asking it holds, as its result says (`details: { ask, file }`), whatever package's tool it is. */
+function askedOn(message: Message): { readonly ask: string; readonly file: string } | undefined {
+  const details = message.role === "toolResult" ? message.details as { ask?: unknown; file?: unknown } | undefined : undefined;
+  return typeof details?.ask === "string" && typeof details.file === "string" ? { ask: details.ask, file: details.file } : undefined;
+}
+
+/**
+ * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
+ * that card: what cx says about a question stands under it, and no second card is left. None where nothing was asked since the last message
+ * cx was given, as a message queued meanwhile has an answer of its own, and none where the file holds another asking by now.
+ */
+function wordsOnAsking(messages: readonly Message[], person: string, answer: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
+  const since = messages.slice(messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1);
+  const on = since.map(askedOn).findLast((one) => one?.file.startsWith(join(person, TAB) + sep));
+  if (on === undefined) return undefined;
+  try {
+    const held = readFileSync(on.file, "utf8"), text = withWords(held, askedHead(asked), answer);
+    if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
+    writeWhole(on.file, text);
+    return { file: on.file, text };
+  } catch { return undefined; /* moved or gone since */ }
+}
+
+/** The paths a run's `write` and `edit` calls name, or a tool that asks the seller, and whether it ran a shell. */
 function toolsWrote(messages: readonly Message[], cwd: string): { readonly named: Set<string>; readonly shell: boolean } {
   const named = new Set<string>();
   let shell = false;
   for (const message of messages) {
+    const asking = askedOn(message);
+    if (asking !== undefined) named.add(asking.file);
     if (message.role !== "assistant") continue;
     for (const one of parts(message)) {
       if (one.type !== "toolCall") continue;
@@ -443,11 +468,12 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
     if (answer === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
     if (answer !== undefined) {
-      const card = cardOf(answer, from, asked), file = writeCard(person, card, now());
+      const left = (): { readonly file: string; readonly text: string } => { const card = cardOf(answer, from, asked); return { file: writeCard(person, card, now()), text: card.text }; };
+      const { file, text } = wordsOnAsking(messages, person, answer, asked) ?? left();
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole.
       const last = messages.findLast((one) => one.role === "assistant")!;
       const leaf = ctx.sessionManager.getLeafEntry();
-      if (holdsWhole(card.text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${basename(file)}`);
+      if (holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
     }
     writeSources(person, TAB);
   });

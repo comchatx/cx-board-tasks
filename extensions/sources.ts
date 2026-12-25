@@ -34,6 +34,12 @@ export function withFrom(text: string, from: string): string | undefined {
   return head === null ? `---\nfrom: ${JSON.stringify(from)}\n---\n${body}` : `---\nfrom: ${JSON.stringify(from)}\n${body.slice(body.indexOf("\n") + 1)}`;
 }
 
+/** The card's text with these lines last in its head and these words under it, in place of any; none where it has no head. */
+export function withWords(text: string, lines: string, words: string): string | undefined {
+  const head = HEAD.exec(text)?.[1];
+  return head === undefined ? undefined : `---\n${head}\n${lines}---\n\n${words}\n`;
+}
+
 /** Writes a file whole or not at all. */
 export function writeWhole(file: string, text: string): void {
   const part = `${file}.${process.pid}.part`;
@@ -73,9 +79,9 @@ const keptIn = (file: string): Record<string, Source> => {
 };
 
 /**
- * The Inbox's file of sources, on one board: each package a card names that the file does not hold yet, read from that package's own
- * `package.json` where it is installed. What the file holds stays, so a plugin taken off the computer keeps its name and mark on the
- * cards it left; a package not installed is not written, and the page draws it by its package name. It writes only where it adds.
+ * The Inbox's file of sources, on one board: each package a card names, as that package's own `package.json` says it where it is installed.
+ * A plugin taken off the computer keeps the name and mark the file holds on the cards it left; one never held is not written, and the
+ * page draws it by its package name. It writes only where something is new.
  */
 export function writeSources(board: string, tab: string, installed: string = INSTALLED, also: readonly string[] = []): void {
   const dir = join(board, tab), file = join(dir, SOURCES);
@@ -84,7 +90,8 @@ export function writeSources(board: string, tab: string, installed: string = INS
   for (const card of cardsUnder(dir)) {
     try { const from = fromOf(readFileSync(card, "utf8")); if (from !== undefined) named.add(from); } catch { /* a card gone since the list */ }
   }
-  const added = [...named].filter((from) => kept[from] === undefined).map((from) => [from, sourceOf(from, installed)] as const).filter((one): one is readonly [string, Source] => one[1] !== undefined);
+  // A plugin's name and mark are what the installed one says now; of one no longer installed, what is kept stands.
+  const added = [...named].map((from) => [from, sourceOf(from, installed)] as const).filter((one): one is readonly [string, Source] => one[1] !== undefined && JSON.stringify(one[1]) !== JSON.stringify(kept[one[0]]));
   if (added.length === 0) return;
   try { writeWhole(file, `${JSON.stringify({ ...kept, ...Object.fromEntries(added) })}\n`); } catch { /* written at the next start */ }
 }
