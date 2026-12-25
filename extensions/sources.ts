@@ -48,7 +48,7 @@ export function writeWhole(file: string, text: string): void {
 }
 
 /** Where pi's install puts every package, side by side (`<settings directory>/npm/node_modules/<name>`): the folder above this package's own. */
-const OWN = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const OWN = resolve(fileURLToPath(import.meta.url), "../..");
 const OWN_NAME = (JSON.parse(readFileSync(join(OWN, "package.json"), "utf8")) as { name: string }).name;
 export const INSTALLED = resolve(OWN, ...OWN_NAME.split("/").map(() => ".."));
 

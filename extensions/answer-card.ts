@@ -93,8 +93,8 @@ export function cardOf(answer: string, from?: string, asked: Asked = NONE): { re
 /** What the seller asked as a title: each message's words in a line, as a card with no answer is titled. */
 const askedTitle = (asked: Asked): string => asked.shown.join(" ").replace(/\s+/g, " ").trim();
 
-/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again. */
-export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[] };
+/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again, `about` the one card it answered. */
+export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[]; readonly about?: { readonly tab: string; readonly card: string } };
 const NONE: Asked = { shown: [], sent: [] };
 /** The card's head lines of what was asked: `sent` only where it is not what is shown. */
 const askedHead = (asked: Asked): string =>
@@ -112,7 +112,8 @@ export const BALANCE_REFUSALS = [
 ] as const;
 
 /** The board marker a page's send puts after its words, the host's (`fromBoard`), copied: the chat does not show it, and the board's send puts it again. */
-const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
+const BOARD_MARK = /\n*<board from="([^"\n]*)"(?: card="([^"\n]*)")?><\/board>\s*$/;
+const unnamed = (name: string): string => name.replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
 const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
 /**
@@ -141,9 +142,11 @@ export function shownOf(sent: string): string {
  */
 export function askedOf(messages: readonly Message[], inputs: readonly string[] = []): Asked {
   const users = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
-  const said = (inputs.length === users.length ? inputs : users).map((one) => one.replace(BOARD_MARK, "").trim());
+  const whole = inputs.length === users.length ? inputs : users, said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
+  // 重试 sends the messages as one, which names one card: with answers to two, none is named.
+  const cards = [...new Set(whole.flatMap((one) => { const [, tab, card] = BOARD_MARK.exec(one) ?? []; return tab === undefined || card === undefined ? [] : [JSON.stringify({ tab: unnamed(tab), card: unnamed(card) })]; }))];
   const kept = said.map((sent) => ({ sent, shown: shownOf(sent) })).filter((one) => one.shown !== "");
-  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent) };
+  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent), ...(cards.length === 1 ? { about: JSON.parse(cards[0]!) as { tab: string; card: string } } : {}) };
 }
 
 /** How a settled run ended, where it ended with no answer to leave: a Stop, a conversation too long for its model, an answer cut short or an error. */
@@ -165,7 +168,7 @@ export function endedOf(messages: readonly Message[], aborted: boolean, tooLong:
 export function endedCard(asked: Asked, ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
   const title = askedTitle(asked);
   const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
-  return { title, text: `---\n${askedHead(asked)}${how}title: ${JSON.stringify(title)}\n---\n` };
+  return { title, text: `---\n${askedHead(asked)}${ended === undefined || asked.about === undefined ? "" : `about: ${JSON.stringify(asked.about)}\n`}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
 
 /** A line's indent and its heading, quote and list marks, before its words. */

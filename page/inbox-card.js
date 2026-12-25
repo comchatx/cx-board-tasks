@@ -6,7 +6,8 @@
  * `card` is the card as it stands in the Inbox's list, `whole` as on its own tab. It is the Inbox's one copy (`card.js`, `card.css`),
  * taken in below by `node scripts/fill-card.mjs`. It draws while the card waits, and the line with 撤销 / Undo after a dismissal; where the page does
  * not reach the tab, or the tab has no such card, nothing. `data-state` says which: `waits`, `undo`, `done`, or none, and `cx-card-change` tells the
- * page when it changes. A press on the title is told by `cx-card-open`: a page that opens the card itself prevents it, else the Inbox opens it. An answer goes to cx as the card's, as from the Inbox; 重试 / Try again sends the words from the page it stands on.
+ * page when it changes. A press on the title is told by `cx-card-open`: a page that opens the card itself prevents it, else the Inbox opens it. An answer goes to cx as the card's, as from the Inbox; 重试 / Try again sends the words from the
+ * page it stands on, with the card they had answered.
  */
 (() => {
   "use strict";
@@ -26,7 +27,7 @@
  * one copy: the Inbox's page takes both in whole at the regions marked with their names (`scripts/fill-card.mjs`), and
  * `test/package.test.ts` holds the regions to the files.
  *
- * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `board`, the
+ * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `tab`, the Inbox's name, `board`, the
  * page's board; `page`, the element the cards stand in; `S`, the page's state; `opened`, `seenDone`, `mine`, `own` and `stay`, what it
  * knows of each card's file; `draw()`; and what it does with the list: `waiting()`, `waitingAll()`, `before(a, b)`, `focusAfter(at)`,
  * `thenNone(words)`, `carry(file, from, to)`, `keep(name, key, make)`, `see(card)`, `seen(card)`, `keepOpened()`, `sayIt(words)`.
@@ -35,7 +36,7 @@ window.cxInboxCard = (host) => {
   "use strict";
   const { h, icon } = Kit;
   const {
-    S, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
+    S, tab, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
     seen, thenNone, waiting, waitingAll
   } = host;
   const zh = () => Kit.lang === "zh";
@@ -163,10 +164,11 @@ window.cxInboxCard = (host) => {
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
     // What was sent, where it is not what the chat shows (a quote, a file, a page's words): 重试 sends it again as it went.
     const sent = (() => { const one = json(keys.get("sent") ?? ""); return Array.isArray(one) && one.length > 0 && one.every((q) => typeof q === "string") ? one : asked; })();
+    const named = json(keys.get("about") ?? ""), about = typeof named?.tab === "string" && typeof named.card === "string" ? { tab: named.tab, card: named.card } : undefined;
     return {
       file, modified, at: Number.isFinite(written) ? written : modified, text, title, titled, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
       // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
-      asked, sent, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
+      asked, sent, about, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
       asks: form !== undefined || lent || keys.get("asks") === "true" || ASKING.has(keys.get("kind")), lent, spelt, closing,
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
@@ -560,7 +562,7 @@ window.cxInboxCard = (host) => {
     try { kept = await mark(c, "read"); } catch { S.failed.add(c.file); }
     // A mark another hand made first stands as the file has it, and nothing is sent.
     let said = kept ? "" : undefined;
-    if (kept) { try { said = await board.send(c.sent.join("\n\n")); } catch { said = undefined; } }
+    if (kept) { try { said = await board.send(c.sent.join("\n\n"), aboutOf(c)); } catch { said = undefined; } }
     if (kept && said !== "sent") {
       if (said === undefined) S.failed.add(c.file);
       try {
@@ -574,6 +576,8 @@ window.cxInboxCard = (host) => {
     draw();
     if (said === "sent" && document.hasFocus()) focusAfter(at);
   }
+  /** The card a run's words had answered, for a send to name again: a tab this page may name, else they go without it. */
+  const aboutOf = ({ about }) => (about?.tab === tab && (board.context?.board ?? "own") === "own" ? { card: about.card } : board.context?.reaches?.includes(about?.tab) ? about : undefined);
   /** Whether the chat would offer its own 重试 now, as the board says (`again`); a board that says nothing offers it. */
   const mayRetry = () => board.context?.again !== false;
   // 重试 stands where the chat gives it: after a Stop or an error, the balance's refusals among them, not after an answer cut short or a conversation too long, and only while the chat would offer it.
@@ -778,18 +782,16 @@ window.cxInboxCard = (host) => {
 /* card.js: end */
   function place(where, tab, file, whole) {
     const outer = window.cxBoard, { h } = Kit;
-    /** The card a message was sent from, as its own marker names it: a message sent again names it again. */
-    const had = (words) => { const [, from, card] = /\n\n<board from="([^"\n]*)" card="([^"\n]*)"><\/board>$/.exec(words) ?? []; return card === undefined ? undefined : { card, ...(from === tab ? { tab } : {}) }; };
     // The board as the card asks it, each file named with the Inbox's tab. Moving a card to the organisation is the Inbox's own command.
     const board = Object.create(outer, Object.getOwnPropertyDescriptors({
       read: (name) => outer.read({ tab, file: name }), write: (name, text) => outer.write({ tab, file: name }, text), command: undefined,
-      send: (words, given) => outer.send(words, given === undefined ? had(words) : { ...given, tab }),
+      send: (words, given) => outer.send(words, given === undefined ? undefined : { tab, ...given }),
       quote: (given) => outer.quote({ ...given, tab }), open: async (given) => { if (where.dispatchEvent(new CustomEvent("cx-card-open", { bubbles: true, cancelable: true, detail: { tab, file: given.file } }))) await outer.show(tab, { file: given.file }); },
     }));
     const S = { cards: new Map(), view: whole ? "card" : "now", alone: whole ? file : undefined, gone: new Map(), failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), drafted: new Map() };
     const list = h("ul"), heard = h("p", { class: "t-heard", role: "status" }), kept = new Map(), waiting = () => [...S.cards.values()].filter((c) => c.done === undefined);
     const { aloneOf, card, fit, goneOf, long, readCard } = window.cxInboxCard({
-      S, board, page: where, draw, waiting, waitingAll: waiting, mine: new Set(), opened: new Map(), own: new Map(), seenDone: new Set(), stay: new Set(), DRAWING: 1, before: () => 0,
+      S, tab, board, page: where, draw, waiting, waitingAll: waiting, mine: new Set(), opened: new Map(), own: new Map(), seenDone: new Set(), stay: new Set(), DRAWING: 1, before: () => 0,
       carry: () => {}, keepOpened: () => {}, see: () => {}, seen: () => true, thenNone: (words) => words, sayIt: (words) => { heard.textContent = words; }, focusAfter: () => where.focus({ preventScroll: true }),
       keep: (name, key, make) => { if (kept.get(name)?.key !== key) kept.set(name, { key, el: make() }); return kept.get(name).el; },
     });

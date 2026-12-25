@@ -4,7 +4,7 @@
  * one copy: the Inbox's page takes both in whole at the regions marked with their names (`scripts/fill-card.mjs`), and
  * `test/package.test.ts` holds the regions to the files.
  *
- * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `board`, the
+ * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `tab`, the Inbox's name, `board`, the
  * page's board; `page`, the element the cards stand in; `S`, the page's state; `opened`, `seenDone`, `mine`, `own` and `stay`, what it
  * knows of each card's file; `draw()`; and what it does with the list: `waiting()`, `waitingAll()`, `before(a, b)`, `focusAfter(at)`,
  * `thenNone(words)`, `carry(file, from, to)`, `keep(name, key, make)`, `see(card)`, `seen(card)`, `keepOpened()`, `sayIt(words)`.
@@ -13,7 +13,7 @@ window.cxInboxCard = (host) => {
   "use strict";
   const { h, icon } = Kit;
   const {
-    S, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
+    S, tab, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
     seen, thenNone, waiting, waitingAll
   } = host;
   const zh = () => Kit.lang === "zh";
@@ -141,10 +141,11 @@ window.cxInboxCard = (host) => {
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
     // What was sent, where it is not what the chat shows (a quote, a file, a page's words): 重试 sends it again as it went.
     const sent = (() => { const one = json(keys.get("sent") ?? ""); return Array.isArray(one) && one.length > 0 && one.every((q) => typeof q === "string") ? one : asked; })();
+    const named = json(keys.get("about") ?? ""), about = typeof named?.tab === "string" && typeof named.card === "string" ? { tab: named.tab, card: named.card } : undefined;
     return {
       file, modified, at: Number.isFinite(written) ? written : modified, text, title, titled, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
       // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
-      asked, sent, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
+      asked, sent, about, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
       asks: form !== undefined || lent || keys.get("asks") === "true" || ASKING.has(keys.get("kind")), lent, spelt, closing,
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
@@ -538,7 +539,7 @@ window.cxInboxCard = (host) => {
     try { kept = await mark(c, "read"); } catch { S.failed.add(c.file); }
     // A mark another hand made first stands as the file has it, and nothing is sent.
     let said = kept ? "" : undefined;
-    if (kept) { try { said = await board.send(c.sent.join("\n\n")); } catch { said = undefined; } }
+    if (kept) { try { said = await board.send(c.sent.join("\n\n"), aboutOf(c)); } catch { said = undefined; } }
     if (kept && said !== "sent") {
       if (said === undefined) S.failed.add(c.file);
       try {
@@ -552,6 +553,8 @@ window.cxInboxCard = (host) => {
     draw();
     if (said === "sent" && document.hasFocus()) focusAfter(at);
   }
+  /** The card a run's words had answered, for a send to name again: a tab this page may name, else they go without it. */
+  const aboutOf = ({ about }) => (about?.tab === tab && (board.context?.board ?? "own") === "own" ? { card: about.card } : board.context?.reaches?.includes(about?.tab) ? about : undefined);
   /** Whether the chat would offer its own 重试 now, as the board says (`again`); a board that says nothing offers it. */
   const mayRetry = () => board.context?.again !== false;
   // 重试 stands where the chat gives it: after a Stop or an error, the balance's refusals among them, not after an answer cut short or a conversation too long, and only while the chat would offer it.

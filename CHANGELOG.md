@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Another plugin's page can show a card of the Inbox: the part `cx-board-tasks-card`. It looks and answers as in the Inbox, and an answer or 「重试」 / Try again there closes the card in both.
+- 「重试」 / Try again under an answer that ended early names the card the words had answered, so cx knows again what they answer. Until now they went without it. A card written before this version does not hold it.
 
 ## 0.11.0
 

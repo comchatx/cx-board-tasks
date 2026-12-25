@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { askedOf, endedCard } from "../extensions/answer-card.js";
 
 const read = (...path: string[]): string => readFileSync(join(process.cwd(), ...path), "utf8");
 const KIT = read("node_modules", "@comchatx", "cx-board", "kit", "kit.js"), PART = read("page", "inbox-card.js"), PAGE = read("page", "inbox.html");
@@ -41,34 +42,40 @@ async function placed(file: string, as = "card") {
 }
 afterEach(() => { document.body.replaceChildren(); });
 
-const FROM = "Watch my mug.\n\n<board from=\"buy-box\"></board>", ANSWER = "£20\n\n<board from=\"inbox\" card=\"old.md\"></board>";
-const stopped = (sent = FROM, ended = "balance"): string => `---\nasked: ${JSON.stringify(["Watch my mug."])}\nsent: ${JSON.stringify([sent])}\nended: ${ended}\ntitle: "Watch my mug."\n---\n`;
+/** The card the package itself writes for a run that ended with no answer, from the messages as the board's send put them. */
+const user = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
+const stopped = (ended: "balance" | "cut", ...sent: string[]): string => endedCard(askedOf(sent.map(user)), ended).text;
+const FROM = "Watch my mug.\n\n<board from=\"buy-box\"></board>", answer = (words: string, card: string, tab = "inbox"): string => `${words}\n\n<board from="${tab}" card="${card}"></board>`;
 const FLOOR = `---\ntitle: "What is the floor?"\nasks: true\nlevel: 2\nquestions: ${JSON.stringify({ form: "comchatx.options/1", ask: "q1", questions: [{ words: "What is the floor?", options: [{ name: "£20", line: "No price goes below it" }, { name: "Only tell me", line: "No price changes" }] }] })}\n---\n`;
 const ASK = "---\ntitle: Restock?\nasks: true\n---\nIt sells 6 a day.\n";
 
-it("a run that stopped stands with its words and Try again, which marks the card and sends the words as this page's", async () => {
-  const { board, held } = open({ "a.md": stopped() }), { el, states, press } = await placed("a.md");
+it("a run that stopped stands with its words and Try again, which marks the card and sends the words from this page", async () => {
+  const { board, held } = open({ "a.md": stopped("balance", FROM) }), { el, states, press } = await placed("a.md");
   expect([el.dataset["state"], el.querySelector(".t-ended-words")!.textContent]).toEqual(["waits", "Balance too low"]);
   await press("Try again");
   expect(held.get("a.md")!.text).toContain("done: read");
-  expect(board.send.mock.calls).toEqual([[FROM, undefined]]);
+  expect(board.send.mock.calls).toEqual([["Watch my mug.", undefined]]);
   expect([states, el.querySelector(".t-card")]).toEqual([["waits", "done"], null]);
 });
 
-it("Try again names the card the words had answered; an answer cut short has no such key, nor has any while the chat offers none", async () => {
-  const { board, tell } = open({ "a.md": stopped(ANSWER), "b.md": stopped(FROM, "cut") }), { el, press } = await placed("a.md");
+it("Try again names the card the words had answered, with what was asked beside it; answers to two cards, or one of a tab the page does not reach, name none", async () => {
+  const { board } = open({ "a.md": stopped("balance", answer("£20", "a &quot;b&quot;.md"), "And the tray?"), "b.md": stopped("balance", answer("Yes", "one.md"), answer("No", "two.md")), "c.md": stopped("balance", answer("Yes", "one.md", "@org/inbox")) });
+  for (const file of ["a.md", "b.md", "c.md"]) await (await placed(file)).press("Try again");
+  expect(board.send.mock.calls).toEqual([["£20\n\nAnd the tray?", { tab: "inbox", card: "a \"b\".md" }], ["Yes\n\nNo", undefined], ["Yes", undefined]]);
+});
+
+it("an answer cut short has no Try again, nor has any while the chat offers none", async () => {
+  const { board, tell } = open({ "a.md": stopped("balance", FROM), "b.md": stopped("cut", FROM) }), { el } = await placed("a.md");
   Object.assign(board.context, { again: false });
   tell("context");
   expect(el.querySelector(".t-keys")).toBeNull();
   Object.assign(board.context, { again: true });
   tell("context");
-  await press("Try again");
-  expect(board.send.mock.calls).toEqual([[ANSWER, { card: "old.md", tab: "inbox" }]]);
-  expect((await placed("b.md")).el.querySelector(".t-keys")).toBeNull();
+  expect([el.querySelector(".t-keys") !== null, (await placed("b.md")).el.querySelector(".t-keys")]).toEqual([true, null]);
 });
 
 it("words refused, or put in the chat's box, leave the card waiting", async () => {
-  const { held } = open({ "a.md": stopped() }, { send: "drafted" }), { el, press } = await placed("a.md");
+  const { held } = open({ "a.md": stopped("balance", FROM) }, { send: "drafted" }), { el, press } = await placed("a.md");
   await press("Try again");
   expect([el.dataset["state"], held.get("a.md")!.text.includes("done:"), el.querySelector(".t-keys") !== null]).toEqual(["waits", false, true]);
 });
@@ -116,7 +123,7 @@ it("words being typed stay as the card is drawn again; its title opens it in the
 });
 
 it("the card is the Inbox's own, element for element, in both languages", async () => {
-  const files = { "a.md": stopped(), "b.md": FLOOR, "c.md": ASK, "d.md": "---\ntitle: Fees rose\nlevel: 3\n---\nUp $41.20.\n" };
+  const files = { "a.md": stopped("balance", FROM), "b.md": FLOOR, "c.md": ASK, "d.md": "---\ntitle: Fees rose\nlevel: 3\n---\nUp $41.20.\n" };
   for (const locale of ["en", "zh"]) {
     open(files, { locale });
     const mine: string[] = [];
