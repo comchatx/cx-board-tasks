@@ -5,10 +5,10 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DefaultResourceLoader, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it } from "vitest";
-import { filled } from "../scripts/fill-card.mjs";
+import { filled, PAGES } from "../scripts/fill-card.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { pi: unknown; files: unknown; comchatx: { skills: Record<string, unknown>; prompts: Record<string, { zh: string }> } };
+const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { pi: unknown; files: unknown; comchatx: { parts: Record<string, string>; skills: Record<string, unknown>; prompts: Record<string, { zh: string }> } };
 const scratches: string[] = [];
 afterEach(() => { for (const scratch of scratches.splice(0)) rmSync(scratch, { recursive: true, force: true }); });
 
@@ -76,9 +76,10 @@ it("opens each README with its signed first paragraph", () => {
   expect(readFileSync(join(ROOT, "README.zh-CN.md"), "utf8").split("\n")[0]).toBe("cx 查到的发现、做过的修改放在看板的「收件箱」里，看过点「完成」；要你同意、选择或填写的也在这里，直接回答，cx 接着做。");
 });
 
-it("the Inbox's page takes page/card.js and page/card.css in whole at their marked regions, the one copy of a card", () => {
-  const page = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
-  for (const file of ["card.css", "card.js"]) expect(filled(page, file, readFileSync(join(ROOT, "page", file), "utf8")) === page, `${file}: run node scripts/fill-card.mjs`).toBe(true);
+it("the Inbox's page and the part other pages place take page/card.js and page/card.css in whole at their marked regions, the one copy of a card", () => {
+  const read = (file: string): string => readFileSync(join(ROOT, "page", file), "utf8");
+  for (const [page, held] of Object.entries(PAGES)) for (const file of ["card.css", "card.js"]) expect(filled(read(page), file, held(file, read(file))) === read(page), `${page}, ${file}: run node scripts/fill-card.mjs`).toBe(true);
+  expect(manifest.comchatx.parts).toEqual({ "cx-board-tasks-card": "page/inbox-card.js" });
 });
 
 it("holds in page/card.js every word the card says", () => {
