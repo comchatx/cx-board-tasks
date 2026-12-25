@@ -62,6 +62,9 @@
         "move"
       ]
     },
+    "parts": {
+      "cx-board-tasks-card": "page/inbox-card.js"
+    },
     "skills": {
       "cx-board-tasks": {
         "zh": "告诉 cx 收件箱写什么、你的回答如何传回。",

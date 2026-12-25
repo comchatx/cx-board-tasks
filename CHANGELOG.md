@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Another plugin's page can show a card of the Inbox: the part `cx-board-tasks-card`. It looks and answers as in the Inbox, and an answer or 「重试」 / Try again there closes the card in both.
+
 ## 0.11.0
 
 - Where cx asks on a card in the Inbox with `ask_user_question` or `propose`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. The words of the reply it asked in stand before them, so an answer given together with a question is on the card too. Where it asks nothing, each answer leaves a card, as before.
