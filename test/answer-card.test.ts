@@ -122,7 +122,7 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
   const alone = '<quote entry="e1" at="2026-12-17T01:00:00Z">ACOS rose to 23%</quote>';
   const fromPage = 'Count them\n\n<board from="inbox" card="inbox/a.md"></board>';
   expect(settle([[user(quoted), user(fromPage), said("40.")]])).toEqual([
-    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\ntitle: "40."\n---\n`,
+    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\nabout: {"tab":"inbox","card":"inbox/a.md"}\ntitle: "40."\n---\n`,
   ]);
   rmSync(join(person, TAB), { recursive: true });
   // A quote alone shows its words, and 重试 sends it as it went.
@@ -131,6 +131,28 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
   expect(settle([[user("<skill name=\"demo\" location=\"/s/demo/SKILL.md\">\nInstructions\n</skill>\n\nplease"), said("Done.")]], false, () => {}, false, undefined, ["/skill:demo please"])).toEqual([
     "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\n---\n",
   ]);
+});
+it("names the one page of the board the words came from, on an answer, on a run that ended with none and on the question cx asks; the page's mark stays out of the words", () => {
+  const page = (words: string, tab = "buy-box", card?: string) => user(`${words}\n\n<board from="${tab}"${card === undefined ? "" : ` card="${card}"`}></board>`), of = (text: string): string | undefined => /^about: (.*)$/m.exec(text)?.[1];
+  const HERE = '{"tab":"buy-box"}';
+  for (const [asked, about] of [[[page("Guard it")], HERE], [[page("Guard it"), user("and the mug")], HERE], [[page("Guard it"), page("Yes", "inbox", "a.md")], '{"tab":"inbox","card":"a.md"}'], [[page("Guard it"), page("Read", "helpers")], undefined], [[user("Guard it")], undefined]] as const) {
+    for (const end of [said("Done."), said("", "error")]) {
+      const [text] = settle([[...asked, end]]);
+      expect([of(text!), text!.includes("<board")]).toEqual([about, false]);
+      rmSync(join(person, TAB), { recursive: true });
+    }
+  }
+  // The question's own card, with and without a word of cx's beside it.
+  const file = join(person, TAB, "20261225-120000-floor.md"), held = '---\ntitle: "How low?"\nasks: true\nquestions: {"form":"comchatx.options/1","ask":"a1","questions":[]}\n---\n';
+  const asking = { role: "toolResult", content: [{ type: "text", text: "Asked." }], details: { ask: "a1", file } } as unknown as ReturnType<typeof user>;
+  for (const words of ["Tell me the floor.", ""]) {
+    mkdirSync(join(person, TAB), { recursive: true });
+    writeFileSync(file, held);
+    settle([[page("Guard it"), asking, said(words)]]);
+    const text = readFileSync(file, "utf8");
+    expect([of(text), text.startsWith(held.slice(0, -5)), text.split("\n---\n")[1]!.trim()]).toEqual([HERE, true, words]);
+    rmSync(join(person, TAB), { recursive: true });
+  }
 });
 it("names a file by its name, in the line the chat sends now and in the one it sent before, and keeps the message as it was sent", () => {
   for (const [sent, shown] of [

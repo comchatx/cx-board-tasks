@@ -37,7 +37,7 @@ export function withFrom(text: string, from: string): string | undefined {
 /** The card's text with these lines last in its head and these words under it, in place of any; none where it has no head. */
 export function withWords(text: string, lines: string, words: string): string | undefined {
   const head = HEAD.exec(text)?.[1];
-  return head === undefined ? undefined : `---\n${head}\n${lines}---\n\n${words}\n`;
+  return head === undefined ? undefined : `---\n${head}\n${lines}---\n${words === "" ? "" : `\n${words}\n`}`;
 }
 
 /** Writes a file whole or not at all. */
