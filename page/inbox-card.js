@@ -793,6 +793,8 @@ window.cxInboxCard = (host) => {
   };
 };
 /* card.js: end */
+  /** By tab, what the page's cards put in the chat's box: kept for the page, as an element drawn anew has none of it. And the cards being marked. */
+  const DRAFTED = {}, MARKING = new Set();
   function place(where, tab, file, whole) {
     const outer = window.cxBoard, { h } = Kit;
     // The board as the card asks it, each file named with the Inbox's tab. Moving a card to the organisation is the Inbox's own command.
@@ -801,7 +803,7 @@ window.cxInboxCard = (host) => {
       send: (words, given) => outer.send(words, given === undefined ? undefined : { tab, ...given }),
       quote: (given) => outer.quote({ ...given, tab }), open: async (given) => { if (where.dispatchEvent(new CustomEvent("cx-card-open", { bubbles: true, cancelable: true, detail: { tab, file: given.file } }))) await outer.show(tab, { file: given.file }); },
     }));
-    const S = { cards: new Map(), view: whole ? "card" : "now", alone: whole ? file : undefined, gone: new Map(), failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), drafted: new Map() };
+    const S = { cards: new Map(), view: whole ? "card" : "now", alone: whole ? file : undefined, gone: new Map(), failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), drafted: DRAFTED[tab] ??= new Map() };
     const list = h("ul"), heard = h("p", { class: "t-heard", role: "status" }), kept = new Map(), waiting = () => [...S.cards.values()].filter((c) => c.done === undefined);
     const { aloneOf, card, fit, goneOf, long, readCard, sentFrom } = window.cxInboxCard({
       S, tab, board, page: where, draw, waiting, waitingAll: waiting, mine: new Set(), opened: new Map(), own: new Map(), seenDone: new Set(), stay: new Set(), DRAWING: 1, before: () => 0,
@@ -834,8 +836,14 @@ window.cxInboxCard = (host) => {
     where.tabIndex = -1;
     where.append(list, heard);
     outer.on("files", (given) => { if (!Array.isArray(given?.files) || given.files.some((one) => one.tab === tab && one.file === file)) void load(); });
-    // Told by the platform once words this card put in the chat's box were sent from it. What another page put there is that page's to mark.
-    outer.on("sent", (given) => { const c = S.cards.get(file); if (given?.tab === tab && given.card === file && S.drafted.has(file) && c !== undefined && c.done === undefined && !S.busy.has(file)) void sentFrom(c); });
+    // Words this page put in the chat's box for the card were sent from it; the platform tells no other page. One of the card's elements marks it, also one drawn
+    // since, with the words the page kept, or with none where it kept none.
+    outer.on("sent", (given) => {
+      const c = S.cards.get(file), key = `${tab}/${file}`;
+      if (given?.tab !== tab || given.card !== file || c === undefined || c.done !== undefined || S.busy.has(file) || MARKING.has(key)) return;
+      MARKING.add(key);
+      void sentFrom(c).finally(() => MARKING.delete(key));
+    });
     outer.on("context", () => { if (where.isConnected) draw(); });
     void load();
   }
