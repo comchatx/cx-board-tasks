@@ -10,7 +10,7 @@
 - The tab's count waits for the cards to be read. A card that cannot be read is tried once more a second later; refused again, it is left out of the count.
 - A plugin whose first card comes while the page is open is named at once.
 - A card that tells is as tall as its words, up to the height it had. A plugin's name and mark are what the installed plugin says now.
-- What was typed on a card and not sent is kept in `inbox-unsent.json` in the Inbox's tab, and stands on the card again when it is next opened.
+- What was typed on a card and not sent is kept in `inbox-unsent.json` in the Inbox's tab, and stands on the card again when it is next opened. The last words typed before a card's own tab is closed are kept too.
 - An answer's title leaves out the common HTML tags where they stand whole and outside code, `</p>` or `<br>` for example, and comments of one line.
 - A card's own code and styles are `page/card.js` and `page/card.css`, taken into the page by `node scripts/fill-card.mjs`.
 
