@@ -1103,7 +1103,7 @@ it("keeps the done cards it read in a file of their own, never in inbox.json, an
   expect([JSON.parse(list), first.held.has("inbox.json")]).toEqual([{ "d.md": first.held.get("d.md")!.modified }, false]);
   const made = open({ "a.md": TELL, "d.md": DONE, "inbox-done.json": list });
   await settle();
-  expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json").sort()).toEqual(["a.md", "inbox-done.json", "inbox-sources.json", "inbox.json"]);
+  expect(made.board.read.mock.calls.map(([file]) => file).filter((file) => file !== "inbox-opened.json").sort()).toEqual(["a.md", "inbox-done.json", "inbox-sources.json", "inbox-unsent.json", "inbox.json"]);
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
   await settle();
   document.querySelector<HTMLButtonElement>(".t-week")!.click();
@@ -2088,4 +2088,131 @@ it("shows of a longer block the first line with a letter or a figure in it and t
   made.tell("file", { file: "a.md", modified: made.held.get("a.md")!.modified, text: made.held.get("a.md")!.text });
   await settle();
   expect(document.querySelector(".t-page-words pre")?.textContent).toBe("{\n  \"sku\": 6,\n  \"left\": 13\n}\n");
+});
+
+// ---- What the seller typed and has not sent ----
+const typed = (file: string, words: string): void => { const field = typeIn(file, words); field.dispatchEvent(new Event("input", { bubbles: true })); };
+const boxOf = (file: string): string => cardOf(file).querySelector<HTMLTextAreaElement>(".cx-box textarea")!.value;
+const keptWords = (made: Board, file = "inbox-unsent.json"): unknown => { const one = made.held.get(file); return one === undefined ? undefined : JSON.parse(one.text); };
+/** The page the seller leaves writes at once what it had noted and not written. */
+const left = async (): Promise<void> => { window.dispatchEvent(new Event("blur")); await settle(); };
+const filesOf = (made: Board): Record<string, string> => Object.fromEntries([...made.held].map(([file, one]) => [file, one.text]));
+
+it("keeps the words typed in a card's answer box and not sent for the page loaded again, written once they rest", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK });
+  await settle();
+  typed("a.md", "Twen");
+  typed("a.md", "Twenty");
+  expect(keptWords(made)).toBeUndefined();
+  await vi.waitFor(() => expect(keptWords(made)).toEqual({ "a.md": "Twenty" }), { timeout: 2_000 });
+  expect(made.board.write.mock.calls.filter(([file]) => file === "inbox-unsent.json")).toHaveLength(1);
+  const again = open(filesOf(made));
+  await settle();
+  expect([boxOf("a.md"), boxOf("b.md")]).toEqual(["Twenty", ""]);
+  expect(again.board.send).not.toHaveBeenCalled();
+});
+
+it("lets go of a card's words once they are sent, and once the card is done by another hand, and keeps those of a send that was refused", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "c.md": ASK });
+  await settle();
+  for (const file of ["a.md", "b.md", "c.md"]) typed(file, `for ${file}`);
+  await left();
+  made.refuse["send"] = ["offline"];
+  cardOf("c.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+  await settle();
+  cardOf("a.md").querySelector<HTMLButtonElement>(".cx-box button")!.click();
+  await settle();
+  made.add("b.md", ASK.replace("asks: true", `asks: true\ndone: answered\ndone_at: ${ago(1)}`));
+  made.tell("files");
+  await settle();
+  await left();
+  expect([keptWords(made), boxOf("c.md")]).toEqual([{ "c.md": "for c.md" }, "for c.md"]);
+});
+
+it("keeps the newest words where a write of them was refused, over the older ones the file holds, and writes them the next time", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "inbox-unsent.json": '{"a.md":"older"}\n' });
+  await settle();
+  expect(boxOf("a.md")).toBe("older");
+  typed("a.md", "newer");
+  made.refuse["write"] = ["asleep"];
+  await left();
+  made.add("inbox-unsent.json", '{"a.md":"older","b.md":"from the other page"}\n');
+  made.tell("files");
+  await settle();
+  expect([boxOf("a.md"), boxOf("b.md")]).toEqual(["newer", "from the other page"]);
+  await left();
+  expect(keptWords(made)).toEqual({ "a.md": "newer", "b.md": "from the other page" });
+});
+
+it("keeps each member's unsent words in a file of their own on an organisation's board, and shows no member another's", async () => {
+  const ada = open({ "a.md": ASK }, "en", { context: org });
+  await settle();
+  typed("a.md", "Ask the factory first");
+  await left();
+  expect([...ada.held.keys()]).toContain("inbox-unsent-acct-ada.json");
+  const li = open(filesOf(ada), "en", { context: { ...org, person: "acct-li" } });
+  await settle();
+  expect([boxOf("a.md"), li.board.read.mock.calls.map(([file]) => file).filter((file) => file.startsWith("inbox-unsent"))]).toEqual(["", ["inbox-unsent-acct-li.json"]]);
+});
+
+it("hands a questionnaire the words left under its own answer, and keeps what it says was left", async () => {
+  const made = open({ "q.md": FORM(TWO), "inbox-unsent.json": '{"q.md":{"Which supplier?":"Yiwu C"}}\n' });
+  const host = window as unknown as { Kit: { questions: (given: Record<string, unknown>) => HTMLElement } }, was = host.Kit.questions;
+  const given: { left?: unknown; leave?: (words?: string[]) => void }[] = [];
+  host.Kit = { ...host.Kit, questions: (one) => { given.push(one); return was(one); } };
+  await settle();
+  expect(given.at(-1)!.left).toEqual(["Yiwu C", ""]);
+  given.at(-1)!.leave!(["", "300"]);
+  await left();
+  expect(keptWords(made)).toEqual({ "q.md": { "How many?": "300" } });
+  // The card asks something else by now: the words go with the question they were given to, and a box's words answer no question.
+  for (const [asks, held] of [[{ words: "What size?", options: [{ name: "Large" }] }, "{}"], [{ ...TWO[1]!, own: false }, "{}"], [ONE[0], '{"q.md":"Old message"}']] as const) {
+    if (held !== "{}") made.add("inbox-unsent.json", held);
+    made.add("q.md", FORM([asks]));
+    made.tell("files");
+    await settle();
+    expect(given.at(-1)!.left).toEqual([""]);
+  }
+});
+
+it("keeps newer words over a read of the file from before they were written, and over one that comes while their write is out and is then refused", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "inbox-unsent.json": '{"a.md":"old"}\n' });
+  await settle();
+  const held = async (): Promise<() => void> => {
+    const before = made.held.get("inbox-unsent.json")!.text;
+    let answer!: () => void;
+    made.board.read.mockImplementation(async (file: string) => { if (file !== "inbox-unsent.json") return made.held.get(file)!.text; await new Promise<void>((done) => { answer = done; }); return before; });
+    made.add("inbox-unsent.json", before);
+    made.tell("files");
+    await settle();
+    made.board.read.mockImplementation(async (file: string) => made.held.get(file)!.text);
+    return answer;
+  };
+  let answer = await held();
+  typed("a.md", "new");
+  await left();
+  answer();
+  await settle();
+  expect([boxOf("a.md"), keptWords(made)]).toEqual(["new", { "a.md": "new" }]);
+  answer = await held();
+  typed("a.md", "newest");
+  made.refuse["write"] = ["asleep"];
+  await left();
+  answer();
+  await settle();
+  expect([boxOf("a.md"), keptWords(made)]).toEqual(["newest", { "a.md": "new" }]);
+  await left();
+  expect(keptWords(made)).toEqual({ "a.md": "newest" });
+});
+
+it("writes its own card's words alone, so what another page cleared or wrote meanwhile stays so, and writes nothing where the file cannot be read", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "c.md": ASK, "inbox-unsent.json": '{"a.md":"old"}\n' });
+  await settle();
+  made.add("inbox-unsent.json", '{"c.md":"from there"}\n');
+  typed("b.md", "from here");
+  made.refuse["read"] = ["asleep"];
+  await left();
+  expect(keptWords(made)).toEqual({ "c.md": "from there" });
+  await left();
+  expect([keptWords(made), boxOf("a.md"), boxOf("c.md")]).toEqual([{ "b.md": "from here", "c.md": "from there" }, "", "from there"]);
 });

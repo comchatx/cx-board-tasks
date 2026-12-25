@@ -7,13 +7,14 @@
  * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `board`, the
  * page's board; `page`, the element the cards stand in; `S`, the page's state; `opened`, `seenDone`, `mine`, `own` and `stay`, what it
  * knows of each card's file; `draw()`; and what it does with the list: `waiting()`, `waitingAll()`, `before(a, b)`, `focusAfter(at)`,
- * `thenNone(words)`, `carry(file, from, to)`, `keep(name, key, make)`, `see(card)`, `seen(card)`, `keepOpened()`, `sayIt(words)`.
+ * `thenNone(words)`, `carry(file, from, to)`, `keep(name, key, make)`, `see(card)`, `seen(card)`, `keepOpened()`, `sayIt(words)`; and with
+ * what is typed and not sent: `note(file, words)` keeps it, `put(file)` puts it into the card's box, `leftOf(card)` is what a question's own answers held.
  */
 window.cxInboxCard = (host) => {
   "use strict";
   const { h, icon } = Kit;
   const {
-    S, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, sayIt, see,
+    S, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, leftOf, note, put, sayIt, see,
     seen, thenNone, waiting, waitingAll
   } = host;
   const zh = () => Kit.lang === "zh";
@@ -254,6 +255,7 @@ window.cxInboxCard = (host) => {
     if (said === "drafted") { S.drafted.set(c.file, { words, answers }); back(); return false; }
     // The keyboard goes on to the next card only for an answer the page sent itself, and only where the page still has it.
     if (document.hasFocus()) focusAfter(at);
+    note(c.file, undefined);
     S.drafted.delete(c.file);
     S.failed.delete(c.file);
     S.fields.delete(c.file);
@@ -627,7 +629,7 @@ window.cxInboxCard = (host) => {
   function asking(c, sent, alone = false) {
     const under = meta(c);
     const holder = c.closing && !alone ? h("div", { class: "t-under" }, under, wordsOf(c, { class: "t-words entry-body", dir: "auto" })) : under;
-    const element = Kit.questions({ form: c.form, words: W.asked(), under: alone && once(c) ? undefined : holder, answer: (value) => {
+    const element = Kit.questions({ form: c.form, words: W.asked(), under: alone && once(c) ? undefined : holder, left: sent === undefined ? leftOf(c) : undefined, leave: (what) => note(c.file, what && Object.fromEntries(c.form.questions.map((one, n) => [one.words, what[n]]).filter(([, words]) => words))), answer: (value) => {
       const now = S.cards.get(c.file) ?? c;
       if (value.answers !== undefined && value.answers.every((one) => one === null)) { void dismiss(now); return; }
       void answer(now, answerWords(now.form, value), value);
@@ -671,11 +673,16 @@ window.cxInboxCard = (host) => {
    * A card's answer box is the chat's own, as the board hands every page one (`cxBoard.box`): one element for as long as the page lives,
    * so the browser keeps its words, caret and selection across a draw. Words that did not go stay in it.
    */
-  const fieldOf = (file) => S.fields.get(file) ?? S.fields.set(file, board.box({ placeholder: W.reply(), send: async (words) => {
-    const c = S.cards.get(file), text = words.trim();
-    if (c === undefined || text === "") return;
-    if (!(await answer(c, text))) throw new Error("unsent");
-  } })).get(file);
+  const fieldOf = (file) => {
+    if (S.fields.has(file)) return S.fields.get(file);
+    S.fields.set(file, board.box({ placeholder: W.reply(), send: async (words) => {
+      const c = S.cards.get(file), text = words.trim();
+      if (c === undefined || text === "") return;
+      if (!(await answer(c, text))) throw new Error("unsent");
+    } }));
+    put(file);
+    return S.fields.get(file);
+  };
   function goneOf(file) {
     const { title } = S.gone.get(file);
     return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))),
