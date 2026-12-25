@@ -2,16 +2,15 @@
 
 ## 0.11.0
 
-- Where cx asks on a card in the Inbox with `ask_user_question`, `propose` or `suggest_plugins`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. The words of the reply it asked in stand before them, so an answer given together with a question is on the card too. Where it asks nothing, each answer leaves a card, as before.
-- A card that asks for an install stands in the Inbox, with the platform's own rows, and goes to 已处理 / Done once a plugin is installed.
+- Where cx asks on a card in the Inbox with `ask_user_question` or `propose`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. The words of the reply it asked in stand before them, so an answer given together with a question is on the card too. Where it asks nothing, each answer leaves a card, as before.
 - A card with three options or fewer shows them all. One with four or more that do not all fit says how many more there are, 「查看其余 N 项」 / View N more, and opens them in place.
 - A question is said once on its card's own tab, and a card opened from the chat comes with its column's heading whole over it.
-- A closed card shows the first line of a code block, as inline code, with 「…」 where the block has more. Until now it left the block out.
+- A closed card shows the first line of a code block that has a letter or a number, as inline code, with 「…」 where the block has more. Until now it left the block out.
 - An answer to a message sent while cx was asking is a card of its own, and cx's words are written only where the asking they belong to still stands.
-- The tab's count is written only once every card is read; a card that cannot be read is tried once more a second later and then left out.
+- The tab's count waits for the cards to be read. A card that cannot be read is tried once more a second later; refused again, it is left out of the count.
 - A plugin whose first card comes while the page is open is named at once.
 - A card that tells is as tall as its words, up to the height it had. A plugin's name and mark are what the installed plugin says now.
-- An answer's title shows no HTML tag: `</p>` or `<br>` at the start of an answer is left out of it.
+- An answer's title leaves out the common HTML tags where they stand whole and outside code, `</p>` or `<br>` for example, and comments of one line.
 - A card's own code and styles are `page/card.js` and `page/card.css`, taken into the page by `node scripts/fill-card.mjs`.
 
 - 0.10.6: a file cx names in its answer's first sentence can be pressed on the card again. The sentence is the card's title, drawn as plain words; where it holds inline code with a dot or a slash, as a file's name does, it now stands in the card's words too, as a sentence with a link does. An attached file the chat names by its path, `<file name="/tenant/…"/>`, is shown by its name alone, as the lines sent before are, after a command and a quote too; `@team/path` stays the seller's words; 重试 / Try again sends the message as it was sent. The skill says how a file opens from a card.

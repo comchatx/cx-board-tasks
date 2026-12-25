@@ -1766,6 +1766,7 @@ window.cxInboxCard = (host) => {
     if (S.view === "card" || !S.ready || reading || gap) return;
     const list = waitingAll(); // The tab's count is the whole Inbox's, whatever the source in force
     const asks = list.filter((c) => c.asks).length, tells = list.length - asks;
+    // A card whose read was refused twice at one time of its file is not in this number until the file changes or a later read brings it.
     const words = W.count(asks, tells);
     const said = `${asks + tells} ${words}`;
     if (counted !== said && counting !== said) {
