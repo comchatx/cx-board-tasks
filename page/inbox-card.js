@@ -548,6 +548,19 @@ window.cxInboxCard = (host) => {
   /** The chat's own line for how a run with no answer ended. */
   const endedWords = (c, cls) => h("div", { class: `${cls} t-ended-words`, "data-ended": c.ended }, h("p", {}, W.ended[c.ended](c.model)));
   /** 重试 sends what the seller asked again, as their own message, and the card goes to 已处理; the new answer is a card of its own. */
+  /** Words this page put in the message box were sent from it: the card is answered, marked with what the page drafted. */
+  async function sentFrom(c) {
+    const file = c.file, kept = S.drafted.get(file);
+    S.drafted.delete(file);
+    S.busy.add(file);
+    moved(c, "answered", kept?.words, kept?.answers);
+    S.fields.delete(file);
+    S.asking.delete(file);
+    draw();
+    try { await mark(c, "answered", kept?.words, kept?.answers); } catch { S.cards.set(file, c); }
+    S.busy.delete(file);
+    draw();
+  }
   /**
    * One press, one message: the card is marked read first and the question sent after, so a mark refused sends nothing and a send is
    * never made again because a mark after it failed. A send refused or put in the chat's box takes the mark back, and the card stays.
@@ -776,7 +789,7 @@ window.cxInboxCard = (host) => {
   return {
     words: W, tip: () => tipFor,
     GLYPH, aloneOf, placeOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
-    moved, questionsOf, quiet, readCard, showTip, told, w, who, whoKey, wordsOf, zh
+    moved, questionsOf, quiet, readCard, sentFrom, showTip, told, w, who, whoKey, wordsOf, zh
   };
 };
 /* card.js: end */
@@ -790,7 +803,7 @@ window.cxInboxCard = (host) => {
     }));
     const S = { cards: new Map(), view: whole ? "card" : "now", alone: whole ? file : undefined, gone: new Map(), failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), drafted: new Map() };
     const list = h("ul"), heard = h("p", { class: "t-heard", role: "status" }), kept = new Map(), waiting = () => [...S.cards.values()].filter((c) => c.done === undefined);
-    const { aloneOf, card, fit, goneOf, long, readCard } = window.cxInboxCard({
+    const { aloneOf, card, fit, goneOf, long, readCard, sentFrom } = window.cxInboxCard({
       S, tab, board, page: where, draw, waiting, waitingAll: waiting, mine: new Set(), opened: new Map(), own: new Map(), seenDone: new Set(), stay: new Set(), DRAWING: 1, before: () => 0,
       carry: () => {}, keepOpened: () => {}, see: () => {}, seen: () => true, thenNone: (words) => words, sayIt: (words) => { heard.textContent = words; }, focusAfter: () => where.focus({ preventScroll: true }),
       keep: (name, key, make) => { if (kept.get(name)?.key !== key) kept.set(name, { key, el: make() }); return kept.get(name).el; },
@@ -821,6 +834,8 @@ window.cxInboxCard = (host) => {
     where.tabIndex = -1;
     where.append(list, heard);
     outer.on("files", (given) => { if (!Array.isArray(given?.files) || given.files.some((one) => one.tab === tab && one.file === file)) void load(); });
+    // Told by the platform once words this card put in the chat's box were sent from it. What another page put there is that page's to mark.
+    outer.on("sent", (given) => { const c = S.cards.get(file); if (given?.tab === tab && given.card === file && S.drafted.has(file) && c !== undefined && c.done === undefined && !S.busy.has(file)) void sentFrom(c); });
     outer.on("context", () => { if (where.isConnected) draw(); });
     void load();
   }

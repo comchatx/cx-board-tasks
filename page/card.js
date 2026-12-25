@@ -525,6 +525,19 @@ window.cxInboxCard = (host) => {
   /** The chat's own line for how a run with no answer ended. */
   const endedWords = (c, cls) => h("div", { class: `${cls} t-ended-words`, "data-ended": c.ended }, h("p", {}, W.ended[c.ended](c.model)));
   /** 重试 sends what the seller asked again, as their own message, and the card goes to 已处理; the new answer is a card of its own. */
+  /** Words this page put in the message box were sent from it: the card is answered, marked with what the page drafted. */
+  async function sentFrom(c) {
+    const file = c.file, kept = S.drafted.get(file);
+    S.drafted.delete(file);
+    S.busy.add(file);
+    moved(c, "answered", kept?.words, kept?.answers);
+    S.fields.delete(file);
+    S.asking.delete(file);
+    draw();
+    try { await mark(c, "answered", kept?.words, kept?.answers); } catch { S.cards.set(file, c); }
+    S.busy.delete(file);
+    draw();
+  }
   /**
    * One press, one message: the card is marked read first and the question sent after, so a mark refused sends nothing and a send is
    * never made again because a mark after it failed. A send refused or put in the chat's box takes the mark back, and the card stays.
@@ -753,6 +766,6 @@ window.cxInboxCard = (host) => {
   return {
     words: W, tip: () => tipFor,
     GLYPH, aloneOf, placeOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
-    moved, questionsOf, quiet, readCard, showTip, told, w, who, whoKey, wordsOf, zh
+    moved, questionsOf, quiet, readCard, sentFrom, showTip, told, w, who, whoKey, wordsOf, zh
   };
 };

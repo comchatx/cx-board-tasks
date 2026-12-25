@@ -80,6 +80,18 @@ it("words refused, or put in the chat's box, leave the card waiting", async () =
   expect([el.dataset["state"], held.get("a.md")!.text.includes("done:"), el.querySelector(".t-keys") !== null]).toEqual(["waits", false, true]);
 });
 
+it("an answer put in the chat's box marks the card with its words once it is sent from there; what another page put there marks nothing here", async () => {
+  const { held, tell } = open({ "a.md": ASK, "b.md": ASK }, { send: "drafted" }), { el } = await placed("a.md"), other = await placed("b.md");
+  el.querySelector("textarea")!.value = "Yes, 200";
+  el.querySelector<HTMLButtonElement>(".cx-box button")!.click(); await settle();
+  expect([el.dataset["state"], held.get("a.md")!.text]).toEqual(["waits", ASK]);
+  for (const given of [{ card: "a.md" }, { tab: "inbox", card: "b.md" }]) tell("sent", given);
+  await settle();
+  expect([el.dataset["state"], other.el.dataset["state"], held.get("b.md")!.text]).toEqual(["waits", "waits", ASK]);
+  tell("sent", { tab: "inbox", card: "a.md" }); await settle();
+  expect([el.dataset["state"], held.get("a.md")!.text.includes("done: answered"), held.get("a.md")!.text.includes("Yes, 200")]).toEqual(["done", true, true]);
+});
+
 it("a question's answer goes to cx as the card's, in the Inbox's tab, and the card is marked with it", async () => {
   const { board, held } = open({ "a.md": FLOOR }), { el, press } = await placed("a.md");
   el.querySelector<HTMLInputElement>("input[type=radio]")!.click();
