@@ -106,13 +106,13 @@ it("draws the cards as their reads answer, says the count once when every read h
   expect([document.querySelectorAll(".t-card").length, made.counts]).toEqual([50, []]);
 });
 
-it("says the count once, true, when every read has answered, one that failed left for the next look, which reads it again", async () => {
+it("says the count once, true, when every card is read, one that failed left for the next look, which reads it again", async () => {
   const files: Record<string, string> = {};
   for (let n = 0; n < 51; n += 1) files[`c${String(n).padStart(2, "0")}.md`] = TELL(`Card ${String(n).padStart(2, "0")}`);
   const made = open(files);
   made.failing.add("c25.md");
   await settle();
-  expect([document.querySelectorAll(".t-card").length, made.counts]).toEqual([50, [50]]);
+  expect([document.querySelectorAll(".t-card").length, made.counts]).toEqual([50, []]);
   made.failing.delete("c25.md");
   made.tell();
   await settle();

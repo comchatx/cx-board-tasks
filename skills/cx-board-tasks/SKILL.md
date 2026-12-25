@@ -9,6 +9,8 @@ The Inbox is a tab of the board the `cx-board` skill describes: the directory `i
 
 The seller reads each card on its own, later, without the chat beside it, so a card holds all they need of it. In the chat they see the card's row, its title and where it stands, and press it to read the card. What you do on the way, your steps, is the chat's and not a card. A question for the seller can be a card: the seller answers it when they come to the Inbox, and your turn does not wait on it. The Inbox itself keeps each answer you end a turn with as a card.
 
+Where you ask with `ask_user_question` or `propose`, give its `place` a file under `inbox/`: the words you write in the message that asks, and those you end that turn with, then stand on that card, under the question, and leave no second card.
+
 ## A card
 
 A card is a Markdown file anywhere under `inbox/`, named as the `cx-board` skill says. It opens with front matter, then your words for the seller. The Inbox draws them as your answers in the chat are drawn: bold, lists, tables, code and links, any HTML in them shown as text, and no image; a link in a card opens its page in a new tab. Where the board draws them so, a file it lists in a tab opens at a press on its name in the card's words, written whole in inline code, as `报表/七月销量.xlsx`; the seller downloads it on the tab it opens. The title is drawn as plain words, so a name there opens nothing. On a board that cannot draw them so, they stand as plain paragraphs, the marks of formatting printed as typed:

@@ -5,6 +5,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DefaultResourceLoader, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it } from "vitest";
+import { filled } from "../scripts/fill-card.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { pi: unknown; files: unknown; comchatx: { skills: Record<string, unknown>; prompts: Record<string, { zh: string }> } };
@@ -73,4 +74,15 @@ it("declares its page for the module's tab, inbox, named 收件箱 / Inbox, a fi
 it("opens each README with its signed first paragraph", () => {
   expect(readFileSync(join(ROOT, "README.md"), "utf8").split("\n")[0]).toBe("What cx found or changed waits in your Inbox on the board for you to mark as done, beside proposals and questions to answer. Each answer goes to cx as you send it.");
   expect(readFileSync(join(ROOT, "README.zh-CN.md"), "utf8").split("\n")[0]).toBe("cx 查到的发现、做过的修改放在看板的「收件箱」里，看过点「完成」；要你同意、选择或填写的也在这里，直接回答，cx 接着做。");
+});
+
+it("the Inbox's page takes page/card.js and page/card.css in whole at their marked regions, the one copy of a card", () => {
+  const page = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
+  for (const file of ["card.css", "card.js"]) expect(filled(page, file, readFileSync(join(ROOT, "page", file), "utf8")) === page, `${file}: run node scripts/fill-card.mjs`).toBe(true);
+});
+
+it("holds in page/card.js every word the card says", () => {
+  const card = readFileSync(join(ROOT, "page", "card.js"), "utf8"), words = card.slice(card.indexOf("  const W = {"), card.indexOf("\n  };", card.indexOf("  const W = {")));
+  const said = [...new Set([...card.matchAll(/(?<![\w$.])W\.(\w+)/g)].map((one) => one[1]!))];
+  expect(said.filter((name) => !new RegExp(`(?<![\\w.])${name}:`).test(words))).toEqual([]);
 });
