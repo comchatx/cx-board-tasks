@@ -30,7 +30,7 @@ function stand(files: Record<string, string>) {
     open: vi.fn(async (given: { file: string }) => { asked.push(["open", given.file]); return undefined; }),
     list: vi.fn(async () => { asked.push(["list"]); fail("list"); return [...held].map(([file, one]) => ({ file, modified: one.modified, size: one.text.length })); }),
     read: vi.fn(async (file: string) => { asked.push(["read", file]); fail("read"); const one = held.get(file); if (one === undefined) throw new Error("no_file"); return one.text; }),
-    write: vi.fn(async (file: string, text: string) => { asked.push(["write", file, text]); fail("write"); const modified = clock++; held.set(file, { text, modified }); return { modified, size: text.length }; }),
+    write: vi.fn(async (file: string, text: string, given?: { at?: number }) => { asked.push(["write", file, text]); fail("write"); if (given?.at !== undefined && given.at !== (held.get(file)?.modified ?? 0)) throw new Error("moved"); const modified = clock++; held.set(file, { text, modified }); return { modified, size: text.length }; }),
     send: vi.fn(async (text: string, given?: { card?: string }) => { asked.push(["send", text, given?.card]); fail("send"); return "sent"; }),
     count: vi.fn(async (n: number, words?: string | null) => { asked.push(["count", n, words]); return undefined; }),
     draft: vi.fn(), show: vi.fn(async (name: string) => { asked.push(["show", name]); return undefined; }),
@@ -2110,6 +2110,27 @@ it("keeps the words typed in a card's answer box and not sent for the page loade
   await settle();
   expect([boxOf("a.md"), boxOf("b.md")]).toEqual(["Twenty", ""]);
   expect(again.board.send).not.toHaveBeenCalled();
+});
+
+it("writes the last keys in one ask as the seller leaves a card's own tab, which may be gone before an answer, and never over another page's words", async () => {
+  const other = '{"b.md":"from the other page"}\n', made = open({ "a.md": ASK, "b.md": ASK, "inbox-unsent.json": other });
+  made.tell("file", { path: "board/acct/inbox/a.md", name: "a.md", tab: "inbox", file: "a.md", modified: made.held.get("a.md")!.modified, text: ASK });
+  await settle();
+  typed("a.md", "to the last let");
+  await left();
+  typed("a.md", "to the last letter");
+  const reads = made.board.read.mock.calls.length;
+  window.dispatchEvent(new Event("blur"));
+  // The page is closed by the same press: nothing it asks from here on is answered.
+  made.board.read.mockImplementation(() => new Promise(() => {}));
+  await settle();
+  expect([keptWords(made), made.board.read.mock.calls.length]).toEqual([{ "a.md": "to the last letter", "b.md": "from the other page" }, reads]);
+  // Another page wrote since: its words are read first, and both stand.
+  made.board.read.mockImplementation(async (file: string) => made.held.get(file)!.text);
+  made.add("inbox-unsent.json", '{"a.md":"to the last letter","b.md":"written since"}\n');
+  typed("a.md", "to the last letter.");
+  await left();
+  expect(keptWords(made)).toEqual({ "a.md": "to the last letter.", "b.md": "written since" });
 });
 
 it("lets go of a card's words once they are sent, and once the card is done by another hand, and keeps those of a send that was refused", async () => {
