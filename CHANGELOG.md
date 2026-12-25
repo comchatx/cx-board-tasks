@@ -6,6 +6,7 @@
 - Another plugin's page can show a card of the Inbox: the part `cx-board-tasks-card`. It looks and answers as in the Inbox, a card not opened yet with its dot, and an answer or 「重试」 / Try again there closes the card in both. What is typed there and not sent stays as long as that page does.
 - 「重试」 / Try again under an answer that ended early names the card the words had answered, so cx knows again what they answer. Until now they went without it. A card written before this version does not hold it.
 - A card names the page of the board the seller's words were sent from, where they all came from one: cx's answer, a run that ended early, and the question cx asks, by a tool or on a card it wrote itself. That page can so tell which cards are of its own words.
+- Where cx wrote a question on a card itself and ends with no more than where that card is, no second card says so. Until now one did.
 
 ## 0.11.0
 

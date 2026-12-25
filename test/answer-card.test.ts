@@ -174,6 +174,18 @@ it("names the page on a card that asks which cx wrote itself, its own lines as t
   expect(ran([page("20", "inbox", "floor.md")], { "next.md": field }, ["next.md"])["next.md"]).toBe(put(field, mark('{"tab":"inbox","card":"floor.md"}', "20")));
   expect(ran([page("Guard it"), user("and the mug")], { "two.md": field }, ["two.md"])["two.md"]).toBe(field);
 });
+it("words that only say where a question cx wrote itself is leave no second card; an answer beside it, words that name a card that tells, and an answer without a word of the card have theirs", () => {
+  const inbox = join(person, TAB), file = join(inbox, "20261225-170811-floor.md");
+  const cards = (reply: string, head: string) => {
+    mkdirSync(inbox, { recursive: true });
+    settle([[user("Guard it"), called("write", { path: file, content: "" }), result("write"), said(reply)]], false, () => { writeFileSync(file, `---\ntitle: 底价？\n${head}---\n`); });
+    const names = readdirSync(inbox).filter((name) => name.endsWith(".md")).length;
+    rmSync(inbox, { recursive: true });
+    return names;
+  };
+  const where = "问题卡已放进收件箱：20261225-170811-floor.md";
+  expect([cards(where, "asks: true\n"), cards(`${where}\n\n你在 \`inbox/20261225-170811-floor.md\` 上答就行。`, "asks: true\n"), cards(`守护设好了，每小时查一次。\n\n${where}`, "asks: true\n"), cards(where, ""), cards("守护设好了。", "asks: true\n")]).toEqual([1, 1, 2, 2, 2]);
+});
 it("names a file by its name, in the line the chat sends now and in the one it sent before, and keeps the message as it was sent", () => {
   for (const [sent, shown] of [
     ['Read this.\n\n<file name="guard-walk.mjs"/>', "Read this.\n\nguard-walk.mjs"], ['Read this.\n\n@guard-walk.mjs', "Read this.\n\nguard-walk.mjs"],
