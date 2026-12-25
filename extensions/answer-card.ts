@@ -110,20 +110,24 @@ export const BALANCE_REFUSALS = [
 const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
 const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
-/** A file's line, the host's (`quote.ts`), copied: as the chat sends it, and the `@name` or `@"name"` that messages sent before it hold. */
-const FILE_LINE = /^(?:<file name="(.+)"\/>|@(?:"(.+)"|(\S+)))$/su;
+/**
+ * A file's line, the host's (`quote.ts`), copied: by its path under `/tenant/` as the chat sends it, by its bare name as it sent it before,
+ * and the `@name` or `@"name"` that messages sent before those hold. No name holds a slash, so `@team/path` is the seller's words.
+ */
+const FILE_LINE = /^(?:<file name="(?:\/tenant\/)?(.+)"\/>|@(?:"(.+)"|([^\s/]+)))$/su;
 
-/** A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name; a quote alone, by its words. */
+/**
+ * A message as the chat shows it: no board or quote marker, and each file its last lines name, after a blank line, by its name; a quote
+ * alone, by its words. The files' lines go first, as in the chat: a quote's marker takes the blank line after it, and with it what holds
+ * them apart from a command.
+ */
 export function shownOf(sent: string): string {
-  const quoted = [...sent.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim());
-  const rest = sent.replace(BOARD_MARK, "").replace(QUOTE_MARK, "").trimEnd();
+  const whole = sent.replace(BOARD_MARK, "").trimEnd(), last = whole.split(/\n\s*\n/).at(-1)!, lines = last.trim().split("\n");
+  const files = lines.every((line) => FILE_LINE.test(line)) ? lines.map((line) => { const [, tagged, quoted, bare] = FILE_LINE.exec(line)!; return tagged ?? quoted ?? bare!; }) : [];
+  const rest = files.length === 0 ? whole : whole.slice(0, -last.length);
+  const words = [rest.replace(QUOTE_MARK, "").trim(), files.join("\n")].filter((one) => one !== "").join("\n\n");
   // A message that is a quote alone shows the quoted words.
-  if (rest.trim() === "") return quoted.join("\n\n");
-  const blocks = rest.split(/\n\s*\n/);
-  const lines = blocks.at(-1)!.trim().split("\n");
-  if (!lines.every((line) => FILE_LINE.test(line))) return rest.trim();
-  const files = lines.map((line) => { const [, tagged, quoted, bare] = FILE_LINE.exec(line)!; return tagged ?? quoted ?? bare!; });
-  return [blocks.slice(0, -1).join("\n\n").trim(), files.join("\n")].filter((one) => one !== "").join("\n\n");
+  return words === "" ? [...rest.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim()).join("\n\n") : words;
 }
 
 /**
@@ -201,9 +205,10 @@ const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t
 const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
 /**
  * Where a sentence keeps something only the body can draw: a link, a picture, a bracket that may be a reference link, an address the board
- * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape or a character's code.
+ * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape, a character's code, or
+ * inline code with a dot or a slash in it, which may name a file: the board draws a file it lists as a press that opens it.
  */
-const DRAWN = /[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
+const DRAWN = /`[^`\n]*[./][^`\n]*`|[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
 /** A line that draws otherwise once the line of words above it is gone: a link's definition, a heading's underline, or an indent. */
 const LEANS = /^(?: {4}|\t| {0,3}(?:\[[^\]]*\]:|=+[ \t]*$|-+[ \t]*$))/;
 
