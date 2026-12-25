@@ -268,7 +268,7 @@ window.cxInboxCard = (host) => {
   /**
    * a card's options, where they are more than its room holds: those that fit stand whole, a chosen one among them, and the row under them says
    * how many wait. Its press opens them in place, the keyboard on the first that was hidden, and the card is as tall as they are until 收起. Measured at the
-   * card's own height each time, so a card that holds them all has no row. The kit draws the box anew at each choice; the element round it keeps `data-all`.
+   * card's own height each time, so a card that holds them all has no row. Three options or fewer are never folded: the card grows to hold them. The kit draws the box anew at each choice; the element round it keeps `data-all`.
    */
   function fit(box) {
     const form = box.parentElement, rows = [...box.children], opened = form.dataset.all !== undefined, kept = form.querySelector(":scope > .t-rest");
@@ -278,6 +278,7 @@ window.cxInboxCard = (host) => {
     for (const row of rows) row.hidden = false;
     const room = box.offsetHeight + (kept?.offsetHeight ?? 0);
     if (box.scrollHeight + box.offsetHeight - box.clientHeight <= room + 1) { kept?.remove(); return; }
+    if (rows.filter((row) => !row.matches(".kit-option-own")).length <= 3) { kept?.remove(); form.dataset.tall = ""; return; }
     const key = kept ?? h("button", { type: "button", class: "t-rest" }, W.rest(rows.length));
     if (kept === null) box.after(key);
     const tall = new Map(rows.map((row) => [row, row.offsetHeight])), shown = new Set(rows.filter((row) => row.querySelector("input:checked") !== null));
