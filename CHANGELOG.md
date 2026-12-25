@@ -11,6 +11,7 @@
 - The tab's count is written only once every card is read; a card that cannot be read is tried once more a second later and then left out.
 - A plugin whose first card comes while the page is open is named at once.
 - A card that tells is as tall as its words, up to the height it had. A plugin's name and mark are what the installed plugin says now.
+- An answer's title shows no HTML tag: `</p>` or `<br>` at the start of an answer is left out of it.
 - A card's own code and styles are `page/card.js` and `page/card.css`, taken into the page by `node scripts/fill-card.mjs`.
 
 - 0.10.6: a file cx names in its answer's first sentence can be pressed on the card again. The sentence is the card's title, drawn as plain words; where it holds inline code with a dot or a slash, as a file's name does, it now stands in the card's words too, as a sentence with a link does. An attached file the chat names by its path, `<file name="/tenant/…"/>`, is shown by its name alone, as the lines sent before are, after a command and a quote too; `@team/path` stays the seller's words; 重试 / Try again sends the message as it was sent. The skill says how a file opens from a card.
