@@ -616,6 +616,25 @@ it("reads every card it does not hold at once, not one after another", async () 
   expect(cards()).toHaveLength(3);
 });
 
+it("a file cx has just made becomes a key on its card once the board knows it, asked twice more at most; words that name no file are asked once", async () => {
+  const NAMES = "---\ntitle: The table is ready\n---\n\nIt is `报表/units.xlsx`.\n", box = "<button type=\"button\" class=\"file-ref\" data-cx-file=\"board/p1/报表/units.xlsx\">units.xlsx</button>";
+  let known = false;
+  const drawnBy = vi.fn(async (text: string) => (text.includes("units") ? `<p>It is <code>${known ? box : "报表/units.xlsx"}</code>.</p>` : "<p>Run <code>npm test</code>.</p>"));
+  vi.useFakeTimers({ shouldAdvanceTime: false, toFake: ["setTimeout", "clearTimeout"] });
+  const pass = async (ms: number): Promise<void> => { for (let n = 0; n < 20; n += 1) await vi.advanceTimersByTimeAsync(ms / 20); };
+  open({ "a.md": NAMES, "b.md": "---\ntitle: Tests\n---\n\nRun `npm test`.\n" }, "en", { markdown: drawnBy });
+  await pass(100);
+  const asked = (word: string): number => drawnBy.mock.calls.filter(([text]) => text.includes(word)).length;
+  expect([cardOf("a.md").querySelector("[data-cx-file]"), asked("units"), asked("npm")]).toEqual([null, 1, 1]);
+  await pass(3_100);
+  expect([cardOf("a.md").querySelector("[data-cx-file]"), asked("units")]).toEqual([null, 2]);
+  known = true;
+  await pass(15_100);
+  expect([cardOf("a.md").querySelector("[data-cx-file]")?.textContent, asked("units"), asked("npm")]).toEqual(["units.xlsx", 3, 1]);
+  await pass(60_000);
+  expect(drawnBy).toHaveBeenCalledTimes(4);
+});
+
 it("draws a card's words as cx's answers in the chat are, by the board's markdown ask, and as paragraphs until it answers, where it refuses, or where the board has none", async () => {
   const LISTED = "---\ntitle: Profit this week\n---\n\n**Profit** by store:\n\n- US $1,284\n- UK £310\n";
   const drawnBy = vi.fn(async (text: string) => `<p><strong>drawn</strong> ${text.length}</p>`);

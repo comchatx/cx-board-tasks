@@ -413,15 +413,22 @@ window.cxInboxCard = (host) => {
     askWords(c);
     return h("div", attrs, c.words.map((line) => h("p", { dir: "auto" }, line)));
   }
+  // A file cx has just made is not yet among those the board knows, and its name is drawn as words: such a card is drawn again a little later, twice at most.
+  const NAMED = /<code>[^<]+\.[a-z][a-z0-9]{1,4}<\/code>/i, LATER = [3_000, 15_000];
   function askWords(c) {
     const drawn = S.drawn.get(c.file);
-    if (drawn?.modified !== c.modified && !S.drawing.has(c.file) && S.drawing.size < DRAWING && typeof board.markdown === "function") {
+    if ((drawn?.modified !== c.modified || drawn.again) && !S.drawing.has(c.file) && S.drawing.size < DRAWING && typeof board.markdown === "function") {
       S.drawing.add(c.file);
       const at = c.modified;
       const end = () => { S.drawing.delete(c.file); draw(); };
-      board.markdown(c.body).then((html) => { S.drawn.set(c.file, { modified: at, html: typeof html === "string" ? html : null }); end(); }, (error) => {
+      board.markdown(c.body).then((html) => {
+        const one = { modified: at, html: typeof html === "string" ? html : null, times: drawn?.modified === at ? drawn.times + 1 : 0 };
+        S.drawn.set(c.file, one);
+        if (one.times < LATER.length && NAMED.test(one.html)) setTimeout(() => { if (S.drawn.get(c.file) === one) { one.again = true; draw(); } }, LATER[one.times]);
+        end();
+      }, (error) => {
         if (error?.message === "busy") { setTimeout(end, 1000); return; }
-        S.drawn.set(c.file, { modified: at, html: null });
+        S.drawn.set(c.file, { modified: at, html: drawn?.modified === at ? drawn.html : null });
         end();
       });
     }
@@ -699,7 +706,7 @@ window.cxInboxCard = (host) => {
   }
   /** A card of 已处理: its title the press that opens it; a question said once, its answer under it; the day, what was done and the mark at its foot. */
   /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), drawn (m). */
-  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : "m"; };
+  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : `m${drawn.html.length}`; };
   /** Words as they read, for comparing: no picture, a link as its words, no heading, list or quote marks, no emphasis or code marks, one space. */
   const flat = (text) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/gm, "")
     .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
