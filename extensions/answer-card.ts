@@ -1,7 +1,7 @@
 import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
+import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withAsked, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
 export const TAB = "inbox";
@@ -488,6 +488,9 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       const leaf = ctx.sessionManager.getLeafEntry();
       if (holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
     }
+    // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
+    const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
+    for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
     writeSources(person, TAB);
   });
 }

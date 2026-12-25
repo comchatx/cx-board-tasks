@@ -157,6 +157,23 @@ it("names the one page of the board the words came from, on an answer, on a run 
     rmSync(join(person, TAB), { recursive: true });
   }
 });
+it("names the page on a card that asks which cx wrote itself, its own lines as they were; on none that tells, stood before, or that a helper wrote meanwhile, and on none in a run from two places", () => {
+  const page = (words: string, tab = "buy-box", card?: string) => user(`${words}\n\n<board from="${tab}"${card === undefined ? "" : ` card="${card}"`}></board>`), inbox = join(person, TAB);
+  const field = "---\ntitle: 底价？\nasks: true\n---\n\n写一个数。\n", options = '---\ntitle: "多久查一次？"\nquestions: {"form":"comchatx.confirm/1","title":"每小时？"}\n---\n', tells = "---\ntitle: 设好了\n---\n";
+  const wrote = (...names: string[]) => names.flatMap((name) => [called("write", { path: join(inbox, name), content: "" }), result("write")]);
+  const ran = (from: ReturnType<typeof user>[], files: Record<string, string>, by: string[]): Record<string, string> => {
+    settle([[...from, ...wrote(...by), called("bash", { command: "ls" }), result("bash"), said("看卡片。")]], false, () => { for (const [name, text] of Object.entries(files)) writeFileSync(join(inbox, name), text); });
+    return Object.fromEntries([...Object.keys(files), "old.md"].map((name) => [name, readFileSync(join(inbox, name), "utf8")]));
+  };
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(join(inbox, "old.md"), field);
+  const mark = (about: string, words: string) => `\nasked: [${JSON.stringify(words)}]\nabout: ${about}\n---\n`, put = (text: string, lines: string) => text.replace("\n---\n", () => lines);
+  expect(ran([page("Guard it")], { "floor.md": field, "often.md": options, "done.md": tells, "helper.md": field }, ["floor.md", "often.md", "done.md", "old.md"])).toEqual({
+    "floor.md": put(field, mark('{"tab":"buy-box"}', "Guard it")), "often.md": put(options, mark('{"tab":"buy-box"}', "Guard it")), "done.md": tells, "helper.md": field, "old.md": field });
+  // The next question, on the answer to the first.
+  expect(ran([page("20", "inbox", "floor.md")], { "next.md": field }, ["next.md"])["next.md"]).toBe(put(field, mark('{"tab":"inbox","card":"floor.md"}', "20")));
+  expect(ran([page("Guard it"), user("and the mug")], { "two.md": field }, ["two.md"])["two.md"]).toBe(field);
+});
 it("names a file by its name, in the line the chat sends now and in the one it sent before, and keeps the message as it was sent", () => {
   for (const [sent, shown] of [
     ['Read this.\n\n<file name="guard-walk.mjs"/>', "Read this.\n\nguard-walk.mjs"], ['Read this.\n\n@guard-walk.mjs', "Read this.\n\nguard-walk.mjs"],

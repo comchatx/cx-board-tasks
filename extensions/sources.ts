@@ -40,6 +40,9 @@ export function withWords(text: string, lines: string, words: string): string | 
   return head === undefined ? undefined : `---\n${head}\n${lines}---\n${words === "" ? "" : `\n${words}\n`}`;
 }
 
+/** A card that asks, with these lines last in its head; none where it asks nothing or its head says already whose words it came from. */
+export const withAsked = (text: string, lines: string): string | undefined => { const head = HEAD.exec(text)?.[1]; return head === undefined || !/^(?:asks:[ \t]*true|questions:)/m.test(head) || /^(?:asked|about):/m.test(head) ? undefined : text.replace(head, () => `${head}\n${lines.trimEnd()}`); };
+
 /** Writes a file whole or not at all. */
 export function writeWhole(file: string, text: string): void {
   const part = `${file}.${process.pid}.part`;

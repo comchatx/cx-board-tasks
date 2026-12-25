@@ -5,7 +5,7 @@
 - What was typed on a card and not sent is kept in `inbox-unsent.json` in the Inbox's tab, and stands on the card again when it is next opened. The last words typed before a card's own tab is closed are kept too. An answer of your own to a question is kept with cx-board 0.9.0.
 - Another plugin's page can show a card of the Inbox: the part `cx-board-tasks-card`. It looks and answers as in the Inbox, a card not opened yet with its dot, and an answer or 「重试」 / Try again there closes the card in both. What is typed there and not sent stays as long as that page does.
 - 「重试」 / Try again under an answer that ended early names the card the words had answered, so cx knows again what they answer. Until now they went without it. A card written before this version does not hold it.
-- A card names the page of the board the seller's words were sent from, where they all came from one: cx's answer, a run that ended early, and the question cx asks. That page can so tell which cards are of its own words.
+- A card names the page of the board the seller's words were sent from, where they all came from one: cx's answer, a run that ended early, and the question cx asks, by a tool or on a card it wrote itself. That page can so tell which cards are of its own words.
 
 ## 0.11.0
 
