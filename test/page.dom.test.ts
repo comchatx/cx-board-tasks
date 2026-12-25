@@ -2133,6 +2133,22 @@ it("writes the last keys in one ask as the seller leaves a card's own tab, which
   expect(keptWords(made)).toEqual({ "a.md": "to the last letter.", "b.md": "written since" });
 });
 
+it("takes the new time of the unsent words only with the words: where their reading was refused once, the next write is over no other page's", async () => {
+  const made = open({ "a.md": ASK, "b.md": ASK, "c.md": ASK, "inbox-unsent.json": '{"a.md":"sent since"}\n' });
+  await settle();
+  // Another page sent the words of the one card and keeps words of another; the list tells the new time, and the file itself is refused once.
+  made.add("inbox-unsent.json", '{"c.md":"from the other page"}\n');
+  const read = made.board.read.getMockImplementation()!;
+  let refused = 0;
+  made.board.read.mockImplementation(async (file: string) => { if (file === "inbox-unsent.json" && refused++ === 0) throw new Error("busy"); return read(file); });
+  made.tell("files");
+  await settle();
+  expect(refused).toBe(1);
+  typed("b.md", "new");
+  await left();
+  expect(keptWords(made)).toEqual({ "b.md": "new", "c.md": "from the other page" });
+});
+
 it("lets go of a card's words once they are sent, and once the card is done by another hand, and keeps those of a send that was refused", async () => {
   const made = open({ "a.md": ASK, "b.md": ASK, "c.md": ASK });
   await settle();

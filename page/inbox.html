@@ -1416,10 +1416,9 @@ window.cxInboxCard = (host) => {
         next();
       });
     } catch { /* the board said no: what was read stands */ }
-    // The time by the list, then the words where they may be newer than those read: a write by that time is over no other page's.
+    // The file's time is taken only with its words, so a write by that time is over no other page's; where they were refused, the older one stands and the write is `moved`.
     await unsentFirst;
-    if (unsentListed !== unsentAt) await readUnsent();
-    unsentAt = unsentListed;
+    if (unsentListed !== unsentAt) await inTurn(async () => { await takeUnsent(); unsentAt = unsentListed; });
     if (S.view === "card") { reading = false; again = false; loaded(); return; }
     await picked;
     await sourcesRead;
