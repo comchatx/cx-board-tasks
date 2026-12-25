@@ -122,7 +122,7 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
   const alone = '<quote entry="e1" at="2026-12-17T01:00:00Z">ACOS rose to 23%</quote>';
   const fromPage = 'Count them\n\n<board from="inbox" card="inbox/a.md"></board>';
   expect(settle([[user(quoted), user(fromPage), said("40.")]])).toEqual([
-    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\nabout: {"tab":"inbox","card":"inbox/a.md"}\ntitle: "40."\n---\n`,
+    `---\nasked: ${JSON.stringify(["Why?\n\nsales 1.csv\nb.csv", "Count them"])}\nsent: ${JSON.stringify([quoted, "Count them"])}\ntitle: "40."\n---\n`,
   ]);
   rmSync(join(person, TAB), { recursive: true });
   // A quote alone shows its words, and 重试 sends it as it went.
@@ -135,10 +135,13 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
 it("names the one page of the board the words came from, on an answer, on a run that ended with none and on the question cx asks; the page's mark stays out of the words", () => {
   const page = (words: string, tab = "buy-box", card?: string) => user(`${words}\n\n<board from="${tab}"${card === undefined ? "" : ` card="${card}"`}></board>`), of = (text: string): string | undefined => /^about: (.*)$/m.exec(text)?.[1];
   const HERE = '{"tab":"buy-box"}';
-  for (const [asked, about] of [[[page("Guard it")], HERE], [[page("Guard it"), user("and the mug")], HERE], [[page("Guard it"), page("Yes", "inbox", "a.md")], '{"tab":"inbox","card":"a.md"}'], [[page("Guard it"), page("Read", "helpers")], undefined], [[user("Guard it")], undefined]] as const) {
-    for (const end of [said("Done."), said("", "error")]) {
+  const CARD = '{"tab":"inbox","card":"a.md"}', yes = page("Yes", "inbox", "a.md");
+  // Words from two places name none; a run that stopped keeps the one card 重试 names.
+  for (const [asked, about, stopped] of [[[page("Guard it")], HERE, HERE], [[page("Guard it"), page("and the mug")], HERE, HERE], [[yes], CARD, CARD], [[page("Guard it"), yes], undefined, CARD], [[yes, user("and the mug")], undefined, CARD],
+    [[page("Guard it"), user("and the mug")], undefined, undefined], [[page("Guard it"), page("Read", "helpers")], undefined, undefined], [[yes, page("No", "inbox", "b.md")], undefined, undefined], [[user("Guard it")], undefined, undefined]] as const) {
+    for (const [end, named] of [[said("Done."), about], [said("", "error"), stopped]] as const) {
       const [text] = settle([[...asked, end]]);
-      expect([of(text!), text!.includes("<board")]).toEqual([about, false]);
+      expect([of(text!), text!.includes("<board")]).toEqual([named, false]);
       rmSync(join(person, TAB), { recursive: true });
     }
   }

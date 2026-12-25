@@ -93,10 +93,10 @@ export function cardOf(answer: string, from?: string, asked: Asked = NONE): { re
 /** What the seller asked as a title: each message's words in a line, as a card with no answer is titled. */
 const askedTitle = (asked: Asked): string => asked.shown.join(" ").replace(/\s+/g, " ").trim();
 
-/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again, `about` the one board page it was sent from, with the card it answered there. */
-export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[]; readonly about?: { readonly tab: string; readonly card?: string } };
+/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again, `about` the one board page all of it was sent from, with the card it answered there, `again` the one card answered among it, which 重试 names. */
+export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[]; readonly about?: { readonly tab: string; readonly card?: string }; readonly again?: Asked["about"] };
 const NONE: Asked = { shown: [], sent: [] };
-/** The card's head lines of what was asked: `sent` only where it is not what is shown, `about` where one page of the board sent it. */
+/** The card's head lines of what was asked: `sent` only where it is not what is shown, `about` where one page of the board sent it all. */
 const askedHead = (asked: Asked): string =>
   asked.shown.length === 0 ? "" : `asked: ${JSON.stringify(asked.shown)}\n${JSON.stringify(asked.sent) === JSON.stringify(asked.shown) ? "" : `sent: ${JSON.stringify(asked.sent)}\n`}${asked.about === undefined ? "" : `about: ${JSON.stringify(asked.about)}\n`}`;
 
@@ -143,11 +143,11 @@ export function shownOf(sent: string): string {
 export function askedOf(messages: readonly Message[], inputs: readonly string[] = []): Asked {
   const users = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
   const whole = inputs.length === users.length ? inputs : users, said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
-  // 重试 sends the messages as one, which names one card: with answers to two, none is named. With none answered, the page they came from is.
-  const marks = whole.flatMap((one) => { const [, tab, card] = BOARD_MARK.exec(one) ?? []; return tab === undefined ? [] : [{ tab: unnamed(tab), ...(card === undefined ? {} : { card: unnamed(card) }) }]; });
-  const about = marks.some((one) => "card" in one) ? marks.filter((one) => "card" in one) : marks, alone = about.every((one) => JSON.stringify(one) === JSON.stringify(about[0]));
+  // A page is named where every message came from it. 重试 sends them as one, which names one card: with answers to two, none is named.
+  const marks = whole.map((one) => { const [, tab, card] = BOARD_MARK.exec(one) ?? []; return tab === undefined ? undefined : { tab: unnamed(tab), ...(card === undefined ? {} : { card: unnamed(card) }) }; });
+  const only = (some: typeof marks) => (some.every((one) => JSON.stringify(one) === JSON.stringify(some[0])) ? some[0] : undefined), about = only(marks), again = only(marks.filter((one) => one?.card !== undefined));
   const kept = said.map((sent) => ({ sent, shown: shownOf(sent) })).filter((one) => one.shown !== "");
-  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent), ...(about[0] !== undefined && alone ? { about: about[0] } : {}) };
+  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent), ...(about && { about }), ...(again && { again }) };
 }
 
 /** How a settled run ended, where it ended with no answer to leave: a Stop, a conversation too long for its model, an answer cut short or an error. */
@@ -169,7 +169,7 @@ export function endedOf(messages: readonly Message[], aborted: boolean, tooLong:
 export function endedCard(asked: Asked, ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
   const title = askedTitle(asked);
   const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
-  return { title, text: `---\n${askedHead(asked)}${how}title: ${JSON.stringify(title)}\n---\n` };
+  return { title, text: `---\n${askedHead(ended === undefined || asked.again === undefined ? asked : { ...asked, about: asked.again })}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
 
 /** A line's indent and its heading, quote and list marks, before its words. */
