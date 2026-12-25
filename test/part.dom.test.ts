@@ -143,6 +143,20 @@ it("words being typed stay as the card is drawn again; its title opens it in the
   expect([told, board.show.mock.calls.length]).toEqual([[{ tab: "inbox", file: "a.md" }], 1]);
 });
 
+it("a card not opened yet has the Inbox's dot, which goes once the Inbox says it was opened and comes back as cx writes the card again; the part writes no such mark", async () => {
+  const { board, held, put } = open({ "a.md": ASK }), { el } = await placed("a.md"), dot = (): boolean => el.querySelector(".t-card")!.classList.contains("t-new");
+  const opened = (): void => put("inbox-opened.json", JSON.stringify({ "a.md": held.get("a.md")!.modified }));
+  expect(dot()).toBe(true);
+  opened(); await settle();
+  expect([dot(), (await placed("a.md")).el.querySelector(".t-new")]).toEqual([false, null]);
+  put("a.md", ASK.replace("6 a day", "7 a day")); await settle();
+  expect(dot()).toBe(true);
+  // A list that does not come leaves the card as it stands.
+  board.read.mockRejectedValueOnce(new Error("busy"));
+  opened(); await settle();
+  expect([dot(), el.dataset["state"], board.write.mock.calls.length]).toEqual([true, "waits", 0]);
+});
+
 it("the card is this part's own, also on a page that carries an older copy of it", async () => {
   open({ "a.md": ASK });
   const older = vi.fn(() => { throw new Error("older copy"); });
@@ -171,16 +185,18 @@ it("words typed and not sent stand on the card drawn anew, and are let go once i
 
 it("the card is the Inbox's own, element for element, in both languages", async () => {
   const files = { "a.md": stopped("balance", FROM), "b.md": FLOOR, "c.md": ASK, "d.md": "---\ntitle: Fees rose\nlevel: 3\n---\nUp $41.20.\n" };
+  // The last was opened, the others are new.
+  const all = { ...files, "inbox-opened.json": JSON.stringify({ "d.md": 1_003 }) };
   for (const locale of ["en", "zh"]) {
-    open(files, { locale });
+    open(all, { locale });
     const mine: string[] = [];
     for (const file of Object.keys(files)) mine.push((await placed(file)).el.querySelector(".t-card")!.outerHTML);
     document.body.innerHTML = /<body[^>]*>([\s\S]*?)<script>/.exec(PAGE)![1]!;
-    const { board, held } = open(files, { locale }), bare = (at: At | string): At => (typeof at === "string" ? { tab: "inbox", file: at } : at), { read: from, write: to } = board;
+    const { board, held } = open(all, { locale }), bare = (at: At | string): At => (typeof at === "string" ? { tab: "inbox", file: at } : at), { read: from, write: to } = board;
     Object.assign(board, { list: async () => [...held].map(([file, one]) => ({ file, modified: one.modified })), read: (at: string) => from(bare(at)), write: (at: string, text: string) => to(bare(at), text), count: async () => undefined });
-    held.set("inbox-opened.json", { text: JSON.stringify(Object.fromEntries([...held].map(([file, one]) => [file, one.modified]))), modified: 1 });
     new Function(/<script>([\s\S]*)<\/script>/.exec(PAGE)![1]!)();
     await settle();
+    expect(mine.map((one) => one.includes(" t-new"))).toEqual([true, true, true, false]);
     expect(mine).toEqual(Object.keys(files).map((file) => document.querySelector(`.t-card[data-file="${file}"]`)!.outerHTML));
     document.body.replaceChildren();
   }

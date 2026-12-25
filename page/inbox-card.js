@@ -818,10 +818,12 @@ window.cxInboxCard = (host) => {
     }));
     const S = { cards: new Map(), view: whole ? "card" : "now", alone: whole ? file : undefined, gone: new Map(), failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), drafted: DRAFTED[tab] ??= new Map() };
     const typed = TYPED[tab] ??= new Map(), put = (one) => { const words = typed.get(one), field = S.fields.get(one)?.querySelector("textarea"); if (field && typeof words === "string") { field.value = words; field.dispatchEvent(new Event("input", { bubbles: true })); } };
+    /** File → its time as the seller opened the card, by the Inbox's own pages, which alone write it. */
+    let opened = {}, openedAt;
     const list = h("ul"), heard = h("p", { class: "t-heard", role: "status" }), kept = new Map(), waiting = () => [...S.cards.values()].filter((c) => c.done === undefined);
-    const { aloneOf, card, fit, goneOf, long, readCard, sentFrom } = cxInboxCard({
+    const { aloneOf, card, fit, goneOf, json, long, readCard, sentFrom } = cxInboxCard({
       S, tab, board, page: where, draw, waiting, waitingAll: waiting, mine: new Set(), opened: new Map(), own: new Map(), seenDone: new Set(), stay: new Set(), DRAWING: 1, before: () => 0,
-      carry: () => {}, keepOpened: () => {}, see: () => {}, seen: () => true, thenNone: (words) => words, sayIt: (words) => { heard.textContent = words; }, focusAfter: () => where.focus({ preventScroll: true }),
+      carry: () => {}, keepOpened: () => {}, see: () => {}, seen: (c) => opened[c.file] === c.modified, thenNone: (words) => words, sayIt: (words) => { heard.textContent = words; }, focusAfter: () => where.focus({ preventScroll: true }),
       note: (one, words) => { if (words === undefined) typed.delete(one); else typed.set(one, words); }, put, leftOf: (c) => c.form.questions?.map((one) => (one.own === false ? "" : typed.get(c.file)?.[one.words] ?? "")),
       keep: (name, key, make) => { if (kept.get(name)?.key !== key) kept.set(name, { key, el: make() }); return kept.get(name).el; },
     });
@@ -840,7 +842,8 @@ window.cxInboxCard = (host) => {
     async function load() {
       if (!where.isConnected || S.busy.has(file)) return;
       try {
-        const row = (await outer.list({ tab })).find((one) => one.file === file), was = S.cards.get(file);
+        const rows = await outer.list({ tab }), [row, marks] = [file, "inbox-opened.json"].map((name) => rows.find((one) => one.file === name)), was = S.cards.get(file);
+        if (marks !== undefined && marks.modified !== openedAt) await outer.read({ tab, file: marks.file }).then((text) => { opened = json(text) ?? {}; openedAt = marks.modified; if (was !== undefined) draw(); }, () => {});
         if (row !== undefined && was?.modified === row.modified) return;
         const text = row === undefined ? undefined : await outer.read({ tab, file });
         if (S.busy.has(file) || S.cards.get(file) !== was) return;
@@ -852,7 +855,7 @@ window.cxInboxCard = (host) => {
     where.tabIndex = -1;
     where.addEventListener("input", (event) => { if (event.target.closest(".cx-box")) typed.set(file, event.target.value); });
     where.append(list, heard);
-    outer.on("files", (given) => { if (!Array.isArray(given?.files) || given.files.some((one) => one.tab === tab && one.file === file)) void load(); });
+    outer.on("files", (given) => { if (!Array.isArray(given?.files) || given.files.some((one) => one.tab === tab && [file, "inbox-opened.json"].includes(one.file))) void load(); });
     // Words this page put in the chat's box for the card were sent from it; the platform tells no other page. One of the card's elements marks it, also one drawn
     // since, with the words the page kept, or with none where it kept none.
     outer.on("sent", (given) => {
