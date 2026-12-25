@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- What was typed on a card and not sent is kept in `inbox-unsent.json` in the Inbox's tab, and stands on the card again when it is next opened. The last words typed before a card's own tab is closed are kept too.
+
 ## 0.11.0
 
 - Where cx asks on a card in the Inbox with `ask_user_question` or `propose`, the words it ends that turn with stand on that card, with what the seller had asked, and leave no second card. The words of the reply it asked in stand before them, so an answer given together with a question is on the card too. Where it asks nothing, each answer leaves a card, as before.
@@ -10,7 +14,6 @@
 - The tab's count waits for the cards to be read. A card that cannot be read is tried once more a second later; refused again, it is left out of the count.
 - A plugin whose first card comes while the page is open is named at once.
 - A card that tells is as tall as its words, up to the height it had. A plugin's name and mark are what the installed plugin says now.
-- What was typed on a card and not sent is kept in `inbox-unsent.json` in the Inbox's tab, and stands on the card again when it is next opened. The last words typed before a card's own tab is closed are kept too.
 - An answer's title leaves out the common HTML tags where they stand whole and outside code, `</p>` or `<br>` for example, and comments of one line.
 - A card's own code and styles are `page/card.js` and `page/card.css`, taken into the page by `node scripts/fill-card.mjs`.
 
