@@ -1294,8 +1294,6 @@ window.cxInboxCard = (host) => {
     return kept;
   }
   const readUnsent = () => inTurn(takeUnsent);
-  /** A card's own tab lists nothing else: the file's time first, then its words, so they are never older than it. */
-  const knowUnsent = () => inTurn(async () => { unsentAt = (await board.list()).find((one) => one.file === unsentFile())?.modified; await takeUnsent(); });
   /** A card's answer box stands with its words, but the one the seller is typing in. */
   function put(file) {
     const field = S.fields.get(file)?.querySelector("textarea"), words = unsent.get(file) ?? "";
@@ -1418,13 +1416,14 @@ window.cxInboxCard = (host) => {
         next();
       });
     } catch { /* the board said no: what was read stands */ }
+    // The time by the list, then the words where they may be newer than those read: a write by that time is over no other page's.
+    await unsentFirst;
+    if (unsentListed !== unsentAt) await readUnsent();
+    unsentAt = unsentListed;
     if (S.view === "card") { reading = false; again = false; loaded(); return; }
     await picked;
     await sourcesRead;
     await openedFirst;
-    await unsentFirst;
-    if (unsentListed !== unsentAt) await readUnsent();
-    unsentAt = unsentListed;
     // The opened list is read again only where its time moved since the page read or wrote it.
     if (!first && openedListed !== openedAt) { await readOpened(); openedAt = openedListed; } else if (first) openedAt = openedListed;
     reading = false;
@@ -1852,7 +1851,7 @@ window.cxInboxCard = (host) => {
 
   // The board opens a card's file on a tab of its own with this page, as it opens a file with its viewer, and hands it the file: `file`
   // is its path in the Inbox's tab, the name the page's list gives it.
-  board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); if (S.view !== "card") void knowUnsent(); S.alone = file; S.view = "card"; if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) enter(new Map(S.cards).set(file, readCard(file, given.modified, given.text))); draw(); });
+  board.on("file", (given) => { const file = given.file; if (typeof file !== "string") return; handed.add(file); S.alone = file; S.view = "card"; if (typeof given.text === "string" && !(S.cards.get(file)?.modified >= given.modified)) enter(new Map(S.cards).set(file, readCard(file, given.modified, given.text))); draw(); });
   page.addEventListener("input", (event) => { const card = event.target.closest(".cx-box")?.closest("[data-file]"); if (card) note(card.dataset.file, event.target.value || undefined); });
   // A card's own tab is handed its file again by the board when it changes.
   // A finger, a pen or a button down, its lift within half a second, or a mouse resting on the list: the list's places stand (`placed`).
@@ -1876,7 +1875,7 @@ window.cxInboxCard = (host) => {
     if (Array.isArray(named) && named.length > 0 && named.every((one) => one.tab === undefined && (S.cards.get(one.file)?.modified === one.modified || own.get(one.file) === one.modified))) return;
     void load();
   });
-  board.on("context", () => { if (unsentFile() !== unsentFrom) void knowUnsent().then(writeUnsent); draw(); });
+  board.on("context", () => { if (unsentFile() !== unsentFrom) void readUnsent().then(writeUnsent); draw(); });
   board.on("sent", (given) => { if (typeof given?.card === "string") void sentFromBox(given.card); });
   // A board pulled wider or narrower draws again, so a mark's small card that is open stays beside its mark.
   addEventListener("resize", () => draw());
