@@ -37,8 +37,11 @@ export function withFrom(text: string, from: string): string | undefined {
 /** The card's text with these lines last in its head and these words under it, in place of any; none where it has no head. */
 export function withWords(text: string, lines: string, words: string): string | undefined {
   const head = HEAD.exec(text)?.[1];
-  return head === undefined ? undefined : `---\n${head}\n${lines}---\n\n${words}\n`;
+  return head === undefined ? undefined : `---\n${head}\n${lines}---\n${words === "" ? "" : `\n${words}\n`}`;
 }
+
+/** A card that asks, with these lines last in its head; none where it asks nothing or its head says already whose words it came from. */
+export const withAsked = (text: string, lines: string): string | undefined => { const head = HEAD.exec(text)?.[1]; return head === undefined || !/^(?:asks:[ \t]*true|questions:)/m.test(head) || /^(?:asked|about):/m.test(head) ? undefined : text.replace(head, () => `${head}\n${lines.trimEnd()}`); };
 
 /** Writes a file whole or not at all. */
 export function writeWhole(file: string, text: string): void {
@@ -48,7 +51,7 @@ export function writeWhole(file: string, text: string): void {
 }
 
 /** Where pi's install puts every package, side by side (`<settings directory>/npm/node_modules/<name>`): the folder above this package's own. */
-const OWN = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const OWN = resolve(fileURLToPath(import.meta.url), "../..");
 const OWN_NAME = (JSON.parse(readFileSync(join(OWN, "package.json"), "utf8")) as { name: string }).name;
 export const INSTALLED = resolve(OWN, ...OWN_NAME.split("/").map(() => ".."));
 

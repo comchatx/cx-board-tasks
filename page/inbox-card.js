@@ -1,0 +1,879 @@
+/*
+ * The Inbox's card as a part another plugin's page places by name, and the Inbox draws: `comchatx.parts` hands this file out.
+ *
+ *   <cx-board-tasks-card tab="inbox" file="<a card's file in that tab>" as="card | whole"></cx-board-tasks-card>
+ *
+ * `card` is the card as it stands in the Inbox's list, `whole` as on its own tab. It is the Inbox's one copy (`card.js`, `card.css`),
+ * taken in below by `node scripts/fill-card.mjs`. It draws while the card waits, and the line with 撤销 / Undo after a dismissal; where the page does
+ * not reach the tab, or the tab has no such card, nothing. `data-state` says which: `waits`, `undo`, `done`, or none, and `cx-card-change` tells the
+ * page when it changes. A press on the title is told by `cx-card-open`: a page that opens the card itself prevents it, else the Inbox opens it. An answer goes to cx as the card's, as from the Inbox; 重试 / Try again sends the words from the
+ * page it stands on, with the card they had answered.
+ */
+(() => {
+  "use strict";
+  const PART = "cx-board-tasks-card";
+  if (window.customElements === undefined || window.customElements.get(PART) !== undefined) return;
+  const STYLE = `${PART} { display: block; }
+  ${PART} > ul { margin: 0; padding: 0; list-style: none; }
+  ${PART} > .t-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+` +
+/* card.css: from here to its end mark, written by scripts/fill-card.mjs */
+"  .t-menu { position: absolute; z-index: 3; left: calc(var(--space-3) * -1); top: calc(100% + var(--space-2)); display: flex; flex-direction: column; min-width: 10rem; padding: var(--space-2); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); box-shadow: var(--float-shadow); }\n  .t-menu [role=\"group\"] { display: flex; flex-direction: column; }\n  .t-menu button { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-4); border: none; border-radius: var(--radius-small); background: none; text-align: start; white-space: nowrap; }\n  .t-menu button:hover:not(:disabled) { background: var(--float-hover); }\n  .t-menu button[aria-checked=\"true\"] { font-weight: var(--weight-strong); }\n  .t-menu .t-ticked { flex: none; display: inline-flex; width: 1rem; height: 1rem; }\n  .t-menu .t-ticked > svg { width: 1rem; height: 1rem; }\n  /* The mark of urgency: three bars, as many in ink as the level, the rest the theme's track. It leads the line under the title, so\n     titles keep one left edge and the marks read down a column. No colour is added. */\n  .t-meta { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }\n  .entry.t-card > .t-meta { margin-top: var(--space-1); }\n  .t-level { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-7); height: var(--space-7); margin: 0 calc(var(--space-2) * -1); padding: 0; border: none; border-radius: var(--radius-small); background: none; color: var(--ink); }\n  span.t-level { width: auto; height: auto; margin: 0; }\n  .t-bars { display: block; width: 1rem; height: 1rem; }\n  .t-bars > rect { fill: var(--line); }\n  .t-bars > rect.lit { fill: currentColor; }\n  /* The mark's small card is the level's name alone, as the kit's label is drawn: beside its mark, on the mark's own line, where it\n     covers the day and no control. */\n  .t-card { position: relative; }\n  .t-tip { position: absolute; z-index: 2; white-space: nowrap; padding: var(--space-1) var(--space-4); border: 1px solid var(--float-edge); border-radius: var(--radius); background: var(--raised); color: var(--ink); font-size: var(--size-small); line-height: var(--leading-small); box-shadow: var(--float-shadow); pointer-events: none; }\n  .entry > .t-tip.t-tip { margin: 0; }\n  .t-quiet { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--space-7); padding: 0; border: none; background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }\n  .t-quiet:hover:not(:disabled) { background: none; color: var(--ink); }\n  .t-quiet[hidden] { display: none; }\n  .t-head { display: flex; align-items: flex-start; gap: var(--space-4); }\n  .t-head > .entry-title { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-strong); overflow-wrap: anywhere; }\n  .t-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-7); height: var(--space-7); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) 0 0; padding: 0; border: none; border-radius: var(--radius-round); background: none; color: var(--quiet); }\n  .t-mark:hover:not(:disabled) { color: var(--ink); }\n  /* A press whose write has not answered within a third of a second: the mark's room holds a ring, still under reduced motion. */\n  .t-mark.t-going > svg { visibility: hidden; }\n  .t-mark.t-going { position: relative; }\n  .t-mark.t-going::after { content: \"\"; position: absolute; inset: 0; margin: auto; width: 0.875rem; height: 0.875rem; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: t-turn 0.8s linear infinite; }\n  @keyframes t-turn { to { transform: rotate(1turn); } }\n  @media (prefers-reduced-motion: reduce) { .t-mark.t-going::after { animation: none; } }\n  .t-when { color: var(--quiet); font-size: var(--size-caption); line-height: var(--leading-small); }\n  .t-words > p { margin: 0; overflow-wrap: anywhere; }\n  .t-words > p + p { margin-top: var(--space-3); }\n  .t-words.markdown, .t-past-words.markdown { margin-bottom: 0; }\n  .entry.t-card > .t-more { margin-top: 0; }\n  .t-card.t-asks > .t-head { padding-right: calc(var(--space-7) - var(--space-2) + var(--space-4)); min-height: calc(var(--space-7) - var(--space-1)); }\n  .t-card.t-asks > .t-mark { position: absolute; top: calc(var(--space-4) - var(--space-1)); right: calc(var(--space-5) - var(--space-2)); margin: 0; }\n  /* A card that asks with options: the kit's questionnaire, its heading the question in front, clear of the × at the corner. */\n  .t-form > .kit-asked > .entry-title { min-height: calc(var(--space-7) - var(--space-1)); padding-right: calc(var(--space-7) - var(--space-2) + var(--space-4)); font-weight: var(--weight-strong); }\n  /* A person who shares the board: the round account mark, the line's size, their name on hover. On the organisation's board it marks\n     who moved a card there, in the line under its title before its time, and who answered, finished or dismissed one, before the day. */\n  .t-who { flex: none; display: inline-grid; place-items: center; width: calc(var(--size-small) + var(--space-3)); height: calc(var(--size-small) + var(--space-3)); border-radius: var(--radius-round); background: var(--ink); color: var(--raised); font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; vertical-align: middle; }\n  .t-when > .t-who { margin-inline-end: var(--space-2); }\n  .t-meta > .t-who { margin-inline: var(--space-2); }\n  /* The move key, on one's own board when one is in an organisation: the organisation's square, as on a task's row, in the key's ink. */\n  .t-org { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-small); background: currentColor; font-size: var(--size-caption); font-weight: var(--weight-strong); line-height: 1; }\n  .t-org > span { color: var(--raised); }\n  .t-form > .kit-asked > .entry-title + .t-meta { margin-top: calc(var(--space-1) - var(--space-4)); }\n  .t-gone { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: 0 var(--space-5); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); }\n  .t-gone > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .t-fail { margin: 0; color: var(--bad); font-size: var(--size-small); line-height: var(--leading-small); }\n  /* A card that waits is one size by its kind, whatever its words: the title in two lines at most, the words cut where the card\n     ends with the clamp's own mark, as the title is cut, the acts at the end of the line under the title. A card\n     that asks is taller by the chat's box. The title is set as a heading in an answer is and the words as the conversation is, so a\n     card reads as cx's answer does in the chat; the spaces are the theme's, a step looser than the kit's card. */\n  .entry.t-card { --t-line: calc(var(--size-body) * var(--leading-body)); --t-title: calc(var(--size-lead) * var(--leading-tight));\n    --t-box: calc(2.8rem + 2 * var(--space-3) + 2px + var(--size-small) * var(--leading-small) + 2 * var(--space-2) + 2px);\n    --t-rest: calc(2 * var(--space-6) + 2px + 2 * var(--t-title) + var(--space-2) + var(--space-7) + var(--space-5));\n    display: flex; flex-direction: column; max-height: calc(var(--t-rest) + 3 * var(--t-line)); padding: var(--space-6); }\n  .entry.t-card.t-asks { max-height: none; height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box)); }\n  .entry.t-card > * { flex: none; }\n  .entry.t-card > * + *:not([hidden]) { margin-top: var(--space-5); }\n  .entry.t-card > .t-meta { margin-top: var(--space-2); }\n  .entry.t-card > .t-mark, .entry.t-card > .t-tip { margin: 0; } /* drawn over the card, out of its flow */\n  .entry.t-card > .t-words { flex: 0 1 auto; min-height: 0; margin-bottom: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }\n  .entry.t-card.t-asks > .t-words { -webkit-line-clamp: 2; line-clamp: 2; } /* whole lines: what the card has over goes under the words */\n  /* The preview is the words as one run of text: each block of the Markdown in line after the one before, a heading in the strong\n     weight as a run-in head, a table left to the card's tab. */\n  .entry.t-card > .t-words :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote) { display: inline; margin: 0; padding: 0; border: none; color: inherit; font-size: inherit; line-height: inherit; }\n  .entry.t-card > .t-words > :is(h1, h2, h3, h4, h5, h6) { font-weight: var(--weight-strong); }\n  .entry.t-card > .t-words > * + *::before, .entry.t-card > .t-words li + li::before { content: \" \"; }\n  .entry.t-card > .t-words :is(table, hr, img), .entry.t-card > .t-words > :is(h1, h2, h3, h4, h5, h6):has(+ :is(table, hr)) { display: none; }\n  .t-words.entry-body, .t-page-words:not(.markdown-body) { font-size: var(--size-body); line-height: var(--leading-body); }\n  .t-words.entry-body p { margin: var(--space-4) 0; }\n  .t-words.entry-body > :first-child { margin-top: 0; }\n  .t-words.entry-body > :last-child { margin-bottom: 0; }\n  /* An answer that outgrows the box's resting size grows it by one line, then scrolls in it; the words give that line up and keep the\n     clamp's mark. A line that says the answer was not sent stands close under the box, as a field's error does, and takes the same. */\n  .entry.t-card .cx-box textarea { max-height: calc(2.8rem + var(--t-line)); }\n  .entry.t-card.t-asks.t-long > .t-words, .entry.t-card.t-asks:has(> .t-fail) > .t-words { -webkit-line-clamp: 1; line-clamp: 1; }\n  .entry.t-card > .t-fail:not([hidden]) { margin-top: var(--space-2); }\n  /* A card that asks with options is as tall as every card that asks: its title a press as every title is, its options, those that fit, in\n     their own frame, its foot with 提交 at the card's foot; each option keeps its line, where the cost of a choice is said. The whole\n     form is on the card's tab. As on every card, only one part gives up height: the options; the title keeps each line it takes, and\n     the level and the time stand under it. */\n  .entry.t-card.t-form > .kit-asked { flex: 1 1 0; min-height: 0; }\n  .entry.t-card.t-form > .kit-asked > * { flex: none; }\n  .entry.t-card.t-form > .kit-asked > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }\n  .entry.t-card.t-form > .kit-asked > .kit-options { flex: 0 1 auto; min-height: 0; overflow: hidden; }\n  .entry.t-card.t-form > .kit-asked > .kit-asked-message, .t-page.t-form > .kit-asked > .kit-asked-message { font-size: var(--size-body); line-height: var(--leading-body); }\n  .entry.t-card.t-form > .kit-asked > .kit-asked-message { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }\n  .entry.t-card.t-form > .kit-asked > .kit-asked-foot { flex: none; margin-top: auto; }\n  .t-head > .entry-title { font-size: var(--size-lead); line-height: var(--leading-tight); }\n  .t-card.t-asks > .t-mark { top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2)); }\n  /* The title is the press that opens the card on a tab of its own, as a file's name in the chat opens the file's: under the pointer a\n     shade behind it, as behind every press of the page, and no underline. */\n  .t-name { display: block; width: calc(100% + 2 * var(--space-2)); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1); padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: start; }\n  /* Under the pointer every press the page draws takes the theme's ground for that job (`--float-hover`, main's theme.css: \"the ground\n     under the pointer app-wide on anything a person can press\"), the title as its marks; 0.4.1 draws the marks, the level and the two\n     picks on --hover, which in the dark theme is another colour than the kit's own presses. A row under 已处理 is one of them. */\n  .t-name:hover:not(:disabled), .t-mark:hover:not(:disabled), .t-level:hover:not(:disabled), .t-sortbtn:hover:not(:disabled), .t-sortbtn[aria-expanded=\"true\"], .t-week:hover:not(:disabled), .t-open:hover:not(:disabled) { background: var(--float-hover); }\n  .t-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }\n  /* The card's acts stand at its corner in one row, 复制 before the card's own ✓ or ×, as a file's tab ends its row with 复制 and\n     下载; the line under the title keeps the level and the time, as signed. The level mark opens the page's own menu, as the two\n     presses at its head open theirs. */\n  .t-head > .t-acts { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) 0 0; }\n  .t-head > .t-acts > .t-mark { margin: 0; }\n  .t-card.t-form > .t-quote { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); margin: 0; }\n  .t-card.t-form > .t-copy { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + var(--space-7) + var(--space-2)); margin: 0; }\n  .t-form > .kit-asked > .entry-title { padding-right: calc(3 * var(--space-7) + 2 * var(--space-2) - var(--space-2) + var(--space-4)); }\n  /* On a card that asks with options the move key stands before 引用 and 复制, a key's width further in, and the question makes room. */\n  .t-card.t-form > .t-move { position: absolute; top: calc(var(--space-6) - var(--space-1)); right: calc(var(--space-6) - var(--space-2) + 3 * (var(--space-7) + var(--space-2))); margin: 0; }\n  .t-card.t-form:not(:has(> .t-quote)) > .t-move { right: calc(var(--space-6) - var(--space-2) + 2 * (var(--space-7) + var(--space-2))); }\n  .t-card.t-form:has(> .t-move) > .kit-asked > .entry-title { padding-right: calc(4 * var(--space-7) + 3 * var(--space-2) - var(--space-2) + var(--space-4)); }\n  .t-meta { position: relative; }\n  .t-levels { min-width: 9rem; }\n  /* A card not yet opened carries the board's own dot, the one a tab carries while it holds something not seen, in the\n     card's margin beside its title's first line, so titles keep one edge; opening the whole card takes it away. */\n  .entry.t-card.t-new::before { content: \"\"; position: absolute; left: calc((var(--space-6) - var(--space-3)) / 2 - 1px); top: calc(var(--space-6) + var(--t-title) / 2 - var(--space-3) / 2); width: var(--space-3); height: var(--space-3); border-radius: var(--radius-round); background: var(--ink); }\n  .t-levels button > .t-bars { flex: none; }\n  /* A card on a tab of its own: the whole card, its words as cx's answer is drawn, its acts where the card has them. */\n  .t-page { max-width: 44rem; }\n  .t-page:focus { outline: none; }\n  .t-page-head { display: flex; align-items: flex-start; gap: var(--space-4); }\n  /* The whole card's title is the theme's for a page's title (26px), over GitHub's headings in its words (24px and less below the\n     first level). */\n  .t-page { --t-page-title: var(--size-display); }\n  .t-page-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t-page-title); font-weight: var(--weight-strong); line-height: var(--leading-tight); overflow-wrap: anywhere; }\n  /* The open card's title in two lines at most, with the clamp's ellipsis, as the closed card's: only where its words say it again, so\n     a title they do not hold (said once, a heading, what was asked) stands whole. The file keeps the whole title. */\n  .t-page-title.t-twice { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }\n  .t-page-head > .t-mark { margin: 0 calc(var(--space-2) * -1) 0 0; }\n  .t-page.t-form > .t-mark { top: calc((var(--t-page-title) * var(--leading-tight) - var(--space-7)) / 2); right: calc(var(--space-2) * -1); }\n  .t-page > .t-meta { margin-top: var(--space-3); }\n  .t-page > .t-page-words { margin: var(--space-6) 0 0; }\n  .t-page > .t-yours { margin: var(--space-6) 0 0; color: var(--quiet); font-size: var(--size-body); line-height: var(--leading-body); overflow-wrap: anywhere; }\n  .t-page > .cx-box { margin-top: var(--space-7); }\n  .t-page > .t-fail { margin-top: var(--space-2); }\n  .t-page > .t-gone { margin-top: var(--space-6); padding: 0; }\n  .t-page.t-form > .kit-asked > .entry-title { font-size: var(--t-page-title); }\n  /* The level in colour on its lit bars only, 加急 the theme's warning yellow (`--warn`) and 特急 the theme's red; the track, the ground and every word stay as they\n     were. One mark, one look, wherever it stands: the card, its menu, the whole card, 已处理. */\n  .t-bars.t-l2 > rect.lit { fill: var(--warn); }\n  .t-bars.t-l3 > rect.lit { fill: var(--bad); }\n  /* What the seller asked, over the card's title, drawn as the chat draws a quoted message over a message: a 3 px bar in the edge's\n     colour, the words quiet and small. One line a question on the card in the list, its height added to the card's own; every word on\n     the card's own tab and in 已处理 opened. */\n  .t-qs { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }\n  .t-q { position: relative; margin: 0; padding: 0 0 0 calc(var(--space-4) + 3px); color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); overflow-wrap: anywhere; }\n  .t-q::before { content: \"\"; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--edge); }\n  .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }\n  .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }\n  .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); max-height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }\n  .entry.t-card.t-asks.t-asked-on { max-height: none; height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }\n  /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot\n     where the chat would give it. Its height is its own. An answer cut short is said in the words' colour: it answered, only too long. */\n  .entry.t-card.t-ended { height: auto; }\n  /* A card with no words to show closed is drawn as one with no answer: its height is its own, the title and the line under it. */\n  .entry.t-card.t-bare { height: auto; }\n  /* A card that asks for an install. Its rows are the platform's own, lent to `.t-place`: no words and no answer box, and the card is as\n     tall as its rows. A row's first mark stands on the title's left edge, its press on the card's right one, so the place reaches past both. */\n  .entry.t-card.t-asks.t-lent { height: auto; }\n  .t-place { margin-inline: calc((var(--space-3) + var(--space-2)) * -1) calc(var(--space-4) * -1); }\n  .t-place:focus { outline: none; } /* the keyboard is handed on to the row at once */\n  .entry.t-card > .t-place, .entry.t-done > .t-place { margin-block: var(--space-3) calc(var(--space-2) * -1); }\n  .entry.t-done > .t-place + .t-meta { margin-top: var(--space-4); }\n  .t-page > .t-place { margin-top: var(--space-5); }\n  /* Where the card's title is its question, the line over the options goes (it still names them to a screen reader). */\n  .t-page.t-once > .kit-asked { margin-top: var(--space-6); }\n  .t-page.t-once > .kit-asked > .entry-title { display: none; }\n  .t-page.t-once > .kit-asked > .entry-title + * { margin-top: 0; }\n  /* cx's closing words on a question's card stand where a confirm's own message does, and the card is taller by their two lines, so its options\n     keep the room they have. The preview's rules are the ones `.t-card > .t-words` has. */\n  .entry.t-card.t-asks.t-form.t-closing { height: calc(var(--t-rest) + 4 * var(--t-line) + 2 * var(--space-5) + var(--t-box) + var(--t-qh, 0px)); }\n  .t-form > .kit-asked > .entry-title + .t-under { margin-top: calc(var(--space-1) - var(--space-4)); }\n  .t-under > .t-words { margin: var(--space-5) 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }\n  .t-under > .t-words :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote) { display: inline; margin: 0; padding: 0; border: none; color: inherit; font-size: inherit; line-height: inherit; }\n  .t-under > .t-words > * + *::before, .t-under > .t-words li + li::before { content: \" \"; }\n  .t-under > .t-words :is(table, hr, img) { display: none; }\n  /* The row under the options that fit: the last line of their frame, its words under theirs. */\n  .kit-options > [hidden] { display: none; }\n  .kit-options:has(+ .t-rest) { border-bottom: none; border-end-start-radius: 0; border-end-end-radius: 0; }\n  .kit-asked > .t-rest { margin-top: calc(var(--space-4) * -1); padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--space-6) + var(--space-4)); border: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: none; color: var(--quiet); font-size: var(--size-small); line-height: var(--leading-small); text-align: start; }\n  .kit-asked > .t-rest:hover { background: var(--float-hover); color: var(--ink); }\n  .entry.t-card.t-asks.t-form:has(> .kit-asked:is([data-all], [data-tall])) { height: auto; }\n  .entry.t-card.t-form > .kit-asked:is([data-all], [data-tall]), .entry.t-card.t-form > .kit-asked:is([data-all], [data-tall]) > .kit-options { flex: none; }\n  /* × goes at the press of Install and comes back with one that failed or was taken back; a member has none. Its room stays, so no key moves. */\n  .t-card:has(> .t-place[role=\"group\"]:not([data-cx-closes])) > .t-mark, .t-page:has(> .t-place[role=\"group\"]:not([data-cx-closes])) > .t-page-head > .t-mark { visibility: hidden; }\n  .t-ended-words:is([data-ended=\"error\"], [data-ended=\"balance\"], [data-ended=\"balanceOff\"]) { color: var(--bad); }\n  .t-keys { display: flex; flex-wrap: wrap; gap: var(--space-3); }\n  /* The three keys stay on the title's line: the × of a card that asks moves down past the question lines, and the new card's dot with it. */\n  .t-card.t-asks.t-asked-on > .t-mark { translate: 0 var(--t-qh); }\n  .entry.t-card.t-new.t-asked-on::before { translate: 0 var(--t-qh); }\n  .t-page > .t-qs { margin-bottom: var(--space-4); }\n  .t-page > .t-keys { margin-top: var(--space-6); }\n"
+/* card.css: end */;
+/* card.js: from here to its end mark, written by scripts/fill-card.mjs */
+/*
+ * One card of the Inbox: its file read and marked, and the card drawn, in the list and on a tab of its own, in every kind it comes in (a
+ * question with options, one answered in words, a notice, a run that ended with no answer). This file and its styles, `card.css`, are the
+ * one copy: the Inbox's page takes both in whole at the regions marked with their names (`scripts/fill-card.mjs`), and
+ * `test/package.test.ts` holds the regions to the files.
+ *
+ * `window.cxInboxCard(host)` gives the card's functions and its words to a page that holds the state and hands it in. `host`: `tab`, the Inbox's name, `board`, the
+ * page's board; `page`, the element the cards stand in; `S`, the page's state; `opened`, `seenDone`, `mine`, `own` and `stay`, what it
+ * knows of each card's file; `draw()`; and what it does with the list: `waiting()`, `waitingAll()`, `before(a, b)`, `focusAfter(at)`,
+ * `thenNone(words)`, `carry(file, from, to)`, `keep(name, key, make)`, `see(card)`, `seen(card)`, `keepOpened()`, `sayIt(words)`; and with
+ * what is typed and not sent: `note(file, words)` keeps it, `put(file)` puts it into the card's box, `leftOf(card)` is what a question's own answers held.
+ */
+window.cxInboxCard = (host) => {
+  "use strict";
+  const { h, icon } = Kit;
+  const {
+    S, tab, board, mine, opened, own, page, seenDone, stay, DRAWING, before, carry, draw, focusAfter, keep, keepOpened, leftOf, note, put, sayIt, see,
+    seen, thenNone, waiting, waitingAll
+  } = host;
+  const zh = () => Kit.lang === "zh";
+  const w = (en, cn) => (zh() ? cn : en);
+  const named = (verb, title) => w(`${verb} “${title}”`, `${verb}“${title}”`);
+  const GLYPH = {
+    out: ["M6.5 6.5l11 11", "M17.5 6.5l-11 11"], tick: ["M5 12.5l4.5 4.5L19 7.5"], past: ["M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z", "M12 8v4.5l3 1.5"],
+    back: ["M14.5 6l-6 6l6 6"], copy: ["M9 9h10v11H9z", "M5 15V4h10"], quote: ["M10 6.5C7 7.5 5 9.8 5 13v4.5h5V13H7.2", "M19 6.5c-3 1-5 3.3-5 6.5v4.5h5V13h-2.8"], download: ["M12 4v11", "M7.5 10.5L12 15l4.5-4.5", "M5 19.5h14"], tray: ["M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z", "M3.5 13h5l1.5 2.5h4l1.5-2.5h5"], sort: ["M5 7h14", "M7.5 12h9", "M10 17h4"], cols: ["M4.5 5.5h4v13h-4z", "M10 5.5h4v13h-4z", "M15.5 5.5h4v13h-4z"], down: ["M7 10l5 5l5-5"],
+    funnel: ["M4.5 5.5h15l-5.75 7v5l-3.5 2v-7z"], // The third press's mark
+  };
+  // The signed words: comchatx `spikes/board/README.md` rows 2 to 17 and 25 to 44 (2026-11-11); the option card's lines by their keys
+  // on main; the two presses, the ways, the levels and the groups of time (copy 678 c1, 681 §4 and c3, signed 2026-11-18).
+  const W = {
+    reply: () => w("Answer cx", "回答 cx"), replyTo: (title) => named(w("Answer", "回答"), title),
+    dismiss: () => w("Dismiss", "忽略"), dismissIt: (title) => named(w("Dismiss", "忽略"), title),
+    // The ✓ takes a card to 已处理, and is not called read: read is a card opened.
+    tick: () => w("Mark as done", "完成"), tickIt: (title) => named(w("Mark as done", "标为完成"), title),
+    undo: () => w("Undo", "撤销"), gone: (title) => named(w("Dismissed", "已忽略"), title),
+    how: { answered: () => w("Answered", "已回答"), read: () => w("Done", "已完成"), dismissed: () => w("Dismissed", "已忽略"), unanswered: () => W.unanswered() },
+    at: (how, when) => w(`${how} · ${when}`, `${when} ${how}`),
+    more: () => w("Show", "展开"), less: () => w("Show less", "收起"),
+    rest: (n) => w(`View ${n} more`, `查看其余 ${n} 项`),
+    items: (n) => w(`${n}`, `${n} 条`), you: () => w("You", "你"),
+    unsent: () => w("Your answer was not sent.", "回答没有发出去。"),
+    unkept: () => w("That did not go through. Try again.", "没有成功，请重试。"),
+    // A card with no answer says what the chat said of that run, in the chat's own words, and gives the chat's own key.
+    ended: { stopped: () => w("Stopped", "已停止"), error: () => w("Stopped by an error", "出错，已停止"), cut: () => w("The answer ran too long and was cut off.", "回答过长，已截断。"),
+      tooLong: (model) => w(`This conversation is too long for ${model}.`, `对话长度已超出 ${model} 的上限。`),
+      balance: () => w("Balance too low", "余额不足"), balanceOff: () => w("Stopped. This model is not set to answer from your balance.", "已停止，这个模型未开启从余额付费。") },
+    retry: () => w("Try again", "重试"), retryIt: (title) => named(w("Try again", "重试"), title), youAsked: () => w("You asked: ", "你问："),
+    said: { read: () => w("Marked as done", "已标为完成"), dismissed: () => w("Dismissed", "已忽略"), answered: () => w("Sent to cx", "已交给 cx"), back: () => w("Back on the list", "已恢复") },
+    // ask.other, ask.otherNamed, ask.submit, ask.next, ask.previous, ask.position, ask.positionSaid, dialog.skip, dialog.yes, dialog.no, dialog.unanswered
+    asked: () => ({
+      other: w("Another answer", "其他回答"), otherTo: (question) => named(w("Another answer to", "其他回答"), question),
+      submit: w("Submit", "提交"), next: w("Next question", "下一题"), previous: w("Previous question", "上一题"),
+      position: (n, total) => w(`${n} of ${total}`, `${n}/${total}`), positionSaid: (n, total) => w(`Question ${n} of ${total}:`, `第 ${n} 题，共 ${total} 题：`),
+      skip: w("Skip", "跳过"), yes: w("Yes", "是"), no: w("No", "否"),
+    }),
+    unanswered: () => w("Not answered", "未作答"),
+    way: (pick, way) => (way === "kind" ? w("Type", "类型") : way === "level" ? w("Urgency", "紧急程度") : way === "read" ? w("Unread", "未读") : pick === "by" ? w("Date", "时间") : w("Newest", "最新")),
+    levelWords: [() => w("Routine", "常规"), () => w("Urgent", "加急"), () => w("Very urgent", "特急")],
+    levelSaid: [() => w("Urgency: routine", "紧急程度：常规"), () => w("Urgency: urgent", "紧急程度：加急"), () => w("Urgency: very urgent", "紧急程度：特急")],
+    // The chat's own words for the control of its row, `quote.copy` and `quote.copied` on main.
+    copy: () => w("Copy", "复制"), copied: () => w("Copied", "已复制"),
+    // The chat's `quote.quote`, and `quote.card` by `named`.
+    quote: () => w("Quote", "引用"),
+    // A card not yet opened, and the two groups of the fourth way.
+    // Who moved a card and where: the sheet's lines (designer 1640 c5, signed 2026-12-07), Claude's "Added by {name}" (「由 {name} 添加」).
+    move: () => w("Move to organisation board", "移到组织看板"), moved: () => w("Moved to organisation board", "已移到组织看板"),
+    added: (name) => w(`Added by ${name}`, /^[\u4e00-\u9fff]/.test(name) ? `由${name}添加` : `由 ${name} 添加`),
+    unread: () => w("Unread", "未读"), unreadName: (title) => w(`${title}, unread`, `${title}，未读`), reads: { new: () => w("Unread", "未读"), seen: () => w("Read", "已读") },
+  };
+  // Who looks and who shares the board, as the board says (`cxBoard.context`): a person's mark shows on the organisation's board only.
+  const onOrg = () => board.context?.board === "organization";
+  const personOf = (id) => (board.context?.people ?? []).find((one) => one.person === id);
+  /** A person as the board names them: their name, or their letter where the board gives none. */
+  const personName = (one) => one.name ?? one.letter;
+  function who(id, words = personName) {
+    const one = typeof id === "string" ? personOf(id) : undefined;
+    if (!onOrg() || one === undefined) return undefined;
+    return h("span", { class: "t-who", role: "img", title: words(one), "aria-label": words(one) }, one.letter);
+  }
+  /** Who answered, as a done card names them: 你 on one's own board and for the looker's own answer; on the organisation's board another
+   *  member by their name, and no one where the board does not name them (one who left, or the people not read yet). */
+  const yours = (c) => (!onOrg() || (c.by !== undefined && c.by === board.context?.person) ? W.you() : personOf(c.by) && personName(personOf(c.by)));
+  const answerLine = (c) => { const who = yours(c); return who === undefined ? c.answer : `${who}${w(": ", "：")}${c.answer}`; };
+  /** What of the board's word on who looks a card's drawing turns on, so a card is built again when it changes. */
+  const whoKey = () => JSON.stringify([board.context?.board, board.context?.organization?.letter, board.context?.people, typeof board.command]);
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const two = (n) => String(n).padStart(2, "0");
+  const day = (at) => { const d = new Date(at); return zh() ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+  const clock = (at) => { const d = new Date(at); return zh() ? `${day(at)} ${two(d.getHours())}:${two(d.getMinutes())}` : `${day(at)}, ${two(d.getHours())}:${two(d.getMinutes())}`; };
+
+  // ---- A card, read from its file ----
+  const ASKING = new Set(["proposal", "choice", "input"]);
+  const DONE = new Set(["read", "answered", "dismissed", "unanswered"]);
+  /** A front-matter value: a JSON-quoted string as written, a single-quoted one, or the bare text. */
+  function value(raw) {
+    const text = raw.trim();
+    if (text.startsWith('"')) { try { const one = JSON.parse(text); if (typeof one === "string") return one; } catch { /* the bare text */ } }
+    if (text.length > 1 && text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replace(/''/g, "'");
+    return text;
+  }
+  /** A file's front matter, its lines and keys, and the words after it; none where it opens with none. */
+  function front(text) {
+    const found = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+    if (found === null) return { lines: undefined, keys: new Map(), body: text.replace(/^﻿/, "") };
+    const lines = found[1].split(/\r?\n/);
+    const keys = new Map();
+    for (const line of lines) { const one = /^([A-Za-z][\w-]*):(.*)$/s.exec(line); if (one !== null) keys.set(one[1], value(one[2])); }
+    return { lines, keys, body: text.slice(found[0].length) };
+  }
+  const json = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
+  /** The questions a card asks, in the platform's form; none where its front matter holds no form whole, and the card has a field. */
+  function formOf(form) {
+    if (form?.form === "comchatx.confirm/1") return typeof form.title === "string" && form.title.trim() !== "" ? form : undefined;
+    if (form?.form !== "comchatx.options/1" || !Array.isArray(form.questions) || form.questions.length === 0) return undefined;
+    const whole = form.questions.every((one) => typeof one?.words === "string" && Array.isArray(one.options) && one.options.length > 0 && one.options.every((option) => typeof option?.name === "string"));
+    return whole ? form : undefined;
+  }
+  /** A saved answer, taken only in the shape of the card's own form, as the platform reads one: else the card has none. */
+  function answersOf(value, form) {
+    if (form === undefined || value?.form !== form.form) return undefined;
+    if (form.form === "comchatx.confirm/1") return typeof value.confirmed === "boolean" ? value : undefined;
+    const one = (a) => a === null || (typeof a === "object" && Array.isArray(a.chosen) && a.chosen.every((name) => typeof name === "string") && (a.own === undefined || typeof a.own === "string"));
+    return Array.isArray(value.answers) && value.answers.length === form.questions.length && value.answers.every(one) ? value : undefined;
+  }
+  function readCard(file, modified, text) {
+    const { keys, body } = front(text);
+    const heading = /^[ \t]*#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(body);
+    // The title as the file has it, which goes with the card's words (copied, quoted, compared), and as it is drawn: a name, with no colon at its end.
+    const titled = (keys.get("title") || (heading ? heading[1] : "") || file.split("/").pop().replace(/\.md$/i, "")).replace(/\s+/g, " ").trim();
+    const title = titled.replace(/\s*[:：]$/, "") || titled;
+    const rest = keys.get("title") || heading === null ? body : body.slice(0, heading.index) + body.slice(heading.index + heading[0].length);
+    const words = rest.split(/\r?\n[ \t]*\r?\n/).map((one) => one.replace(/\s+/g, " ").trim()).filter((one) => one !== "");
+    const done = DONE.has(keys.get("done")) ? keys.get("done") : undefined;
+    const at = Date.parse(keys.get("doneAt") ?? "");
+    const written = Date.parse(keys.get("written") ?? "");
+    const asking = json(keys.get("questions") ?? ""), form = formOf(asking);
+    const answers = json(keys.get("answers") ?? "");
+    // A card a tool of cx's asked with names its asking: the words under its head are the ones cx ended that turn with, and stand under the question.
+    const lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
+    // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
+    const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
+    const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
+    // What was sent, where it is not what the chat shows (a quote, a file, a page's words): 重试 sends it again as it went.
+    const sent = (() => { const one = json(keys.get("sent") ?? ""); return Array.isArray(one) && one.length > 0 && one.every((q) => typeof q === "string") ? one : asked; })();
+    const named = json(keys.get("about") ?? ""), about = typeof named?.tab === "string" && typeof named.card === "string" ? { tab: named.tab, card: named.card } : undefined;
+    return {
+      file, modified, at: Number.isFinite(written) ? written : modified, text, title, titled, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
+      // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
+      asked, sent, about, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
+      asks: form !== undefined || lent || keys.get("asks") === "true" || ASKING.has(keys.get("kind")), lent, spelt, closing,
+      level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
+      done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
+      from: keys.get("from") ?? "", // The package that wrote the card; none is cx with no plugin behind it
+      did: keys.get("did") ?? "",
+    };
+  }
+  /**
+   * The file as the page writes it, with the card's own time in its head: the time cx wrote it, which the file's own time stops being
+   * once the page writes the file. A head that holds it keeps it.
+   */
+  function stamped(text, at) {
+    const { lines, keys, body } = front(text);
+    return keys.has("written") ? text : `---\n${[...(lines ?? []), `written: ${new Date(at).toISOString()}`].join("\n")}\n---\n${body}`;
+  }
+  /** The file with its marks set, and who set them where the board says who looks, every other line and byte as it was; `undefined` takes them out. */
+  function marked(text, mark) {
+    const { lines, body } = front(text);
+    const kept = (lines ?? []).filter((line) => !/^(done|doneAt|answer|answers|by):/.test(line));
+    const added = mark === undefined ? [] : [`done: ${mark.done}`, `doneAt: ${new Date(mark.at).toISOString()}`, ...(mark.answer === undefined ? [] : [`answer: ${JSON.stringify(mark.answer)}`]), ...(mark.answers === undefined ? [] : [`answers: ${JSON.stringify(JSON.stringify(mark.answers))}`]), ...(typeof board.context?.person === "string" ? [`by: ${JSON.stringify(board.context.person)}`] : [])];
+    const all = [...kept, ...added];
+    return all.length === 0 ? body : `---\n${all.join("\n")}\n---\n${body}`;
+  }
+
+  /** The file with its `level` set by the seller's hand, every other line and byte as it was. */
+  function leveled(text, level) {
+    const { lines, body } = front(text);
+    const kept = (lines ?? []).filter((line) => !/^level:/.test(line));
+    return `---\n${[...kept, `level: ${level}`].join("\n")}\n---\n${body}`;
+  }
+  const GOING_MS = 330;
+
+  // ---- What the seller does ----
+  /** The file as it is now, its marks set: what cx wrote to it since it was drawn stays. */
+  async function mark(c, how, answer, answers) {
+    const now = await board.read(c.file);
+    // A card another hand answered, finished or dismissed first stands as that hand left it: the first mark holds, and this one writes nothing.
+    if (readCard(c.file, c.modified, now).done !== undefined) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return false; }
+    // An answer is written only onto the questions it answers: a file whose questions are others by now stands as the disk has it.
+    if (answers !== undefined && JSON.stringify(readCard(c.file, c.modified, now).form) !== JSON.stringify(c.form)) { S.cards.set(c.file, readCard(c.file, c.modified, now)); return false; }
+    const text = stamped(marked(now, { done: how, at: Date.now(), answer, answers }), c.at);
+    const wrote = await board.write(c.file, text);
+    mine.add(c.file);
+    own.set(c.file, wrote.modified);
+    // A card done needs no opened mark; 撤销 gives it back.
+    if (seen(c)) seenDone.add(c.file);
+    S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+    return true;
+  }
+  /** The card as the press leaves it, drawn at the press: its time stays the file's, so a read before the write lands keeps it. */
+  const moved = (c, how, answer, answers) => S.cards.set(c.file, readCard(c.file, c.modified, stamped(marked(c.text, { done: how, at: Date.now(), answer, answers }), c.at)));
+  async function tick(c) {
+    if (S.busy.has(c.file)) return;
+    const at = waiting().indexOf(c);
+    S.unkept.delete(c.file);
+    under(c.file);
+    draw(); focusAfter(at + 1);
+    // The card leaves, and is said done, once its write has answered; one that was not written stays, and says so.
+    let kept = false;
+    // A mark another hand made first stands as the file has it, and nothing is said of this press.
+    try { kept = await mark(c, "read"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    over(c.file);
+    leave(c.file, kept ? W.said.read() : undefined);
+  }
+  /** A press under way: its card stays where it is, its mark off, and after a third of a second the mark holds a ring. */
+  function under(file) {
+    S.busy.add(file);
+    setTimeout(() => { if (!S.busy.has(file)) return; S.going.add(file); draw(); }, GOING_MS);
+  }
+  function over(file) { S.busy.delete(file); S.going.delete(file); }
+  /** Drawn once the press has answered; the keyboard, where it was on the card that left, goes to the one now in its place. */
+  function leave(file, said) {
+    const at = waitingAll().findIndex((c) => c.file === file), lost = document.getElementById(idOf(file))?.contains(document.activeElement);
+    draw();
+    if (said !== undefined) sayIt(thenNone(said));
+    if (lost && S.cards.get(file)?.done !== undefined) focusAfter(Math.max(0, at));
+  }
+  /**
+   * A reply is the seller's message to cx about the card: it goes as their message, naming the card, and the card is marked answered.
+   * A card that asks with options keeps what was chosen too, in the platform's form, `answers`. Answers whether the words went.
+   */
+  async function answer(c, words, answers) {
+    if (S.busy.has(c.file)) return false;
+    // A card an answer takes out comes back in its place where the answer does not go.
+    S.back.add(c.file);
+    const at = waiting().indexOf(c);
+    S.unkept.delete(c.file);
+    S.busy.add(c.file);
+    moved(c, "answered", words, answers);
+    draw();
+    /** The card stands as it was before the press, the seller's words or picks with it. */
+    const back = () => { S.cards.set(c.file, c); S.busy.delete(c.file); if (answers !== undefined && c.form !== undefined) S.asking.set(c.file, asking(c, answers, S.view === "card" && S.alone === c.file)); draw(); };
+    let said;
+    try {
+      // The card is read before the words go: one another member already answered, finished or dismissed takes no answer, and nothing is
+      // sent. The mark reads it again after the send, so what cx writes to it while the words are on their way stays.
+      const now = await board.read(c.file);
+      if (readCard(c.file, c.modified, now).done !== undefined) {
+        S.cards.set(c.file, readCard(c.file, c.modified, now)); S.fields.delete(c.file); S.asking.delete(c.file); S.busy.delete(c.file); draw();
+        return false;
+      }
+      said = await board.send(words, { card: c.file });
+    }
+    catch { S.failed.add(c.file); back(); (S.fields.get(c.file)?.querySelector("textarea") ?? document.getElementById(idOf(c.file)))?.focus(); return false; }
+    // Put in the chat's message box and not sent: the app holds the words and the keyboard there, and the card waits until the page
+    // hears they were sent from the box (`on("sent")`), with what it drafted kept for that mark.
+    if (said === "drafted") { S.drafted.set(c.file, { words, answers }); back(); return false; }
+    // The keyboard goes on to the next card only for an answer the page sent itself, and only where the page still has it.
+    if (document.hasFocus()) focusAfter(at);
+    note(c.file, undefined);
+    S.drafted.delete(c.file);
+    S.failed.delete(c.file);
+    S.fields.delete(c.file);
+    S.asking.delete(c.file);
+    sayIt(thenNone(W.said.answered()));
+    // Sent, and the mark not written: the file still says what the card said, so the card stands as it was read.
+    try { await mark(c, "answered", words, answers); } catch { S.cards.set(c.file, c); }
+    S.busy.delete(c.file);
+    draw();
+    return true;
+  }
+  /**
+   * a card's options, where they are more than its room holds: those that fit stand whole, a chosen one among them, and the row under them says
+   * how many wait. Its press opens them in place, the keyboard on the first that was hidden, and the card is as tall as they are until 收起. Measured at the
+   * card's own height each time, so a card that holds them all has no row. Three options or fewer are never folded: the card grows to hold them. The kit draws the box anew at each choice; the element round it keeps `data-all`.
+   */
+  function fit(box) {
+    const form = box.parentElement, rows = [...box.children], opened = form.dataset.all !== undefined, kept = form.querySelector(":scope > .t-rest");
+    box.dataset.fit = "1";
+    delete form.dataset.all;
+    delete form.dataset.tall;
+    for (const row of rows) row.hidden = false;
+    const room = box.offsetHeight + (kept?.offsetHeight ?? 0);
+    if (box.scrollHeight + box.offsetHeight - box.clientHeight <= room + 1) { kept?.remove(); return; }
+    if (rows.filter((row) => !row.matches(".kit-option-own")).length <= 3) { kept?.remove(); form.dataset.tall = ""; return; }
+    const key = kept ?? h("button", { type: "button", class: "t-rest" }, W.rest(rows.length));
+    if (kept === null) box.after(key);
+    const tall = new Map(rows.map((row) => [row, row.offsetHeight])), shown = new Set(rows.filter((row) => row.querySelector("input:checked") !== null));
+    let left = room - key.offsetHeight - [...shown].reduce((sum, row) => sum + tall.get(row), 0);
+    for (const row of rows) {
+      if (shown.has(row)) continue;
+      if (tall.get(row) > left && shown.size > 0) break;
+      shown.add(row);
+      left -= tall.get(row);
+    }
+    const waiting = rows.filter((row) => !shown.has(row));
+    key.textContent = opened ? W.less() : W.rest(waiting.length);
+    key.setAttribute("aria-expanded", String(opened));
+    key.onclick = () => {
+      if (opened) delete form.dataset.all; else form.dataset.all = "";
+      fit(box);
+      if (opened) key.scrollIntoView({ block: "nearest" }); else waiting[0]?.querySelector("input")?.focus({ preventScroll: true });
+    };
+    if (opened) { form.dataset.all = ""; return; }
+    for (const row of waiting) row.hidden = true;
+    if (left < 0) form.dataset.tall = "";
+  }
+
+  addEventListener("resize", () => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box); });
+  // The kit draws a card's question anew at each choice, its options box a new one: each new box is fitted as it comes.
+  new MutationObserver(() => { for (const box of page.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options:not([data-fit])")) fit(box); })
+    .observe(page, { childList: true, subtree: true });
+  /** Dismissed, a card leaves and nothing is sent. A line stands where it stood until the list is next drawn anew, and takes it back. */
+  async function dismiss(c) {
+    if (S.busy.has(c.file)) return;
+    const at = waiting().indexOf(c);
+    S.unkept.delete(c.file);
+    under(c.file);
+    draw(); focusAfter(at + 1);
+    let kept = false, told = false;
+    // An install is declined first, and the package that asked marks its card: here it only leaves. One that did not go stays, and says so.
+    S.failed.delete(c.file);
+    try { told = c.lent && await declined(c); }
+    catch { over(c.file); S.failed.add(c.file); draw(); document.getElementById(idOf(c.file))?.focus({ preventScroll: true }); return; }
+    if (told) moved(c, "dismissed"); else try { kept = await mark(c, "dismissed"); } catch { S.cards.set(c.file, c); S.unkept.add(c.file); }
+    over(c.file);
+    // 撤销 stands where the card stood, for a dismissal that was kept and that cx was not told of.
+    if (kept && !told) S.gone.set(c.file, { title: c.title, at: waiting().filter((one) => before(one, c) < 0).length });
+    leave(c.file, kept || told ? W.said.dismissed() : undefined);
+    if (kept && !told) document.querySelector(`[data-for="${CSS.escape(c.file)}"] button`)?.focus();
+  }
+
+  async function undo(file) {
+    if (S.busy.has(file)) return;
+    S.back.add(file);
+    S.unkept.delete(file);
+    const c = S.cards.get(file);
+    S.busy.add(file);
+    draw();
+    // The fresh read decides: a dismissal it still finds is taken back; any other mark stands as the file has it, and the line goes.
+    // Refused, the line and its 撤销 stay, with the failure said on it.
+    let gone = true;
+    if (c !== undefined) {
+      try {
+        const now = await board.read(file), found = readCard(file, c.modified, now);
+        if (found.done !== "dismissed") S.cards.set(file, found);
+        else {
+          const text = stamped(marked(now, undefined), c.at), wrote = await board.write(file, text);
+          mine.add(file); own.set(file, wrote.modified);
+          if (seenDone.delete(file)) { opened.set(file, wrote.modified); keepOpened(); }
+          S.cards.set(file, readCard(file, wrote.modified, text)); sayIt(W.said.back());
+        }
+      } catch { gone = false; S.unkept.add(file); S.back.delete(file); }
+    }
+    if (gone) { S.gone.delete(file); S.asking.delete(file); }
+    S.busy.delete(file);
+    draw();
+    (gone ? document.getElementById(idOf(file)) : document.querySelector(`[data-for="${CSS.escape(file)}"] button`))?.focus();
+  }
+
+
+  /** A level chosen by the seller is written into the card's file, as a press's mark is; the card moves to where its level puts it and the keyboard goes with it. */
+  async function relevel(c, level) {
+    const mark = () => document.getElementById(idOf(c.file))?.querySelector(".t-level");
+    if (S.busy.has(c.file)) return;
+    if (c.level === level) { draw(); mark()?.focus(); return; }
+    S.unkept.delete(c.file);
+    S.busy.add(c.file);
+    S.cards.set(c.file, readCard(c.file, c.modified, stamped(leveled(c.text, level), c.at)));
+    draw(); mark()?.focus(); sayIt(W.levelSaid[level - 1]());
+    try { const text = stamped(leveled(await board.read(c.file), level), c.at); const wrote = await board.write(c.file, text); carry(c.file, c.modified, wrote.modified); S.cards.set(c.file, readCard(c.file, wrote.modified, text)); }
+    catch { S.cards.set(c.file, c); S.unkept.add(c.file); /* the card is back as it was, and says so */ }
+    S.busy.delete(c.file);
+    draw();
+  }
+  /** 复制 puts the card's title and words on the clipboard and says 已复制 for a moment, to the eye and to a screen reader, as the chat's row does. */
+  const COPIED_MS = 1500;
+  /** A card's words, copied and quoted: its title, and what is written under it; where nothing is, what it asks and each option. */
+  const said = (c) => {
+    const words = c.body.trim(), asked = words !== "" || c.form?.questions === undefined ? words
+      : c.form.questions.map((one) => [one.words, ...one.options.map((option) => `- ${option.name}${option.line === undefined ? "" : `: ${option.line}`}`)].join("\n")).join("\n\n");
+    return asked === "" ? c.titled : `${c.titled}\n\n${asked}`;
+  };
+  async function copy(c) {
+    const text = said(c);
+    try { await navigator.clipboard.writeText(text); } catch { return; } // a board that does not let the page write the clipboard: no tick, nothing said
+    S.copied = c.file;
+    draw(); sayIt(W.copied());
+    document.getElementById(idOf(c.file))?.querySelector(".t-copy")?.focus({ preventScroll: true });
+    setTimeout(() => { if (S.copied === c.file) { S.copied = undefined; draw(); } }, COPIED_MS);
+  }
+  const idOf = (file) => `c-${[...new TextEncoder().encode(file)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  const markPress = (glyph, word, name, press, off, going = false) => h("button", { type: "button", class: going ? "t-mark t-going" : "t-mark", title: word, "aria-label": name, disabled: off, onclick: press }, icon(...GLYPH[glyph]));
+  const quiet = (glyph, words, press) => h("button", { type: "button", class: "t-quiet", onclick: press }, glyph && icon(...GLYPH[glyph]), h("span", {}, words));
+  /**
+   * A card's words drawn as cx's answers in the chat are, by the board's `cxBoard.markdown`; until its answer comes, and where the board
+   * has no such ask, refuses it or answers anything but text, the words stand as paragraphs. An ask the frame turns away as `busy` is asked
+   * again a second later. At most `DRAWING` are out at once, the rest asked as those end, so the frame's 32 asks out keep room for the
+   * tab's reads, the icon's count and the seller's presses.
+   */
+  /** What a closed card shows of a code block: its first line with a letter or a figure in it, and that there is more. */
+  const codeLine = (text) => {
+    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== ""), first = lines.find((line) => /[\p{L}\p{N}]/u.test(line));
+    return first === undefined ? "" : `${first.trim()}${lines.length > 1 ? " …" : ""}`;
+  };
+  function wordsOf(c, attrs, whole = false) {
+    const drawn = S.drawn.get(c.file);
+    if (drawn?.modified === c.modified && drawn.html !== null) {
+      const rules = whole ? "markdown-body" : "markdown";
+      const box = h("div", { ...attrs, class: `${attrs.class ?? ""} ${rules}`.trim() });
+      box.innerHTML = drawn.html;
+      // The space before the line stands outside its ground.
+      if (/\bt-words\b/.test(attrs.class)) for (const block of box.querySelectorAll("pre")) { const line = codeLine(block.textContent); if (line === "") block.remove(); else block.replaceWith(h("p", {}, " ", h("code", {}, line))); }
+      return box;
+    }
+    askWords(c);
+    return h("div", attrs, c.words.map((line) => h("p", { dir: "auto" }, line)));
+  }
+  function askWords(c) {
+    const drawn = S.drawn.get(c.file);
+    if (drawn?.modified !== c.modified && !S.drawing.has(c.file) && S.drawing.size < DRAWING && typeof board.markdown === "function") {
+      S.drawing.add(c.file);
+      const at = c.modified;
+      const end = () => { S.drawing.delete(c.file); draw(); };
+      board.markdown(c.body).then((html) => { S.drawn.set(c.file, { modified: at, html: typeof html === "string" ? html : null }); end(); }, (error) => {
+        if (error?.message === "busy") { setTimeout(end, 1000); return; }
+        S.drawn.set(c.file, { modified: at, html: null });
+        end();
+      });
+    }
+  }
+
+  // ---- The mark of urgency and its small card ----
+  const SVG = "http://www.w3.org/2000/svg";
+  function bars(level) {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("class", `t-bars t-l${level}`); svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("aria-hidden", "true");
+    [[1.5, 9.5, 5], [6.5, 6, 8.5], [11.5, 2.5, 12]].forEach(([x, y, height], at) => { const bar = document.createElementNS(SVG, "rect"); bar.setAttribute("x", x); bar.setAttribute("y", y); bar.setAttribute("width", 3); bar.setAttribute("height", height); bar.setAttribute("rx", 1); if (at < level) bar.setAttribute("class", "lit"); svg.append(bar); });
+    return svg;
+  }
+  let tipFor;
+  /** The small card: beside its mark, 6 px off, centred on the mark's line, inside the card and the window, where it covers the day and no control. */
+  function showTip(c, on) {
+    document.querySelector(".t-tip")?.remove();
+    tipFor = on ? c.file : undefined;
+    const box = on && document.getElementById(idOf(c.file));
+    if (!box) return;
+    const mark = box.querySelector(".t-level");
+    const tip = h("div", { class: "t-tip", "data-cx-over": "", "aria-hidden": "true" }, W.levelWords[c.level - 1]());
+    box.append(tip);
+    // The mark stands in the line under the title, which holds the level's menu; the small card is placed from where both are drawn.
+    const at = mark.getBoundingClientRect(), edge = box.getBoundingClientRect();
+    tip.style.left = `${Math.min(at.right - edge.left - box.clientLeft + 6, box.clientWidth - tip.offsetWidth - 6)}px`;
+    tip.style.top = `${at.top - edge.top - box.clientTop + at.height / 2}px`;
+    tip.style.transform = "translateY(-50%)";
+  }
+  /** The line under a card's title: its mark of urgency, then its time. The mark shows what it means as the kit's label does: under the pointer and the keyboard's focus; Escape takes it away. */
+  function meta(c, acts) {
+    const when = h("time", { class: "t-when", datetime: new Date(c.at).toISOString() }, clock(c.at));
+    // A press on the mark opens the level's menu where the mark is; ↓ opens it too, as on the two presses at the page's head.
+    const open = S.levels === c.file;
+    const mark = h("button", { type: "button", class: "t-level", "aria-label": W.levelSaid[c.level - 1](), "aria-haspopup": "menu", "aria-expanded": String(open),
+      onmouseenter: () => { if (S.levels !== c.file) showTip(c, true); }, onmouseleave: () => showTip(c, false), onfocus: () => { if (mark.matches(":focus-visible") && S.levels !== c.file) showTip(c, true); }, onblur: () => showTip(c, false),
+      onclick: () => { showTip(c, false); if (open) shutLevels(c); else openLevels(c); },
+      onkeydown: (event) => { if (event.key === "Escape") showTip(c, false); if (event.key === "ArrowDown" && !open) { event.preventDefault(); openLevels(c); } } }, bars(c.level));
+    return h("div", { class: "t-meta" }, mark, who(c.addedBy, (one) => W.added(personName(one))), when, acts, open && levelMenu(c));
+  }
+  function openLevels(c) { S.levels = c.file; showTip(c, false); draw(); document.querySelector(`#${idOf(c.file)}-levels [aria-checked="true"]`)?.focus(); }
+  function shutLevels(c) { S.levels = undefined; draw(); document.getElementById(idOf(c.file))?.querySelector(".t-level")?.focus(); }
+  /** The level's menu, drawn as the page's two presses draw theirs: the three levels, the most urgent first, the one in force ticked. */
+  function levelMenu(c) {
+    const name = W.way("in", "level");
+    const item = (k) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(c.level === k), onclick: () => { S.levels = undefined; void relevel(c, k); } },
+      h("span", { class: "t-ticked" }, c.level === k && icon(...GLYPH.tick)), bars(k), h("span", {}, W.levelWords[k - 1]()));
+    return h("div", { class: "t-menu t-levels", "data-cx-over": "", role: "menu", id: `${idOf(c.file)}-levels`, "aria-label": name,
+      onkeydown: (event) => {
+        const all = [...event.currentTarget.querySelectorAll("button")], at = all.indexOf(document.activeElement);
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); shutLevels(c); }
+        else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); all[(at + (event.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
+        else if (event.key === "Tab") { S.levels = undefined; setTimeout(draw, 0); }
+      } }, h("div", { role: "group", "aria-label": name }, [3, 2, 1].map(item)));
+  }
+  /** 复制, drawn as the chat's row draws it: its mark, and for a moment after the press a tick and 已复制. */
+  function copyMark(c) {
+    const done = S.copied === c.file;
+    return h("button", { type: "button", class: "t-mark t-copy", title: done ? W.copied() : W.copy(), "aria-label": done ? W.copied() : named(W.copy(), c.title), onclick: () => void copy(c) }, icon(...GLYPH[done ? "tick" : "copy"]));
+  }
+  /** 引用, the chat's quote of a message: the whole card goes over the message box, and the chat writes where it came from. A board
+   *  window of its own has no message box, so the press is not drawn there. */
+  const quotes = () => board.context?.quote === true;
+  function quoteMark(c) {
+    if (!quotes()) return undefined;
+    const text = said(c);
+    return h("button", { type: "button", class: "t-mark t-quote", title: W.quote(), "aria-label": named(W.quote(), c.title),
+      onclick: () => void board.quote({ text, card: c.file, title: c.title, whole: true }).catch(() => {}) }, icon(...GLYPH.quote));
+  }
+  /** The acts at a card's corner: 引用 and 复制, then the card's own ✓ where it tells (a card that asks has its × at the corner after its box). */
+  /** The move key, on one's own board when one is in an organisation and the board can call the package's command: the organisation's mark. */
+  const moves = () => board.context?.board === "own" && typeof board.context?.organization?.letter === "string" && typeof board.command === "function";
+  function moveMark(c) {
+    if (!moves() || c.lent) return undefined;
+    return h("button", { type: "button", class: "t-mark t-move", title: W.move(), "aria-label": named(W.move(), c.title), disabled: S.busy.has(c.file), onclick: () => void moveOut(c) },
+      h("span", { class: "t-org", "aria-hidden": "true" }, h("span", {}, board.context.organization.letter)));
+  }
+  /** One press: the presser's pi moves the card to the organisation's Inbox, and the keyboard goes on to the next card's move key. */
+  async function moveOut(c) {
+    if (S.busy.has(c.file)) return;
+    const at = waiting().indexOf(c);
+    S.busy.add(c.file);
+    draw();
+    // Refused, the card stays where it was with its key at rest, the keyboard on it, as a refused ✓ or dismiss leaves its card: nothing is said.
+    try { await board.command("move", c.file); } catch { S.busy.delete(c.file); draw(); document.getElementById(idOf(c.file))?.querySelector(".t-move")?.focus({ preventScroll: true }); return; }
+    S.busy.delete(c.file);
+    S.cards.delete(c.file);
+    draw(); sayIt(W.moved());
+    const next = waiting()[Math.min(at, waiting().length - 1)];
+    const to = next && document.getElementById(idOf(next.file));
+    (to?.querySelector(".t-move") ?? to ?? document.querySelector(".t-top > .t-quiet"))?.focus({ preventScroll: true });
+  }
+  const acts = (c) => h("span", { class: "t-acts" }, moveMark(c), c.ended === undefined && quoteMark(c), c.ended === undefined && copyMark(c), !c.asks && markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), S.busy.has(c.file), S.going.has(c.file)));
+  /** The card's title, the press that opens the whole card on a tab of its own, by the road a file's tab is; it opens the card, so its dot goes.
+   *  A card not opened is named as main names a tab with something not seen (「{name}，有新内容」, "{name}, new"): its title, then the state. */
+  const nameOf = (c, words = [c.title]) => h("button", { type: "button", class: "t-name", dir: "auto", "aria-label": seen(c) ? undefined : W.unreadName(c.title), onclick: () => { if (!seen(c)) stay.add(c.file); see(c); void board.open({ file: c.file }).catch(() => {}); } },
+    h("span", {}, ...words));
+
+  /** What the seller asked, a line a question, each said to a screen reader after 「你问：」. */
+  const questionsOf = (c) => c.lines.length > 0 && h("ul", { class: "t-qs" }, c.lines.map((one) => h("li", { class: "t-q", dir: "auto" }, h("span", { class: "t-hide" }, W.youAsked()), one)));
+  /** The chat's own line for how a run with no answer ended. */
+  const endedWords = (c, cls) => h("div", { class: `${cls} t-ended-words`, "data-ended": c.ended }, h("p", {}, W.ended[c.ended](c.model)));
+  /** 重试 sends what the seller asked again, as their own message, and the card goes to 已处理; the new answer is a card of its own. */
+  /** Words this page put in the message box were sent from it: the card is answered, marked with what the page drafted. */
+  async function sentFrom(c) {
+    const file = c.file, kept = S.drafted.get(file);
+    note(file, undefined);
+    S.drafted.delete(file);
+    S.busy.add(file);
+    moved(c, "answered", kept?.words, kept?.answers);
+    S.fields.delete(file);
+    S.asking.delete(file);
+    draw();
+    try { await mark(c, "answered", kept?.words, kept?.answers); } catch { S.cards.set(file, c); }
+    S.busy.delete(file);
+    draw();
+  }
+  /**
+   * One press, one message: the card is marked read first and the question sent after, so a mark refused sends nothing and a send is
+   * never made again because a mark after it failed. A send refused or put in the chat's box takes the mark back, and the card stays.
+   */
+  async function retry(c) {
+    if (S.busy.has(c.file)) return;
+    const at = waiting().indexOf(c);
+    S.busy.add(c.file);
+    S.failed.delete(c.file);
+    draw();
+    let kept = false;
+    try { kept = await mark(c, "read"); } catch { S.failed.add(c.file); }
+    // A mark another hand made first stands as the file has it, and nothing is sent.
+    let said = kept ? "" : undefined;
+    if (kept) { try { said = await board.send(c.sent.join("\n\n"), aboutOf(c)); } catch { said = undefined; } }
+    if (kept && said !== "sent") {
+      if (said === undefined) S.failed.add(c.file);
+      try {
+        const now = await board.read(c.file), text = stamped(marked(now, undefined), c.at), wrote = await board.write(c.file, text);
+        mine.add(c.file); own.set(c.file, wrote.modified);
+        if (seenDone.delete(c.file)) { opened.set(c.file, wrote.modified); keepOpened(); }
+        S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+      } catch { /* the mark stands: the card is in 已处理, as one read */ }
+    }
+    S.busy.delete(c.file);
+    draw();
+    if (said === "sent" && document.hasFocus()) focusAfter(at);
+  }
+  /** The card a run's words had answered, for a send to name again: a tab this page may name, else they go without it. */
+  const aboutOf = ({ about }) => (about?.tab === tab && (board.context?.board ?? "own") === "own" ? { card: about.card } : board.context?.reaches?.includes(about?.tab) ? about : undefined);
+  /** Whether the chat would offer its own 重试 now, as the board says (`again`); a board that says nothing offers it. */
+  const mayRetry = () => board.context?.again !== false;
+  // 重试 stands where the chat gives it: after a Stop or an error, the balance's refusals among them, not after an answer cut short or a conversation too long, and only while the chat would offer it.
+  const keysOf = (c) => ["stopped", "error", "balance", "balanceOff"].includes(c.ended) && mayRetry() && h("div", { class: "t-keys" }, h("button", { type: "button", "aria-label": W.retryIt(c.title), disabled: S.busy.has(c.file), onclick: () => void retry(c) }, W.retry()));
+
+  /** A waiting card's element, built again when its file, the language, its fold, a press on it or the drawing of its words changed. */
+  /** The place a card leaves for the platform's own install rows, one element a card for as long as the page lives: the height the platform gave it stays across a draw. */
+  const places = new Map();
+  const placeOf = (c) => places.get(c.file) ?? places.set(c.file, h("div", { class: "t-place", "data-cx-lent": c.file, "data-cx-lent-rows": "" })).get(c.file);
+  /** Whether the card's title is its one question: the whole card then says it once, its level and its time under it. */
+  const once = (c) => (c.form.form === "comchatx.confirm/1" ? c.form.title === c.title : c.form.questions.length === 1 && c.form.questions[0].words === c.title);
+  /** What was chosen on a card of one question, for the whole card, whose title is that question. */
+  const chosen = (c) => (c.answers.form === "comchatx.confirm/1" ? (c.answers.confirmed ? W.asked().yes : W.asked().no) : told(c.answers.answers[0]));
+  /**
+   * × on a card that asks for an install declines it by the platform's own road, which tells cx. False where nothing is asked on the card
+   * any more (its conversation is gone): it is then only put away, as any other card.
+   */
+  async function declined(c) {
+    if (typeof board.answer !== "function") return false;
+    try { await board.answer({ card: c.file }); return true; }
+    catch (error) { if (error?.message === "no_question") return false; throw error; }
+  }
+  function card(c) {
+    if (c.form !== undefined) {
+      if (c.closing) askWords(c);
+      let asked = S.asking.get(c.file);
+      if (asked === undefined || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
+      return keep(`card:${c.file}`, [c.modified, c.level, asked.n, c.closing && drawnOf(c), S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey()].join("|"), () => askingCard(c));
+    }
+    if (!c.lent || c.closing) askWords(c);
+    return keep(`card:${c.file}`, [c.modified, c.level, Kit.lang, S.busy.has(c.file), S.going.has(c.file), S.failed.has(c.file), S.unkept.has(c.file), drawnOf(c), S.levels === c.file, S.copied === c.file, seen(c), quotes(), whoKey(), mayRetry()].join("|"), () => cardOf(c));
+  }
+  function cardOf(c) {
+    const busy = S.busy.has(c.file), id = idOf(c.file);
+    const failed = S.failed.has(c.file);
+    // No 展开 — the card keeps its size, and the whole card is one press away on its own tab.
+    // A card whose body shows no words closed (a table, code or a picture alone, or none) draws no box for them: its title and day, as a card with no answer.
+    const bare = c.ended === undefined && !c.asks && previewOf(c.body) === "";
+    const words = c.lent ? [c.closing && wordsOf(c, { class: "t-words entry-body", dir: "auto" }), placeOf(c)] : !bare && wordsOf(c, { class: "t-words entry-body", dir: "auto" });
+    const box = c.asks && !c.lent && fieldOf(c.file), field = box && box.querySelector("textarea");
+    if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); if (failed) field.setAttribute("aria-describedby", `${id}-fail`); else field.removeAttribute("aria-describedby"); }
+    // An asking card's × comes after its answer and Send, so Tab meets them first; it is drawn at the card's corner all the same.
+    const qs = c.lines.length > 0;
+    return h("li", {}, h("article", { class: `entry t-card${c.asks ? " t-asks" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}${c.ended ? " t-ended" : ""}${bare ? " t-bare" : ""}${c.lent ? " t-lent" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+      qs && questionsOf(c),
+      h("div", { class: "t-head" },
+        h("h3", { class: "entry-title" }, nameOf(c)),
+        acts(c)),
+      meta(c),
+      c.ended === undefined ? words : endedWords(c, "t-words entry-body"),
+      keysOf(c),
+      box,
+      (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
+      c.asks && markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
+  }
+  /** What the seller chose, as words: the own answer first, then the options chosen; a question passed is 未作答. */
+  const told = (one) => (one === null || one === undefined ? W.unanswered() : [...(one.own === undefined ? [] : [one.own]), ...one.chosen].join(w(", ", "、")));
+  /** The words the answer goes to cx in: each question over its answer, a confirm's title over its yes or no, so cx reads what was agreed to. */
+  function answerWords(form, value) {
+    if (form.form === "comchatx.confirm/1") return `${form.title}\n${value.confirmed ? W.asked().yes : W.asked().no}`;
+    return form.questions.map((question, at) => `${question.words}\n${told(value.answers[at])}`).join("\n\n");
+  }
+  /**
+   * A card that asks with options: the kit's questionnaire under its title, its time and mark between, × at its corner. The element is
+   * kept for as long as the card waits in one language, so a draw of the page keeps what the seller chose. Every question skipped is
+   * the card dismissed, and nothing is sent.
+   */
+  /**
+   * The kit's questionnaire for a card; given what the seller sent and the board refused, it stands as they left it, each pick and their
+   * own words put back through its own controls, on the last question, where they pressed.
+   */
+  let askings = 0;
+  function asking(c, sent, alone = false) {
+    const under = meta(c);
+    const holder = c.closing && !alone ? h("div", { class: "t-under" }, under, wordsOf(c, { class: "t-words entry-body", dir: "auto" })) : under;
+    const element = Kit.questions({ form: c.form, words: W.asked(), under: alone && once(c) ? undefined : holder, left: sent === undefined ? leftOf(c) : undefined, leave: (what) => note(c.file, what && Object.fromEntries(c.form.questions.map((one, n) => [one.words, what[n]]).filter(([, words]) => words))), answer: (value) => {
+      const now = S.cards.get(c.file) ?? c;
+      if (value.answers !== undefined && value.answers.every((one) => one === null)) { void dismiss(now); return; }
+      void answer(now, answerWords(now.form, value), value);
+    } });
+    const press = (name) => element.querySelector(`[data-focus="${name}"]`);
+    const pick = (name) => { const input = press(name); if (input) { input.checked = true; input.dispatchEvent(new Event("change")); } };
+    (sent?.answers ?? []).forEach((one, at) => {
+      if (at > 0) press("next")?.click();
+      for (const name of one?.chosen ?? []) pick(`o${c.form.questions[at].options.findIndex((option) => option.name === name)}`);
+      if (one?.own !== undefined) { pick("other"); const own = press("own"); if (own) { own.value = one.own; own.dispatchEvent(new Event("input")); } }
+    });
+    // The question the kit draws at the top is the card's title press, its words kept: the kit draws it again at each pick and turn.
+    const titled = () => {
+      const title = element.querySelector(":scope > .entry-title");
+      if (title === null) return;
+      const name = title.querySelector(":scope > .t-name");
+      title.replaceChildren(nameOf(S.cards.get(c.file) ?? c, name === null ? [...title.childNodes] : [...name.firstChild.childNodes]));
+    };
+    // On the card's own tab the card's title is the page's heading, so the question keeps the kit's own words.
+    if (!alone) {
+      titled();
+      new MutationObserver((changes) => { if (changes.some((one) => [...one.addedNodes].some((node) => node.classList?.contains("entry-title")))) titled(); }).observe(element, { childList: true });
+    }
+    return { form: JSON.stringify(c.form), lang: Kit.lang, modified: c.modified, under, holder, element, titled: alone ? () => {} : titled, alone, n: ++askings };
+  }
+  function askingCard(c) {
+    const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file);
+    let asked = S.asking.get(c.file);
+    // One element for as long as the card's questions are the same in one language: a rewrite of its words alone keeps it, and its time.
+    if (asked === undefined || asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c));
+    else { asked.under.replaceChildren(...meta(c).childNodes); asked.modified = c.modified; }
+    if (c.closing) asked.holder.replaceChildren(asked.under, wordsOf(c, { class: "t-words entry-body", dir: "auto" }));
+    asked.titled();
+    const qs = c.lines.length > 0;
+    return h("li", {}, h("article", { class: `entry t-card t-asks t-form${c.closing ? " t-closing" : ""}${seen(c) ? "" : " t-new"}${qs ? " t-asked-on" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-busy": S.going.has(c.file) && "true", style: qs ? `--t-qn: ${c.lines.length}` : undefined },
+      qs && questionsOf(c), asked.element, moveMark(c), quoteMark(c), copyMark(c),
+      (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept()),
+      markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))));
+  }
+  /**
+   * A card's answer box is the chat's own, as the board hands every page one (`cxBoard.box`): one element for as long as the page lives,
+   * so the browser keeps its words, caret and selection across a draw. Words that did not go stay in it.
+   */
+  const fieldOf = (file) => {
+    if (S.fields.has(file)) return S.fields.get(file);
+    S.fields.set(file, board.box({ placeholder: W.reply(), send: async (words) => {
+      const c = S.cards.get(file), text = words.trim();
+      if (c === undefined || text === "") return;
+      if (!(await answer(c, text))) throw new Error("unsent");
+    } }));
+    put(file);
+    return S.fields.get(file);
+  };
+  function goneOf(file) {
+    const { title } = S.gone.get(file);
+    return h("li", { "data-for": file }, h("p", { class: "t-gone" }, h("span", { dir: "auto" }, W.gone(title)), h("button", { type: "button", class: "t-quiet", disabled: S.busy.has(file), onclick: () => void undo(file) }, h("span", {}, W.undo()))),
+      S.unkept.has(file) && h("p", { class: "t-fail", role: "alert" }, W.unkept()));
+  }
+  /** A card of 已处理: its title the press that opens it; a question said once, its answer under it; the day, what was done and the mark at its foot. */
+  /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), drawn (m). */
+  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : "m"; };
+  /** Words as they read, for comparing: no picture, a link as its words, no heading, list or quote marks, no emphasis or code marks, one space. */
+  const flat = (text) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/gm, "")
+    .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
+  /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
+  const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
+  /**
+   * The words a closed card shows of its body: of code its line, and none of a table, a rule or a picture, which wait for the open card, nor of a heading
+   * that stands right before one of those, as the card's rules hide them. Read from the body as written, so it holds before its drawing comes.
+   */
+  function previewOf(body) {
+    const lines = body.split(/\r?\n/), kept = [];
+    const under = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+    let fence, table = false, blank = true;
+    for (let at = 0; at < lines.length; at++) {
+      const line = lines[at], mark = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; else kept.push(codeLine(line)); continue; }
+      if (mark !== undefined) { fence = mark; continue; }
+      const empty = line.trim() === "";
+      if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(codeLine(line)); continue; }
+      blank = empty;
+      if (line.includes("|") && (table || /^[ \t]*\|.*\|[ \t]*$/.test(line) || (under.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-")))) { table = true; kept.push(null); continue; }
+      table = false;
+      kept.push(/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line) ? null : line.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
+    }
+    // A heading with nothing but a blank between it and a table or a rule is hidden with it.
+    const out = kept.filter((line, at) => line !== null && !(/^[ \t]*#{1,6}[ \t]/.test(line) && kept.slice(at + 1).find((one) => one === null || one.trim() !== "") === null));
+    return flat(out.join("\n"));
+  }
+  function aloneOf(c) {
+    const busy = S.busy.has(c.file), id = idOf(c.file), failed = S.failed.has(c.file), open = c.done === undefined;
+    const fail = (failed || S.unkept.has(c.file)) && h("p", { class: "t-fail", id: `${id}-fail`, role: "alert" }, failed ? W.unsent() : W.unkept());
+    if (open && c.form !== undefined) {
+      let asked = S.asking.get(c.file);
+      if (asked === undefined || !asked.alone || asked.form !== JSON.stringify(c.form) || asked.lang !== Kit.lang) S.asking.set(c.file, asked = asking(c, undefined, true));
+      else asked.under.replaceChildren(...meta(c).childNodes);
+      // The whole card: its title and its words, and its question under them.
+      return h("article", { class: `t-page t-asks t-form t-card${once(c) ? " t-once" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+        c.closing && questionsOf(c),
+        h("div", { class: "t-page-head" },
+          h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
+          markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
+        once(c) && asked.under, (!c.spelt || c.closing) && wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
+        asked.element, fail);
+    }
+    const box = open && c.asks && !c.lent && fieldOf(c.file), field = box && box.querySelector("textarea");
+    if (field) { field.disabled = busy; field.placeholder = W.reply(); field.setAttribute("aria-label", W.replyTo(c.title)); }
+    const done = !open && h("div", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), h("span", { class: "t-when" }, who(c.by), W.at(W.how[c.done](), day(c.doneAt))));
+    return h("article", { class: `t-page t-card${c.asks ? " t-asks" : ""}`, id, tabindex: "-1", "data-file": c.file, "aria-labelledby": `${id}-title` },
+      questionsOf(c),
+      h("div", { class: "t-page-head" },
+        h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
+        open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
+      open ? meta(c) : done,
+      c.lent ? [c.closing && wordsOf(c, { class: "t-page-words", dir: "auto" }, true), placeOf(c)] : c.spelt && !c.closing ? false : c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
+      open && keysOf(c),
+      !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c.answers !== undefined && once(c) ? { ...c, answer: chosen(c) } : c)),
+      !open && c.did !== "" && h("p", { class: "t-yours", dir: "auto" }, c.did),
+      box, fail,
+      !open && c.done === "dismissed" && !c.lent && h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", disabled: busy, onclick: () => void undo(c.file) }, h("span", {}, W.undo()))));
+  }
+  /** Whether a card's answer has outgrown the box's resting size, measured as it is typed and at each drawing. */
+  function long(card) { const field = card.querySelector(".cx-box textarea"); if (!field) return; field.dataset.rest ??= field.value === "" ? String(field.offsetHeight) : ""; card.classList.toggle("t-long", field.dataset.rest !== "" && field.offsetHeight > Number(field.dataset.rest) + 1); }
+  page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
+  return {
+    words: W, tip: () => tipFor,
+    GLYPH, aloneOf, placeOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
+    moved, questionsOf, quiet, readCard, sentFrom, showTip, told, w, who, whoKey, wordsOf, zh
+  };
+};
+/* card.js: end */
+  /** This part's own card: a later file of the page, an older copy among them, may set the name again. */
+  const cxInboxCard = window.cxInboxCard;
+  /**
+   * By tab, what the page's cards put in the chat's box, and what was typed on one and not sent: kept for the page, as an element drawn anew has none
+   * of it. The file of unsent words is the Inbox's own page's: loaded again, this page has none of them. And the cards being marked.
+   */
+  const DRAFTED = {}, TYPED = {}, MARKING = new Set();
+  function place(where, tab, file, whole) {
+    const outer = window.cxBoard, { h } = Kit;
+    // The board as the card asks it, each file named with the Inbox's tab. Moving a card to the organisation is the Inbox's own command.
+    const board = Object.create(outer, Object.getOwnPropertyDescriptors({
+      read: (name) => outer.read({ tab, file: name }), write: (name, text) => outer.write({ tab, file: name }, text), command: undefined,
+      send: (words, given) => outer.send(words, given === undefined ? undefined : { tab, ...given }),
+      quote: (given) => outer.quote({ ...given, tab }), open: async (given) => { if (where.dispatchEvent(new CustomEvent("cx-card-open", { bubbles: true, cancelable: true, detail: { tab, file: given.file } }))) await outer.show(tab, { file: given.file }); },
+    }));
+    const S = { cards: new Map(), view: whole ? "card" : "now", alone: whole ? file : undefined, gone: new Map(), failed: new Set(), unkept: new Set(), going: new Set(), back: new Set(), busy: new Set(), fields: new Map(), asking: new Map(), drawn: new Map(), drawing: new Set(), drafted: DRAFTED[tab] ??= new Map() };
+    const typed = TYPED[tab] ??= new Map(), put = (one) => { const words = typed.get(one), field = S.fields.get(one)?.querySelector("textarea"); if (field && typeof words === "string") { field.value = words; field.dispatchEvent(new Event("input", { bubbles: true })); } };
+    /** File → its time as the seller opened the card, by the Inbox's own pages, which alone write it. */
+    let opened = {}, openedAt;
+    const list = h("ul"), heard = h("p", { class: "t-heard", role: "status" }), kept = new Map(), waiting = () => [...S.cards.values()].filter((c) => c.done === undefined);
+    const { aloneOf, card, fit, goneOf, json, long, readCard, sentFrom } = cxInboxCard({
+      S, tab, board, page: where, draw, waiting, waitingAll: waiting, mine: new Set(), opened: new Map(), own: new Map(), seenDone: new Set(), stay: new Set(), DRAWING: 1, before: () => 0,
+      carry: () => {}, keepOpened: () => {}, see: () => {}, seen: (c) => opened[c.file] === c.modified, thenNone: (words) => words, sayIt: (words) => { heard.textContent = words; }, focusAfter: () => where.focus({ preventScroll: true }),
+      note: (one, words) => { if (words === undefined) typed.delete(one); else typed.set(one, words); }, put, leftOf: (c) => c.form.questions?.map((one) => (one.own === false ? "" : typed.get(c.file)?.[one.words] ?? "")),
+      keep: (name, key, make) => { if (kept.get(name)?.key !== key) kept.set(name, { key, el: make() }); return kept.get(name).el; },
+    });
+    function draw() {
+      // Read first: a card drawn again takes the kept answer box out of the page, and the focus goes with it.
+      const typing = where.contains(document.activeElement) ? document.activeElement : undefined;
+      const c = S.cards.get(file), state = S.gone.has(file) ? "undo" : c === undefined ? "" : c.done === undefined ? "waits" : "done";
+      const made = state === "undo" ? goneOf(file) : state !== "waits" ? undefined : whole ? h("li", {}, aloneOf(c)) : card(c);
+      if (made === undefined || list.firstChild !== made) list.replaceChildren(...(made === undefined ? [] : [made]));
+      if (typing?.isConnected && document.activeElement !== typing) typing.focus({ preventScroll: true });
+      for (const one of list.querySelectorAll(".entry.t-card.t-asks")) long(one);
+      for (const box of list.querySelectorAll(".entry.t-card.t-form > .kit-asked > .kit-options")) fit(box);
+      if (where.dataset.state !== state) { where.dataset.state = state; where.dispatchEvent(new CustomEvent("cx-card-change", { bubbles: true, detail: { tab, file, state } })); }
+    }
+    /** The card's file, read when the tab's list says it changed. One that did not come is asked for at the board's next word; a press under way ends first. */
+    async function load() {
+      if (!where.isConnected || S.busy.has(file)) return;
+      try {
+        const rows = await outer.list({ tab }), [row, marks] = [file, "inbox-opened.json"].map((name) => rows.find((one) => one.file === name)), was = S.cards.get(file);
+        if (marks !== undefined && marks.modified !== openedAt) await outer.read({ tab, file: marks.file }).then((text) => { opened = json(text) ?? {}; openedAt = marks.modified; if (was !== undefined) draw(); }, () => {});
+        if (row !== undefined && was?.modified === row.modified) return;
+        const text = row === undefined ? undefined : await outer.read({ tab, file });
+        if (S.busy.has(file) || S.cards.get(file) !== was) return;
+        if (row === undefined) S.cards.delete(file); else S.cards.set(file, readCard(file, row.modified, text));
+        if (S.cards.get(file)?.done !== undefined && !S.gone.has(file)) typed.delete(file);
+        draw();
+      } catch { /* as said */ }
+    }
+    where.tabIndex = -1;
+    where.addEventListener("input", (event) => { if (event.target.closest(".cx-box")) typed.set(file, event.target.value); });
+    where.append(list, heard);
+    outer.on("files", (given) => { if (!Array.isArray(given?.files) || given.files.some((one) => one.tab === tab && [file, "inbox-opened.json"].includes(one.file))) void load(); });
+    // Words this page put in the chat's box for the card were sent from it; the platform tells no other page. One of the card's elements marks it, also one drawn
+    // since, with the words the page kept, or with none where it kept none.
+    outer.on("sent", (given) => {
+      const c = S.cards.get(file), key = `${tab}/${file}`;
+      if (given?.tab !== tab || given.card !== file || c === undefined || c.done !== undefined || S.busy.has(file) || MARKING.has(key)) return;
+      MARKING.add(key);
+      void sentFrom(c).finally(() => MARKING.delete(key));
+    });
+    outer.on("context", () => { if (where.isConnected) draw(); });
+    void load();
+  }
+  window.customElements.define(PART, class extends window.HTMLElement {
+    connectedCallback() {
+      const tab = this.getAttribute("tab") ?? "inbox", file = this.getAttribute("file") ?? "";
+      if (this.dataset.state !== undefined || file === "" || window.cxBoard?.context?.reaches?.includes(tab) !== true) return;
+      this.dataset.state = "";
+      if (document.getElementById(PART) === null) document.head.append(Kit.h("style", { id: PART }, STYLE));
+      place(this, tab, file, this.getAttribute("as") === "whole");
+    }
+  });
+})();

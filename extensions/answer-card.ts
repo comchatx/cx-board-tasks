@@ -1,7 +1,7 @@
 import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
+import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withAsked, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
 export const TAB = "inbox";
@@ -93,12 +93,12 @@ export function cardOf(answer: string, from?: string, asked: Asked = NONE): { re
 /** What the seller asked as a title: each message's words in a line, as a card with no answer is titled. */
 const askedTitle = (asked: Asked): string => asked.shown.join(" ").replace(/\s+/g, " ").trim();
 
-/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again. */
-export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[] };
+/** What the seller asked in a settle, a message at a time: as the chat shows it, and as it was sent, which 重试 sends again, `about` the one board page all of it was sent from, with the card it answered there, `again` the one card answered among it, which 重试 names. */
+export type Asked = { readonly shown: readonly string[]; readonly sent: readonly string[]; readonly about?: { readonly tab: string; readonly card?: string }; readonly again?: Asked["about"] };
 const NONE: Asked = { shown: [], sent: [] };
-/** The card's head lines of what was asked: `sent` only where it is not what is shown. */
+/** The card's head lines of what was asked: `sent` only where it is not what is shown, `about` where one page of the board sent it all. */
 const askedHead = (asked: Asked): string =>
-  asked.shown.length === 0 ? "" : `asked: ${JSON.stringify(asked.shown)}\n${JSON.stringify(asked.sent) === JSON.stringify(asked.shown) ? "" : `sent: ${JSON.stringify(asked.sent)}\n`}`;
+  asked.shown.length === 0 ? "" : `asked: ${JSON.stringify(asked.shown)}\n${JSON.stringify(asked.sent) === JSON.stringify(asked.shown) ? "" : `sent: ${JSON.stringify(asked.sent)}\n`}${asked.about === undefined ? "" : `about: ${JSON.stringify(asked.about)}\n`}`;
 
 /** How a run ended with no answer, as the chat says it; the Inbox draws the chat's own line for it in the reader's language. */
 export type Ended = "stopped" | "error" | "cut" | "tooLong" | "balance" | "balanceOff";
@@ -112,7 +112,8 @@ export const BALANCE_REFUSALS = [
 ] as const;
 
 /** The board marker a page's send puts after its words, the host's (`fromBoard`), copied: the chat does not show it, and the board's send puts it again. */
-const BOARD_MARK = /\n*<board from="[^"\n]*"(?: card="[^"\n]*")?><\/board>\s*$/;
+const BOARD_MARK = /\n*<board from="([^"\n]*)"(?: card="([^"\n]*)")?><\/board>\s*$/;
+const unnamed = (name: string): string => name.replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
 const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
 /**
@@ -141,9 +142,12 @@ export function shownOf(sent: string): string {
  */
 export function askedOf(messages: readonly Message[], inputs: readonly string[] = []): Asked {
   const users = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
-  const said = (inputs.length === users.length ? inputs : users).map((one) => one.replace(BOARD_MARK, "").trim());
+  const whole = inputs.length === users.length ? inputs : users, said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
+  // A page is named where every message came from it. 重试 sends them as one, which names one card: with answers to two, none is named.
+  const marks = whole.map((one) => { const [, tab, card] = BOARD_MARK.exec(one) ?? []; return tab === undefined ? undefined : { tab: unnamed(tab), ...(card === undefined ? {} : { card: unnamed(card) }) }; });
+  const only = (some: typeof marks) => (some.every((one) => JSON.stringify(one) === JSON.stringify(some[0])) ? some[0] : undefined), about = only(marks), again = only(marks.filter((one) => one?.card !== undefined));
   const kept = said.map((sent) => ({ sent, shown: shownOf(sent) })).filter((one) => one.shown !== "");
-  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent) };
+  return { shown: kept.map((one) => one.shown), sent: kept.map((one) => one.sent), ...(about && { about }), ...(again && { again }) };
 }
 
 /** How a settled run ended, where it ended with no answer to leave: a Stop, a conversation too long for its model, an answer cut short or an error. */
@@ -165,7 +169,7 @@ export function endedOf(messages: readonly Message[], aborted: boolean, tooLong:
 export function endedCard(asked: Asked, ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
   const title = askedTitle(asked);
   const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
-  return { title, text: `---\n${askedHead(asked)}${how}title: ${JSON.stringify(title)}\n---\n` };
+  return { title, text: `---\n${askedHead(ended === undefined || asked.again === undefined ? asked : { ...asked, about: asked.again })}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
 
 /** A line's indent and its heading, quote and list marks, before its words. */
@@ -391,12 +395,13 @@ function wordsOnAsking(messages: readonly Message[], person: string, answer: str
   if (at < 0) return undefined;
   const on = askedOn(since[at]!)!, asking = since.slice(0, at).findLast((one) => one.role === "assistant");
   const words = [asking === undefined ? "" : wordsOf(asking), answer ?? ""].filter((one) => one !== "").join("\n\n");
-  if (words === "") return undefined;
+  if (words === "" && asked.about === undefined) return undefined;
   try {
     const held = readFileSync(on.file, "utf8"), text = withWords(held, askedHead(asked), words);
     if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
     writeWhole(on.file, text);
-    return { file: on.file, text };
+    // A question alone, with no word of cx's, only has what it came from noted: it stands as the question it was.
+    return words === "" ? undefined : { file: on.file, text };
   } catch { return undefined; /* moved or gone since */ }
 }
 
@@ -483,6 +488,9 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       const leaf = ctx.sessionManager.getLeafEntry();
       if (holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
     }
+    // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
+    const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
+    for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
     writeSources(person, TAB);
   });
 }

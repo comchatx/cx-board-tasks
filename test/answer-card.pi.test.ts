@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { answerCards, moveCommand, PERSON_FACTS } from "../extensions/answer-card.js";
+import { answerCards, askedOf, endedCard, moveCommand, PERSON_FACTS } from "../extensions/answer-card.js";
 
 type Entry = { readonly id: string; readonly type: string; readonly targetId?: string; readonly label?: string; readonly message?: { readonly role: string; readonly stopReason?: string } };
 /** The session's labels, each as the role and the end of the entry it names, and its words. */
@@ -184,6 +184,24 @@ it("on pi, a run the seller stops leaves a card of the question, saying it was s
     await running;
     await pi.waitForIdle();
     expect(cards()).toEqual(["---\nasked: [\"count the red kettles\"]\nended: \"stopped\"\ntitle: \"count the red kettles\"\n---\n"]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+const SENT = "£20\n\n<board from=\"inbox\" card=\"floor.md\"></board>";
+it("on pi, an answer sent from a card, stopped by the seller, leaves a card that holds which card it answered, as the part's test has it", async () => {
+  const pi = await session();
+  try {
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "sleep 5" })], { stopReason: "toolUse" })]);
+    const running = pi.prompt(SENT).catch(() => undefined);
+    await new Promise((settled) => setTimeout(settled, 300));
+    await pi.abort();
+    await running;
+    await pi.waitForIdle();
+    expect(cards()).toEqual([endedCard(askedOf([{ role: "user", content: [{ type: "text", text: SENT }] }]), "stopped").text]);
+    expect(cards()[0]).toContain("\nabout: {\"tab\":\"inbox\",\"card\":\"floor.md\"}\n");
     expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
   } finally {
     pi.dispose();
