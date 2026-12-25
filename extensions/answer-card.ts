@@ -480,9 +480,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, answer, asked) : undefined;
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
     if (answer === undefined && onAsking === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
-    // Words that only say where a question cx wrote itself is leave no second card; any more are an answer, and have theirs.
-    const points = answer !== undefined && onAsking === undefined && [...cardsIn([person])].some((file) => began?.has(file) === false && toolsWrote(messages, ctx.cwd).named.has(file) && answer.split(/\n{2,}/).every((one) => one.includes(basename(file))) && withAsked(readFileSync(file, "utf8"), "") !== undefined);
-    if (answer !== undefined && !points) {
+    if (answer !== undefined) {
       const left = (): { readonly file: string; readonly text: string } => { const card = cardOf(answer, from, asked); return { file: writeCard(person, card, now()), text: card.text }; };
       const { file, text } = onAsking ?? left();
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole.
