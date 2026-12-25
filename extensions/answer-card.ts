@@ -56,12 +56,15 @@ export function emptyAnswer(messages: readonly Message[]): boolean {
   return last?.stopReason === "stop" && parts(last).filter((one) => one.type === "text").every((one) => (one.text ?? "").trim() === "");
 }
 
+/** A comment or a known HTML tag in small letters, or code whole, whose tags are words; other words in angle brackets are the answer's own. */
+const TAG = /(`+[^`]*`+)|<!--.*?-->|<\/?(?:p|br|hr|div|span|b|strong|i|em|u|sub|sup|ul|ol|li|h[1-6]|a|img|center|font|details|summary|table|thead|tbody|tr|th|td)(?:\s[^<>]*)?\/?>/g;
 /**
  * A line's words as the Inbox draws a title, as plain text: its leading heading, quote and list marks, its emphasis and code marks
- * and a link's address dropped, a link kept as its words; a line of marks alone is empty.
+ * and a link's address dropped, a link kept as its words, and the HTML tags and comments outside code marks; a line of marks alone is empty.
  */
 export function plain(line: string): string {
   const words = line
+    .replace(TAG, (tag: string, code?: string) => code ?? (tag.startsWith("<br") ? " " : ""))
     .replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\*\*|__|~~|`/g, "")
