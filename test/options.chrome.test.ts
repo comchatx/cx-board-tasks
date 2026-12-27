@@ -11,14 +11,14 @@ const KIT = join(ROOT, "node_modules", "@comchatx", "cx-board", "kit");
 const THEME = JSON.parse(readFileSync(join(import.meta.dirname, "theme.json"), "utf8")) as Record<"light" | "dark", Record<string, string>>;
 const NAMES = ["Yiwu A, 7 days", "Ningbo B, 10 days", "Shenzhen C, 12 days", "Xiamen D, 14 days", "Qingdao E, 21 days"];
 /** A card that asks one question with `n` options. */
-const card = (n: number, lines = false): string => `---\ntitle: Pick a supplier\nlevel: 2\nquestions: ${JSON.stringify(JSON.stringify({ form: "comchatx.options/1", questions: [{ words: "Which supplier?", options: NAMES.slice(0, n).map((name) => ({ name, ...(lines ? { line: "Seven days by sea, then two by road; the price holds until the end of the month" } : {}) })) }] }))}\n---\nWho ships it?\n`;
+const card = (n: number, lines = false, asked = false): string => `---\ntitle: Pick a supplier\nlevel: 2\n${asked ? `asked: ${JSON.stringify(JSON.stringify(["蓝色水壶快卖完了，帮我补货"]))}\n` : ""}questions: ${JSON.stringify(JSON.stringify({ form: "comchatx.options/1", questions: [{ words: "Which supplier?", options: NAMES.slice(0, n).map((name) => ({ name, ...(lines ? { line: "Seven days by sea, then two by road; the price holds until the end of the month" } : {}) })) }] }))}\n---\nWho ships it?\n`;
 
 /** The page as the board hands it: the theme's values, a bridge over one card file, then the kit. */
-function page(n: number, locale: string, theme: "light" | "dark", lines: boolean): string {
+function page(n: number, locale: string, theme: "light" | "dark", lines: boolean, asked: boolean): string {
   const values = Object.entries(THEME[theme]).map(([name, value]) => `${name}: ${value};`).join(" ");
   const bridge = `<script>
 (() => {
-  const files = new Map([["q.md", ${JSON.stringify(card(n, lines))}]]);
+  const files = new Map([["q.md", ${JSON.stringify(card(n, lines, asked))}]]);
   window.cxBoard = {
     context: { theme: ${JSON.stringify(theme)}, locale: ${JSON.stringify(locale)}, width: 384, quote: false },
     on: () => {},
@@ -38,7 +38,7 @@ let address = "";
 beforeAll(async () => {
   server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://options.invalid");
-    const body = page(Number(url.searchParams.get("n") ?? "2"), url.searchParams.get("lang") ?? "en", url.searchParams.get("theme") === "dark" ? "dark" : "light", url.searchParams.has("lines"));
+    const body = page(Number(url.searchParams.get("n") ?? "2"), url.searchParams.get("lang") ?? "en", url.searchParams.get("theme") === "dark" ? "dark" : "light", url.searchParams.has("lines"), url.searchParams.has("asked"));
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(body);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -105,3 +105,19 @@ for (const width of [384, 390, 769]) {
     } finally { await browser.close(); }
   }, 60_000);
 }
+
+it.skipIf(at === undefined)("keeps the dot and the keys on the title's line under the line of what the seller asked, as on a card without it", async () => {
+  const browser = await chrome(at!, 384, 1200);
+  /** From the title's top to the top of the dot and of each key, and from the asked line's foot to the title. */
+  const corner = `(() => {
+    const card = document.querySelector(".t-card"), top = (one) => one.getBoundingClientRect().top, title = top(card.querySelector(".kit-asked > .entry-title")), line = card.querySelector(".t-qs"), dot = getComputedStyle(card, "::before");
+    return { corner: [top(card) + card.clientTop + parseFloat(dot.top) + (parseFloat(dot.translate.split(" ")[1]) || 0), ...[...card.querySelectorAll(":scope > .t-mark")].map(top)].map((at) => Math.round((at - title) * 10) / 10), gap: line === null ? null : Math.round((title - line.getBoundingClientRect().bottom) * 10) / 10 };
+  })()`;
+  const seen = async (query: string): Promise<{ readonly corner: readonly number[]; readonly gap: number | null }> => { await browser.open(`${address}?n=2&lang=zh${query}`); await pause(800); return browser.evaluate(corner); };
+  try {
+    const without = await seen(""), under = await seen("&asked");
+    expect(without.corner.length).toBeGreaterThan(1);
+    expect(without.gap).toBeNull();
+    expect(under).toEqual({ corner: without.corner, gap: 6 });
+  } finally { await browser.close(); }
+}, 60_000);

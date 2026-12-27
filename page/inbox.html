@@ -170,7 +170,7 @@
   .t-q::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--edge); }
   .t-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .entry.t-card .t-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .entry.t-card > .t-qs + .t-head { margin-top: var(--space-3); }
+  .entry.t-card > .t-qs + :is(.t-head, .kit-asked) { margin-top: var(--space-3); }
   .entry.t-card.t-asked-on { --t-qh: calc(var(--t-qn) * var(--size-small) * var(--leading-small) + (var(--t-qn) - 1) * var(--space-1) + var(--space-3)); max-height: calc(var(--t-rest) + 3 * var(--t-line) + var(--t-qh)); }
   .entry.t-card.t-asks.t-asked-on { max-height: none; height: calc(var(--t-rest) + 2 * var(--t-line) + var(--space-5) + var(--t-box) + var(--t-qh)); }
   /* A card with no answer: what the seller asked is its title, the chat's own line for how the run ended its words, and 重试 at its foot
