@@ -354,7 +354,7 @@ const questionCards = (heard: (string | undefined)[]) => (pi: ExtensionAPI): voi
   });
 };
 const AT = Date.UTC(2026, 11, 28, 1, 2, 3);
-async function asking(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], words = "I asked you.", inbox = true): Promise<{ readonly heard: readonly (string | undefined)[]; readonly labels: readonly unknown[] }> {
+async function asking(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], words = "I asked you.", inbox = true, said = "Which box?"): Promise<{ readonly heard: readonly (string | undefined)[]; readonly labels: readonly unknown[] }> {
   const heard: (string | undefined)[] = [];
   const pi = await session([...(inbox ? [(api: ExtensionAPI) => { placeAskings(api, { now: () => AT }); }] : []), questionCards(heard)], ASKING);
   try {
@@ -362,7 +362,7 @@ async function asking(calls: readonly { readonly name: string; readonly args: Re
       fauxAssistantMessage(calls.map((one) => fauxToolCall(one.name, one.args as never)), { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxText(words)]),
     ]);
-    await pi.prompt("Which box?");
+    await pi.prompt(said);
     return { heard, labels: labelled(pi.sessionManager.getEntries() as readonly Entry[]) };
   } finally { pi.dispose(); }
 }
@@ -397,4 +397,23 @@ it("on pi, an ask gets no place without the Inbox, in a helper, or where no pers
   try { expect((await asking(one)).heard).toEqual([undefined]); } finally { delete process.env[CHILD]; }
   rmSync(join(cwd, "board"), { recursive: true });
   expect((await asking(one)).heard).toEqual([undefined]);
+});
+
+it("on pi, a question cx asks and closes with no words is the one card, left as it was asked", async () => {
+  const { heard, labels } = await asking([{ name: "propose", args: { title: "Ship?" } }], "");
+  expect(cards()).toHaveLength(1);
+  expect(readFileSync(heard[0]!, "utf8")).toBe('---\ntitle: "Ship?"\nasks: true\nquestions: {"form":"comchatx.options/1","ask":"'+/"ask":"([^"]+)"/.exec(cards()[0]!)![1]+'"}\n---\n');
+  expect(labels).toEqual([]);
+});
+
+it("on pi, a run that asks nothing on a card of the Inbox and ends with no words leaves the seller's question as its card, as before", async () => {
+  await asking([{ name: "propose", args: { title: "Ship?" } }], "", false);
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]).toContain("Which box?");
+});
+
+it("on pi, a silent ask from a page of the board leaves one card, with the page noted", async () => {
+  await asking([{ name: "propose", args: { title: "Ship?" } }], "", true, 'Which box?\n\n<board from="offers"></board>');
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]).toContain('about: {"tab":"offers"}');
 });

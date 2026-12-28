@@ -98,8 +98,8 @@ it("says how a file cx made opens from a card, and that a name in the title open
   expect(skill).toContain("The title is drawn as plain words, so a name there opens nothing.");
 });
 
-it("says that what cx asks is a card of the Inbox by itself and where cx's words stand, and asks no place of cx", () => {
-  expect(skill).toContain("What you ask with `ask_user_question`, `propose` or `suggest_plugins` is a card of the Inbox by itself");
-  expect(skill).toContain("stand on that card, under the question, and leave no second card");
-  expect(skill).not.toContain("`place`");
+it("says that what cx asks is a card of the Inbox by itself and where cx's words stand, and does not tell cx to name a place", () => {
+  expect(skill).toContain("A question asked with `ask_user_question`, `propose` or `suggest_plugins` goes to the Inbox by itself where it names no other `place`");
+  expect(skill).toContain("stand on its card in the Inbox, under the question, and leave no second card");
+  expect(skill).not.toContain("give its `place`");
 });

@@ -391,9 +391,9 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
  * that card: what cx says about a question stands under it, and no second card is left. The words of the reply that asked stand before
- * them: where cx answers and asks in one reply, its last words alone would leave the answer out. None where neither has words, where
- * nothing was asked since the last message cx was given, as a message queued meanwhile has an answer of its own, and none where the file
- * holds another asking by now.
+ * them: where cx answers and asks in one reply, its last words alone would leave the answer out. With no words at all it is the card as it
+ * stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
+ * meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
 function wordsOnAsking(messages: readonly Message[], person: string, answer: string | undefined, asked: Asked): { readonly file: string; readonly text: string } | undefined {
   const since = messages.slice(messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1);
@@ -401,13 +401,12 @@ function wordsOnAsking(messages: readonly Message[], person: string, answer: str
   if (at < 0) return undefined;
   const on = askedOn(since[at]!)!, asking = since.slice(0, at).findLast((one) => one.role === "assistant");
   const words = [asking === undefined ? "" : wordsOf(asking), answer ?? ""].filter((one) => one !== "").join("\n\n");
-  if (words === "" && asked.about === undefined) return undefined;
   try {
-    const held = readFileSync(on.file, "utf8"), text = withWords(held, askedHead(asked), words);
+    // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
+    const held = readFileSync(on.file, "utf8"), text = words === "" && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
     if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
-    writeWhole(on.file, text);
-    // A question alone, with no word of cx's, only has what it came from noted: it stands as the question it was.
-    return words === "" ? undefined : { file: on.file, text };
+    if (text !== held) writeWhole(on.file, text);
+    return { file: on.file, text };
   } catch { return undefined; /* moved or gone since */ }
 }
 
