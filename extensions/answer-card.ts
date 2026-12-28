@@ -292,14 +292,20 @@ export const slugOf = (title: string): string => (title.toLowerCase().match(/[a-
 /** Whether a card holds its answer whole where the chat would draw it: within the board's read, and no picture the card has no way to hold. */
 const holdsWhole = (text: string, last: Message): boolean => Buffer.byteLength(text) <= BOARD_READ_MAX && parts(last).every((one) => one.type !== "image");
 
+/** A name for a new card in the folder, by its time and title, that no card there holds and none of `given` is. */
+function freeName(dir: string, title: string, at: number, given: ReadonlySet<string> = new Set()): string {
+  mkdirSync(dir, { recursive: true });
+  const base = `${stamp(at)}-${slugOf(title)}`;
+  const taken = new Set([...readdirSync(dir), ...given]);
+  let name = `${base}.md`;
+  for (let n = 2; taken.has(name); n++) name = `${base}-${n}.md`;
+  return name;
+}
+
 /** Writes the card under the person's Inbox, by a name no other card holds, whole or not at all. */
 export function writeCard(person: string, card: { readonly title: string; readonly text: string }, at: number): string {
   const dir = join(person, TAB);
-  mkdirSync(dir, { recursive: true });
-  const base = `${stamp(at)}-${slugOf(card.title)}`;
-  const taken = new Set(readdirSync(dir));
-  let name = `${base}.md`;
-  for (let n = 2; taken.has(name); n++) name = `${base}-${n}.md`;
+  const name = freeName(dir, card.title, at);
   const file = join(dir, name);
   const part = join(dir, `.${name}.${process.pid}.part`);
   writeFileSync(part, card.text);
@@ -495,6 +501,27 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   });
 }
 
+/** The tools that ask the seller on a card and take its `place`, cx-ask-user-question's. */
+export const ASKING: readonly string[] = ["ask_user_question", "propose", "suggest_plugins"];
+
+/**
+ * Where cx asks the seller without a `place`, the card's place is a new file of the person's Inbox; a `place` cx gives stays. pi prepares
+ * all the calls of one reply before any writes its card, so a name given to one is kept from the next.
+ */
+export function placeAskings(pi: ExtensionAPI, options: { readonly now?: () => number } = {}): void {
+  if (process.env[CHILD] === "1") return;
+  const given = new Set<string>();
+  pi.on("tool_call", (event, ctx) => {
+    if (!ASKING.includes(event.toolName)) return;
+    const input = event.input as { place?: unknown; title?: string; questions?: readonly { readonly question: string }[] };
+    const person = input.place === undefined ? personDir(ctx.cwd) : undefined;
+    if (person === undefined) return;
+    const dir = join(person, TAB), name = freeName(dir, input.title ?? input.questions?.[0]?.question ?? "", (options.now ?? Date.now)(), given);
+    given.add(name);
+    input.place = { file: join(dir, name) };
+  });
+}
+
 /** At each session start the file of sources on the person's board, and the organisation's, is brought up to the cards each holds. */
 export function sourcesAtStart(pi: ExtensionAPI): void {
   if (process.env[CHILD] === "1") return;
@@ -505,6 +532,7 @@ export function sourcesAtStart(pi: ExtensionAPI): void {
 
 export default function (pi: ExtensionAPI): void {
   answerCards(pi);
+  placeAskings(pi);
   sourcesAtStart(pi);
   moveCommand(pi);
 }

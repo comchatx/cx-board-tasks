@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { answerCards, askedOf, endedCard, moveCommand, PERSON_FACTS } from "../extensions/answer-card.js";
+import { answerCards, askedOf, ASKING, CHILD, endedCard, moveCommand, PERSON_FACTS, placeAskings } from "../extensions/answer-card.js";
 
 type Entry = { readonly id: string; readonly type: string; readonly targetId?: string; readonly label?: string; readonly message?: { readonly role: string; readonly stopReason?: string } };
 /** The session's labels, each as the role and the end of the entry it names, and its words. */
@@ -37,14 +37,14 @@ const asker = (pi: ExtensionAPI): void => pi.registerTool({
     return { content: [{ type: "text", text: "Asked." }], details: { ask: "a1", file } };
   },
 });
-async function session() {
+async function session(more: readonly ((pi: ExtensionAPI) => void)[] = [], tools: readonly string[] = []) {
   const agentDir = join(cwd, ".agent");
-  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); asker(pi); }] } as never);
+  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); asker(pi); }, ...more] } as never);
   await resourceLoader.reload();
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
   await modelRuntime.setRuntimeApiKey(faux.getModel().provider, "stand-in");
-  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "read", "edit", "write", "ask"], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
+  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "read", "edit", "write", "ask", ...tools], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
   return session;
 }
 const cards = (): readonly string[] => { try { return readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")).sort(); } catch { return []; } };
@@ -337,4 +337,64 @@ it("on pi, a file that holds another asking by the time cx speaks keeps its word
   } finally {
     pi.dispose();
   }
+});
+
+/** Question Cards' three tools by their names, as they take a `place`; an ask with none is asked in the chat. `heard` keeps the places given. */
+const questionCards = (heard: (string | undefined)[]) => (pi: ExtensionAPI): void => {
+  for (const name of ASKING) pi.registerTool({
+    name, label: name, description: "Asks", parameters: { type: "object", properties: { title: { type: "string" }, questions: { type: "array" }, place: { type: "object" } } } as never,
+    async execute(call, params): Promise<{ content: { type: "text"; text: string }[]; details: { ask: string; file?: string } }> {
+      const { place, title, questions } = params as { place?: { file: string }; title?: string; questions?: { question: string }[] };
+      heard.push(place?.file);
+      if (place === undefined) return { content: [{ type: "text", text: "Asked in the chat." }], details: { ask: call } };
+      mkdirSync(join(place.file, ".."), { recursive: true });
+      writeFileSync(place.file, `---\ntitle: ${JSON.stringify(title ?? questions![0]!.question)}\nasks: true\nquestions: {"form":"comchatx.options/1","ask":${JSON.stringify(call)}}\n---\n`);
+      return { content: [{ type: "text", text: `The card is at ${place.file}.` }], details: { ask: call, file: place.file } };
+    },
+  });
+};
+const AT = Date.UTC(2026, 11, 28, 1, 2, 3);
+async function asking(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], words = "I asked you.", inbox = true): Promise<{ readonly heard: readonly (string | undefined)[]; readonly labels: readonly unknown[] }> {
+  const heard: (string | undefined)[] = [];
+  const pi = await session([...(inbox ? [(api: ExtensionAPI) => { placeAskings(api, { now: () => AT }); }] : []), questionCards(heard)], ASKING);
+  try {
+    faux.setResponses([
+      fauxAssistantMessage(calls.map((one) => fauxToolCall(one.name, one.args as never)), { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxText(words)]),
+    ]);
+    await pi.prompt("Which box?");
+    return { heard, labels: labelled(pi.sessionManager.getEntries() as readonly Entry[]) };
+  } finally { pi.dispose(); }
+}
+
+it.each([
+  ["ask_user_question", { questions: [{ question: "Which box ships it?" }] }, "20261228-010203-which-box-ships-it.md"],
+  ["propose", { title: "Order 40 more?" }, "20261228-010203-order-40-more.md"],
+  ["suggest_plugins", { title: "装一个插件" }, "20261228-010203-answer.md"],
+])("on pi, what cx asks with %s and no place is one card of the Inbox, cx's words on it, and the answer's entry names it", async (name, args, file) => {
+  const { heard, labels } = await asking([{ name, args }]);
+  expect(heard).toEqual([join(inbox, file)]);
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]).toContain("I asked you.");
+  expect(labels).toEqual([["assistant stop", `card:inbox/${file}`]]);
+});
+
+it("on pi, two questions asked in one reply with the same name are two cards", async () => {
+  const { heard } = await asking([{ name: "propose", args: { title: "补货吗？" } }, { name: "propose", args: { title: "涨价吗？" } }]);
+  expect(heard).toEqual([join(inbox, "20261228-010203-answer.md"), join(inbox, "20261228-010203-answer-2.md")]);
+  expect(cards().map((one) => /title: "(.*)"/.exec(one)![1]).sort()).toEqual(["涨价吗？", "补货吗？"].sort());
+});
+
+it("on pi, a place cx gives itself stays", async () => {
+  const file = join(cwd, "board", "acct-1", "offers", "one.md");
+  expect((await asking([{ name: "propose", args: { title: "Go?", place: { file } } }])).heard).toEqual([file]);
+});
+
+it("on pi, an ask gets no place without the Inbox, in a helper, or where no person's board is", async () => {
+  const one = [{ name: "propose", args: { title: "Go?" } }];
+  expect((await asking(one, "Asked.", false)).heard).toEqual([undefined]);
+  process.env[CHILD] = "1";
+  try { expect((await asking(one)).heard).toEqual([undefined]); } finally { delete process.env[CHILD]; }
+  rmSync(join(cwd, "board"), { recursive: true });
+  expect((await asking(one)).heard).toEqual([undefined]);
 });

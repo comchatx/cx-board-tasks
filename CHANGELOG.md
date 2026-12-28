@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0
+
+- What cx asks on a question card stands in the Inbox by itself, as one card with cx's words under the question. cx no longer has to say where the card goes. Plugin cards come to the Inbox with cx-ask-user-question 0.3.0; with an older one they stay in the chat.
+
 ## 0.12.0
 
 - What was typed on a card and not sent is kept in `inbox-unsent.json` in the Inbox's tab, and stands on the card again when it is next opened. The last words typed before a card's own tab is closed are kept too. An answer of your own to a question is kept with cx-board 0.9.0.
