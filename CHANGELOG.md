@@ -3,6 +3,7 @@
 ## 0.13.0
 
 - What cx asks on a question card stands in the Inbox by itself, as one card with cx's words under the question. cx no longer has to say where the card goes. Plugin cards come to the Inbox with cx-ask-user-question 0.3.0; with an older one they stay in the chat.
+- A press on a card's line in the chat brings that card also while the mouse rests on the Inbox. New cards still wait there until the mouse goes.
 
 ## 0.12.0
 
