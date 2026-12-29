@@ -607,7 +607,7 @@ window.cxInboxCard = (host) => {
     const busy = S.busy.has(c.file), id = idOf(c.file);
     const failed = S.failed.has(c.file);
     // No 展开 — the card keeps its size, and the whole card is one press away on its own tab.
-    // A card whose body shows no words closed (a table, code or a picture alone, or none) draws no box for them: its title and day, as a card with no answer.
+    // A card whose body shows no words closed (a picture alone, or none) draws no box for them: its title and day, as a card with no answer.
     const bare = c.ended === undefined && !c.asks && previewOf(c.body) === "";
     const words = c.lent ? [c.closing && wordsOf(c, { class: "t-words entry-body", dir: "auto" }), placeOf(c)] : !bare && wordsOf(c, { class: "t-words entry-body", dir: "auto" });
     const box = c.asks && !c.lent && fieldOf(c.file), field = box && box.querySelector("textarea");
@@ -714,13 +714,12 @@ window.cxInboxCard = (host) => {
   /** Whether the card's words say its title again, so the open card cuts the title at two lines and no word of it is lost. */
   const saidAgain = (c) => c.title !== "" && flat(c.body).includes(flat(c.title));
   /**
-   * The words a closed card shows of its body: of code its line, and none of a table, a rule or a picture, which wait for the open card, nor of a heading
+   * The words a closed card shows of its body: of code its line, and none of a rule or a picture, which wait for the open card, nor of a heading
    * that stands right before one of those, as the card's rules hide them. Read from the body as written, so it holds before its drawing comes.
    */
   function previewOf(body) {
     const lines = body.split(/\r?\n/), kept = [];
-    const under = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-    let fence, table = false, blank = true;
+    let fence, blank = true;
     for (let at = 0; at < lines.length; at++) {
       const line = lines[at], mark = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
       if (fence !== undefined) { if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined; else kept.push(codeLine(line)); continue; }
@@ -728,11 +727,9 @@ window.cxInboxCard = (host) => {
       const empty = line.trim() === "";
       if (/^(?: {4}|\t)/.test(line) && !empty && blank) { kept.push(codeLine(line)); continue; }
       blank = empty;
-      if (line.includes("|") && (table || /^[ \t]*\|.*\|[ \t]*$/.test(line) || (under.test(lines[at + 1] ?? "") && (lines[at + 1] ?? "").includes("-")))) { table = true; kept.push(null); continue; }
-      table = false;
       kept.push(/^[ \t]*(?:[-*_][ \t]*){3,}$/.test(line) ? null : line.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
     }
-    // A heading with nothing but a blank between it and a table or a rule is hidden with it.
+    // A heading with nothing but a blank between it and a rule is hidden with it.
     const out = kept.filter((line, at) => line !== null && !(/^[ \t]*#{1,6}[ \t]/.test(line) && kept.slice(at + 1).find((one) => one === null || one.trim() !== "") === null));
     return flat(out.join("\n"));
   }

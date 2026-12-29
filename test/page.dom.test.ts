@@ -1933,7 +1933,7 @@ it("gives a title cut at two lines its whole words as its tip, as ComChatX's His
   height.mockRestore();
 });
 
-it("draws no box under a closed card's title where its words show nothing closed: a table or a picture alone, or none", async () => {
+it("draws no box under a closed card's title where its words show nothing closed: a picture alone, or none; a table alone shows", async () => {
   const table = "| 站点 | 币种 |\n| --- | --- |\n| 美国 | 美元（USD） |";
   const asked = "列一个三行两列的表：站点和币种，美国、加拿大、英国";
   const files = {
@@ -1949,7 +1949,7 @@ it("draws no box under a closed card's title where its words show nothing closed
   await settle();
   await settle();
   const drawn = Object.keys(files).map((file) => [file, cardOf(file).classList.contains("t-bare"), cardOf(file).querySelector(":scope > .t-words") !== null]);
-  expect(drawn).toEqual([["table.md", true, false], ["bars.md", true, false], ["code.md", false, true], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
+  expect(drawn).toEqual([["table.md", false, true], ["bars.md", false, true], ["code.md", false, true], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
   // Its title and the line under it stay, as on a card with no answer.
   expect([cardOf("table.md").querySelector(".entry-title")!.textContent, cardOf("table.md").querySelector(".t-meta") !== null, cardOf("table.md").querySelectorAll(".t-q").length]).toEqual([asked, true, 0]);
 });
