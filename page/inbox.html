@@ -1902,7 +1902,10 @@ window.cxInboxCard = (host) => {
     // A card the board brings is shown whatever source is in force: another source's filter goes, so the press lands on its card.
     if (srcNow() !== c.from) S.src = undefined;
     if (c.done !== undefined) { S.view = "history"; S.find = ""; S.shown.add(file); if (agoOf(c) > 7) S.weeks.add(`${keyOf(P.by, c, c.doneAt)}:${weekOf(c)}`); } else S.view = "now";
+    // The press asks for this very card, so a list that stands still under a mouse or a finger lets it in as it does one put back (`placed`).
+    S.back.add(file);
     draw();
+    S.back.delete(file);
     const to = document.getElementById(idOf(file)), column = to?.closest(".t-heads .t-part");
     // a column's first card comes with its column's heading whole over it.
     (column?.querySelector(".t-card, .t-done") === to ? column : to)?.scrollIntoView({ block: "start" });

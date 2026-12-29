@@ -271,6 +271,29 @@ it("brings the card the board names into view once it is read, a waiting one in 
   expect(document.activeElement?.matches(".t-open[aria-expanded=true]")).toBe(true);
 });
 
+it("draws a card the board names though a resting mouse holds new cards back, in its order, in view and with the focus; the others go on waiting", async () => {
+  const made = open({ "a.md": ASK });
+  await settle();
+  const title = (file: string) => cardOf(file)?.querySelector(".entry-title")?.textContent;
+  cardOf("a.md").dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+  for (const [file, name] of [["n1.md", "Air or sea?"], ["n2.md", "Which box?"]] as const) made.add(file, `---\ntitle: ${name}\nasks: true\n---\n`);
+  made.tell("files");
+  await vi.waitFor(() => expect(made.board.read.mock.calls.map(([file]) => file)).toEqual(expect.arrayContaining(["n1.md", "n2.md"])));
+  await settle();
+  const before = [title("n1.md"), title("n2.md")];
+  const seen: string[] = [], view = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) { seen.push(this.id); });
+  made.tell("focus", "n1.md");
+  await settle();
+  expect([before, title("n1.md"), cardOf("n1.md") !== null && document.activeElement === cardOf("n1.md"), seen.length, seen[0] === cardOf("n1.md")?.id, title("n2.md")]).toEqual([[undefined, undefined], "Air or sea?", true, 1, true, undefined]);
+  view.mockRestore();
+  // It has its place by the page's order, above the one drawn before it, and keeps it once the mouse goes and the rest come.
+  const order = () => [...document.querySelectorAll<HTMLElement>("[data-file]")].map((one) => one.dataset["file"]).filter((one, at, all) => all.indexOf(one) === at);
+  const held = order();
+  document.getElementById("page")!.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+  await settle();
+  expect([held.indexOf("n1.md") < held.indexOf("a.md"), order().filter((one) => one !== "n2.md"), order().length]).toEqual([true, held, 3]);
+});
+
 it("reads again only what changed when the board's files change, and goes on reading after a read the frame turned away as busy", async () => {
   const made = open({ "a.md": TELL, "b.md": ASK });
   await settle();
