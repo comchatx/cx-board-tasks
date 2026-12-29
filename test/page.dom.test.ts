@@ -3,14 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cardFile, SAID } from "./said.js";
+import { PAGE, SCRIPT, STYLES } from "./parts.js";
 
 // The stand-in DOM lays nothing out and reads every box 0 wide: the page's root is read as a board in sight leaves it.
 beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
 
 const ROOT = process.cwd();
-const PAGE = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
 const KIT = readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.js"), "utf8");
-const SCRIPT = /<script>([\s\S]*)<\/script>/.exec(PAGE)![1]!;
 const BODY = /<body[^>]*>([\s\S]*?)<script>/.exec(PAGE)![1]!;
 
 type File = { text: string; modified: number };
@@ -1216,7 +1215,7 @@ it("keeps the page's width and the top bar as they were when a second card or a 
   await settle();
   const page = document.getElementById("page")!;
   // The page's width is its stylesheet's one rule for #page: no class it takes sizes it.
-  expect(/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!.match(/#page[.:][^{]*\{[^}]*max-width/g)).toBeNull();
+  expect(STYLES.match(/#page[.:][^{]*\{[^}]*max-width/g)).toBeNull();
   const across = async (file: string, text: string): Promise<void> => {
     const button = document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!, bar = button.parentElement, width = page.classList.contains("t-wide");
     button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -1468,7 +1467,7 @@ it("draws the whole card the board hands it on a tab of its own, titled by the c
 // the words do.
 it("keeps a card that asks with options from shrinking any part of its questionnaire but the options", async () => {
   const style = document.createElement("style");
-  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${STYLES}`;
   document.head.append(style);
   try {
     open({ "q.md": FORM(ONE).replace("title: Pick a supplier", "title: Which of these should I turn into a change proposal for the blue kettle's listing?") });
@@ -1601,7 +1600,7 @@ it("marks on the organisation's board who moved a card there and who answered, f
 
 it("stands the move key on a card that asks with options a key's width in from 引用, apart from ×, and gives the question the room of four keys", async () => {
   const style = document.createElement("style");
-  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${STYLES}`;
   document.head.append(style);
   try {
     open({ "q.md": FORM(ONE) }, "en", { context: { ...own, quote: true }, command: vi.fn(), quote: vi.fn() });

@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { chrome, chromeAt } from "./chrome.js";
+import { pageWithParts } from "./parts.js";
 
 const at = chromeAt();
 const ROOT = join(import.meta.dirname, "..");
@@ -57,7 +58,7 @@ const OUTER = `<!doctype html><html><body style="margin:0"><textarea id="box" ar
 let server: Server;
 let address = "";
 beforeAll(async () => {
-  const page = readFileSync(join(ROOT, "page", "inbox.html"), "utf8").replace('<body class="kit">', `<body class="kit">${bridge}${kit}`);
+  const page = pageWithParts().replace('<body class="kit">', `<body class="kit">${bridge}${kit}`);
   server = createServer((request, response) => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(request.url === "/page" ? page : OUTER);
   });

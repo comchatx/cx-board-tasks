@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { chrome, chromeAt } from "./chrome.js";
+import { pageWithParts } from "./parts.js";
 
 const at = chromeAt();
 const ROOT = join(import.meta.dirname, "..");
@@ -30,7 +31,7 @@ function page(n: number, locale: string, theme: "light" | "dark", lines: boolean
 </script>`;
   const head = `<script>document.documentElement.dataset.theme = ${JSON.stringify(theme)}; document.documentElement.dataset.locale = ${JSON.stringify(locale)};</script><style>:root { ${values} }</style>${bridge}`
     + `<style>${readFileSync(join(KIT, "kit.css"), "utf8")}</style><script>${readFileSync(join(KIT, "kit.js"), "utf8")}</script>`;
-  return readFileSync(join(ROOT, "page", "inbox.html"), "utf8").replace('<body class="kit">', `<body class="kit">${head}`);
+  return pageWithParts().replace('<body class="kit">', `<body class="kit">${head}`);
 }
 
 let server: Server;

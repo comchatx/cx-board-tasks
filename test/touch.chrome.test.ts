@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { chrome, chromeAt } from "./chrome.js";
+import { pageWithParts } from "./parts.js";
 
 // A press held by a finger, a pen or a mouse while a card read late would come above the card under it: the press lands on the card it
 // was put down on, with the browser's own input, not events made by a script.
@@ -34,7 +35,7 @@ const kit = `<style>${readFileSync(join(KIT, "kit.css"), "utf8")}</style><script
 let server: Server;
 let address = "";
 beforeAll(async () => {
-  const html = readFileSync(join(ROOT, "page", "inbox.html"), "utf8").replace('<body class="kit">', `<body class="kit">${BRIDGE}${kit}`);
+  const html = pageWithParts().replace('<body class="kit">', `<body class="kit">${BRIDGE}${kit}`);
   server = createServer((_, response) => { response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html); });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const where = server.address();

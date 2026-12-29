@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { chrome, chromeAt } from "./chrome.js";
+import { pageWithParts } from "./parts.js";
 
 const at = chromeAt();
 const ROOT = join(import.meta.dirname, "..");
@@ -30,7 +31,7 @@ const head = `<style>:root { --ground: rgb(${GROUND.join(", ")}); --ink: rgb(230
 let server: Server;
 let address = "";
 beforeAll(async () => {
-  const page = readFileSync(join(ROOT, "page", "inbox.html"), "utf8").replace("</head>", `${head}</head>`).replace('<body class="kit">', `<body class="kit">${bridge}`);
+  const page = pageWithParts().replace("</head>", `${head}</head>`).replace('<body class="kit">', `<body class="kit">${bridge}`);
   server = createServer((_request, response) => { response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page); });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const where = server.address();

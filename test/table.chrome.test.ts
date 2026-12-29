@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { chrome, chromeAt } from "./chrome.js";
+import { pageWithParts } from "./parts.js";
 
 const at = chromeAt();
 const ROOT = join(import.meta.dirname, "..");
@@ -37,7 +38,7 @@ const page = (): string => {
 </script>`;
   const values = Object.entries(THEME.light).map(([name, value]) => `${name}: ${value};`).join(" ");
   const head = `<style>:root { ${values} }</style><style>${readFileSync(join(KIT, "kit.css"), "utf8")}</style><script>${readFileSync(join(KIT, "kit.js"), "utf8")}</script>`;
-  return readFileSync(join(ROOT, "page", "inbox.html"), "utf8").replace("<head>", `<head>${head}`).replace('<body class="kit">', `<body class="kit">${bridge}`);
+  return pageWithParts().replace("<head>", `<head>${head}`).replace('<body class="kit">', `<body class="kit">${bridge}`);
 };
 
 let server: Server;

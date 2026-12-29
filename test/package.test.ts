@@ -5,7 +5,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DefaultResourceLoader, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it } from "vitest";
-import { filled, PAGES } from "../scripts/fill-card.mjs";
+import { CARD, PAGE } from "./parts.js";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { pi: unknown; files: unknown; comchatx: { parts: Record<string, string>; skills: Record<string, unknown>; prompts: Record<string, { zh: string }> } };
@@ -76,14 +76,17 @@ it("opens each README with its signed first paragraph", () => {
   expect(readFileSync(join(ROOT, "README.zh-CN.md"), "utf8").split("\n")[0]).toBe("cx 查到的发现、做过的修改放在看板的「收件箱」里，看过点「完成」；要你同意、选择或填写的也在这里，直接回答，cx 接着做。");
 });
 
-it("the Inbox's page and the part other pages place take page/card.js and page/card.css in whole at their marked regions, the one copy of a card", () => {
-  const read = (file: string): string => readFileSync(join(ROOT, "page", file), "utf8");
-  for (const [page, held] of Object.entries(PAGES)) for (const file of ["card.css", "card.js"]) expect(filled(read(page), file, held(file, read(file))) === read(page), `${page}, ${file}: run node scripts/fill-card.mjs`).toBe(true);
+it("hands out its card as a part, and holds no copy of it on its page: the board hands the page the part", () => {
   expect(manifest.comchatx.parts).toEqual({ "cx-board-tasks-card": "page/inbox-card.js" });
+  const long = (text: string) => text.split("\n").map((line) => line.trim()).filter((line) => line.length > 40);
+  const own = new Set(long(PAGE)), part = long(CARD);
+  expect(part.length).toBeGreaterThan(500);
+  // A few lines are written alike in both; a copy would share hundreds.
+  expect(part.filter((line) => own.has(line)).length).toBeLessThan(20);
 });
 
-it("holds in page/card.js every word the card says", () => {
-  const card = readFileSync(join(ROOT, "page", "card.js"), "utf8"), words = card.slice(card.indexOf("  const W = {"), card.indexOf("\n  };", card.indexOf("  const W = {")));
+it("holds in page/inbox-card.js every word the card says", () => {
+  const card = CARD, words = card.slice(card.indexOf("  const W = {"), card.indexOf("\n  };", card.indexOf("  const W = {")));
   const said = [...new Set([...card.matchAll(/(?<![\w$.])W\.(\w+)/g)].map((one) => one[1]!))];
   expect(said.filter((name) => !new RegExp(`(?<![\\w.])${name}:`).test(words))).toEqual([]);
 });

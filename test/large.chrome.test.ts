@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { chrome, chromeAt } from "./chrome.js";
+import { pageWithParts } from "./parts.js";
 
 const at = chromeAt();
 const ROOT = join(import.meta.dirname, "..");
@@ -42,7 +43,7 @@ const OUTER = `<!doctype html><html><head><style>.frame-page { display: block; w
 let server: Server;
 let address = "";
 beforeAll(async () => {
-  const html = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
+  const html = pageWithParts();
   // The stills may be drawn in main's look: `RIG_THEME` names a copy of main's theme.css.
   const look = process.env["RIG_THEME"] ? `<style>${readFileSync(process.env["RIG_THEME"], "utf8")}</style>` : "";
   const page = (locale: "zh" | "en") => html.replace("</head>", `${look}<style>:root { font-size: 32px; ${SCALE} }</style></head>`).replace('<body class="kit">', `<body class="kit">${bridge(locale)}${kit}`);
