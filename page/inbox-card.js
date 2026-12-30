@@ -635,15 +635,17 @@ window.cxInboxCard = (host) => {
     askWords(c);
     return h("div", attrs, c.words.map((line) => h("p", { dir: "auto" }, line)));
   }
+  // The files the board lists are the platform's to know, and it tells the page its context when they change: words that hold code, which may name one, are asked for again then, the old ones standing until the answer comes.
+  let heard = 0; board.on("context", () => { heard += 1; });
   function askWords(c) {
-    const drawn = S.drawn.get(c.file);
-    if (drawn?.modified !== c.modified && !S.drawing.has(c.file) && S.drawing.size < DRAWING && typeof board.markdown === "function") {
+    const drawn = S.drawn.get(c.file), held = drawn?.modified === c.modified ? drawn.html : undefined;
+    if ((held === undefined || (drawn.heard !== heard && held?.includes("<code"))) && !S.drawing.has(c.file) && S.drawing.size < DRAWING && typeof board.markdown === "function") {
       S.drawing.add(c.file);
-      const at = c.modified;
+      const at = c.modified, asked = heard;
       const end = () => { S.drawing.delete(c.file); draw(); };
-      board.markdown(c.body).then((html) => { S.drawn.set(c.file, { modified: at, html: typeof html === "string" ? html : null }); end(); }, (error) => {
+      board.markdown(c.body).then((html) => { S.drawn.set(c.file, { modified: at, heard: asked, html: typeof html === "string" ? html : held ?? null }); end(); }, (error) => {
         if (error?.message === "busy") { setTimeout(end, 1000); return; }
-        S.drawn.set(c.file, { modified: at, html: null });
+        S.drawn.set(c.file, { modified: at, heard: asked, html: held ?? null });
         end();
       });
     }
@@ -926,8 +928,8 @@ window.cxInboxCard = (host) => {
       S.unkept.has(file) && h("p", { class: "t-fail", role: "alert" }, W.unkept()));
   }
   /** A card of 已处理: its title the press that opens it; a question said once, its answer under it; the day, what was done and the mark at its foot. */
-  /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), drawn (m). */
-  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html === null ? "p" : "m"; };
+  /** Whether a card's words are drawn by the board yet: none asked or come (-), refused (p), or the words as drawn. */
+  const drawnOf = (c) => { const drawn = S.drawn.get(c.file); return drawn?.modified !== c.modified ? "-" : drawn.html ?? "p"; };
   /** Words as they read, for comparing: no picture, a link as its words, no heading, list or quote marks, no emphasis or code marks, one space. */
   const flat = (text) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/gm, "")
     .replace(/\*\*|__|~~|`|\*/g, "").replace(/\s+/g, " ").trim();
