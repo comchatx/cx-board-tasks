@@ -69,7 +69,7 @@ export function plain(line: string): string {
     .replace(TAG, (tag: string, code?: string) => code ?? (tag.startsWith("<br") ? " " : ""))
     .replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(`+)([^`]*)\1|\*\*|__|~~|`/g, "$2")
+    .replace(/(`+)([^`]*)\1|\*\*|~~|`/g, "$2")
     .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1$2")
     .replace(/[ \t]+#+[ \t]*$/, "")
     .replace(/\s+/g, " ")

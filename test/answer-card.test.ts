@@ -324,7 +324,7 @@ it("reads the answer from pi's own message shapes", () => {
 it("draws a title without the Markdown marks its first line carries", () => {
   expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
   expect(cardOf("- *First*, reorder from [Supplier A](https://example.com/a).").title).toBe("First, reorder from Supplier A.");
-  expect(cardOf("> 1. ~~Old~~ __new__ price").title).toBe("Old new price");
+  expect(cardOf("> 1. ~~Old~~ **new** price").title).toBe("Old new price");
   expect(cardOf("snake_case_name stays").title).toBe("snake_case_name stays");
 });
 
@@ -489,4 +489,5 @@ it("keeps the first line in the words where it holds any inline code, a file nam
   expect(titled("- `报告`")).toEqual(["报告", "- `报告`\n"]);
   expect(titled("SKU `AB__123` is **in stock**.")).toEqual(["SKU AB__123 is in stock.", "SKU `AB__123` is **in stock**.\n"]);
   expect(titled("The report is saved.")).toEqual(["The report is saved.", ""]);
+  expect(titled("SKU AB__123 is in stock.")).toEqual(["SKU AB__123 is in stock.", ""]);
 });
