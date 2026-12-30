@@ -78,9 +78,9 @@ export function plain(line: string): string {
 }
 
 /**
- * The card's file: the answer's first heading is its title, else the first sentence of its first line with words, each as plain words;
- * where a table or code comes before any line with words, what the seller asked. The words under the title are the answer as cx wrote it,
- * less the title's own words where they open it (`parted`). Its head names where it came from where `from` is given, and nothing else of the package's own.
+ * The card's file: the first line of the answer that holds words is its title, whole, as plain words; where a table or code comes before
+ * it, what the seller asked. The words under it are the answer as cx wrote it, after that line (`parted`). Its head names where it came from
+ * where `from` is given, and nothing else of the package's own.
  */
 export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
   const card = parted(answer, askedTitle(asked));
@@ -172,39 +172,6 @@ export function endedCard(asked: Asked, ended?: Ended, model?: string): { readon
   return { title, text: `---\n${askedHead(ended === undefined || asked.again === undefined ? asked : { ...asked, about: asked.again })}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
 
-/** A line's indent and its heading, quote and list marks, before its words. */
-const LEAD = /^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)*/;
-/** Where a sentence never ends: inside a link or a picture, in Markdown or as an autolink, an address, or a code span. */
-const WHOLE = /!?\[[^\]]*\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>|\bhttps?:\/\/\S+|`[^`]*`/giu;
-
-/** The marks that open a quotation in one language and close one in another, each with what opens the one it closes. */
-const CLOSES: Readonly<Record<string, string>> = { "“": "„", "‘": "‚", "«": "»", "‹": "›" };
-/** Whether the mark that ends these words opens what comes after them: a bracket, or a quotation mark with none before it to close. */
-function opensNext(words: string): boolean {
-  const mark = words.at(-1) ?? "", before = words.slice(0, -1);
-  if (mark === "\"") return before.split("\"").length % 2 === 1;
-  return /\p{Ps}/u.test(mark) || (/\p{Pi}/u.test(mark) && !(before.lastIndexOf(CLOSES[mark] ?? mark) > before.lastIndexOf(mark)));
-}
-
-/**
- * Where the first sentence of a line's words ends, by the runtime's own sentences in the words' language: past the marks that close it.
- * The runtime takes any bracket or quotation mark after the full stop into the sentence, so one that opens the next is given back.
- */
-function sentenceEnd(words: string): number {
-  const kept = [...words.matchAll(WHOLE)].map((one) => [one.index, one.index + one[0].length] as const);
-  const segments = new Intl.Segmenter(/\p{Script=Han}/u.test(words) ? "zh" : "en", { granularity: "sentence" }).segment(words);
-  for (const { index, segment } of segments) {
-    let end = index + segment.length;
-    const inside = kept.find(([from, to]) => end > from && end < to);
-    // A link's opening bracket is taken into the sentence before it, as a quotation mark that closes it: the sentence ends at the link.
-    if (inside !== undefined && /^!?\[$/.test(words.slice(inside[0], end)) && plain(words.slice(0, inside[0])) !== "") return inside[0];
-    if (inside !== undefined || plain(words.slice(0, end)) === "") continue;
-    while (opensNext(words.slice(0, end)) && plain(words.slice(0, end - 1)) !== "") end -= 1;
-    return end + (/^[*_~]*/.exec(words.slice(end))?.[0].length ?? 0);
-  }
-  return words.length;
-}
-
 /** A code fence's opening or closing line, its marks and their count. */
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
 /** A table's row: a line with a cell bar; the row under a table's head is its marks alone. */
@@ -213,14 +180,11 @@ const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t
 /** A picture, which holds no words for a title, whatever its own text. */
 const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
 /**
- * Where a sentence keeps something only the body can draw: a link, a picture, a bracket that may be a reference link, an address the board
+ * Where a line holds something only the body can draw: a link, a picture, a bracket that may be a reference link, an address the board
  * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape, a character's code, or
  * inline code with a dot or a slash in it, which may name a file: the board draws a file it lists as a press that opens it.
  */
 const DRAWN = /`[^`\n]*[./][^`\n]*`|[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
-/** A line that draws otherwise once the line of words above it is gone: a link's definition, a heading's underline, or an indent. */
-const LEANS = /^(?: {4}|\t| {0,3}(?:\[[^\]]*\]:|=+[ \t]*$|-+[ \t]*$))/;
-
 /**
  * Each line of an answer, by what it is: words, a line of a table or of code (fenced, or set in under a blank line), or none, which
  * holds no words for a title (a blank, a rule, a picture alone).
@@ -247,42 +211,17 @@ function kinds(lines: readonly string[]): ("words" | "table" | "code" | "none")[
 }
 
 /**
- * Whether the title says some words as they draw: they are the title once their strong and code marks are off, each pair closed round
- * words of its own, and code that holds no mark the title drops. Any other mark leaves them in the body.
- */
-const saysAll = (words: string, title: string): boolean =>
-  words.replace(/(?<!`)`([^`*_~]+)`(?!`)/g, "$1").replace(/\*\*(?=\S)([^*]*[^*\s])\*\*/g, "$1").replace(/\s+/g, " ").trim() === title;
-
-/**
- * The answer's title and the words under it. The first heading with words is the title, else the first sentence of the first line with
- * words; where a table or code comes before any line with words, it is what the seller asked (`asked`), and the answer stands whole under
- * it. A title taken from the start of the answer's first line is said once: the words under it begin after it, where the words it was
- * taken from hold nothing only the body can draw (`DRAWN`) and are the title's own (`saysAll`). None where no title is found.
+ * The answer's title and the words under it. The first line that holds words is the title, whole; where a table or code comes before it, the
+ * title is what the seller asked (`asked`), and the answer stands whole under it. The words under a title begin after its line, and the line
+ * stays with them where it holds what only the body can draw (`DRAWN`) or something without words stands above it. None where no line holds words.
  */
 function parted(answer: string, asked = ""): { readonly title: string; readonly words: string } | undefined {
-  const lines = answer.split(/\r?\n/);
-  const kind = kinds(lines);
-  const first = kind.findIndex((one) => one === "words" || one === "table" || one === "code");
-  if (first >= 0 && kind[first] !== "words" && asked !== "") return { title: asked, words: unblank(answer) };
-  const heading = lines.findIndex((one, at) => kind[at] === "words" && /^[ \t]*#{1,6}[ \t]+/.test(one));
-  const at = heading >= 0 ? heading : kind.indexOf("words");
+  const lines = answer.split(/\r?\n/), kind = kinds(lines), at = kind.indexOf("words");
+  const opens = kind.find((one) => one !== "none");
+  if (opens !== undefined && opens !== "words" && asked !== "") return { title: asked, words: unblank(answer) };
   if (at < 0) return undefined;
-  const line = lines[at]!;
-  // A heading's line leaves whole where it is said once, so only its heading marks are its lead.
-  const lead = heading >= 0 ? /^[ \t]*#{1,6}[ \t]+/.exec(line)![0] : LEAD.exec(line)![0];
-  const end = heading >= 0 ? line.length : lead.length + sentenceEnd(line.slice(lead.length));
-  const title = plain(line.slice(0, end));
-  const taken = line.slice(lead.length, end);
-  // Said once only from the start of the answer's first line, and only where the words taken hold all the body would draw of them.
-  if (at !== lines.findIndex((one) => one.trim() !== "") || DRAWN.test(taken) || !saysAll(taken, title)) return { title, words: unblank(answer) };
-  const after = line.slice(end).trim();
-  // What follows the title stays where it was where, set at a line's start, it would draw otherwise: a link's definition, a list, a quote, a heading, a rule, a fence, a table or a tag.
-  if (/^(?:\[[^\]]*\]:|[-*+>#=|<_]|\d+[.)](?:\s|$)|`{3}|~{3})/.test(after)) return { title, words: unblank(answer) };
-  // A line that opens with a list's or a quote's mark, or with spaces, stays whole. The mark says what the words are (a step, another's words),
-  // and set before the rest of the line, as spaces would be, it makes words the answer does not hold: the chat stands the card in the
-  // answer's place only where the card's words are the answer's own end (`holdsAnswer`, the host's).
-  if (heading < 0 && (lead !== "" || (after === "" && LEANS.test(lines[at + 1] ?? "")))) return { title, words: unblank(answer) };
-  return { title, words: unblank([...(after === "" ? [] : [after]), ...lines.slice(at + 1)].join("\n")) };
+  const line = lines[at]!, stays = DRAWN.test(line) || lines.slice(0, at).some((one) => one.trim() !== "");
+  return { title: plain(line), words: unblank(stays ? answer : lines.slice(at + 1).join("\n")) };
 }
 
 /** `YYYYMMDD-HHMMSS` in UTC, as the cx-board skill names a file's time. */

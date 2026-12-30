@@ -1860,7 +1860,7 @@ function answers(context: Record<string, unknown> = {}): Board {
 }
 const shown = (card: HTMLElement, where: string): string => card.querySelector(where)!.textContent!.replace(/\s+/g, " ").trim();
 
-it("draws an answer's card with its first sentence as the title and every word of the answer under it, closed and open", async () => {
+it("draws an answer's card with its first line as the title and every word of the answer under it, closed and open", async () => {
   const made = answers();
   await settle();
   await settle();
