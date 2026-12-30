@@ -72,8 +72,8 @@ it("leaves a one-line answer as a card of its title alone", () => {
   expect(settle([[user("thanks"), said("You're welcome.")]])).toEqual(["---\nasked: [\"thanks\"]\ntitle: \"You're welcome.\"\n---\n"]);
 });
 
-it("leaves one card for a settle of several runs, the last run's answer, with each message the seller sent in them", () => {
-  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"Second answer.\"\n---\n"]);
+it("leaves one card for a settle of several runs, each run's answer, with each message the seller sent in them", () => {
+  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"First answer.\"\n---\n\nSecond answer.\n"]);
 });
 
 it("bounds only a card's file name, by bytes, with room for its number and ending; a long word stays whole in the title", () => {
