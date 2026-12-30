@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.2
+
+- Where a helper ended, or you sent another message, just as cx was writing its answer, the card now holds that answer too, with what cx wrote after it underneath. Until now the card kept only the last reply; the first one stood in the chat alone.
+
 ## 0.14.1
 
 - On a card that asks you to choose and shows what you had asked, the dot and the keys stand on the title's line. They stood 6 px above it.

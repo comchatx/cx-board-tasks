@@ -45,11 +45,14 @@ const parts = (message: Message): readonly Part[] => (typeof message.content ===
 /** The words of one message, as written. */
 const wordsOf = (message: Message): string => unblank(parts(message).filter((one) => one.type === "text").map((one) => one.text ?? "").join(""));
 
-/** The answer a run ends with, as cx wrote it: its last reply, where that reply finished with words. */
+/** The words of each reply a run finished, in order: more than one where a helper's end, or another message of the seller's, came in while cx wrote its answer. */
+const finished = (messages: readonly Message[]): readonly string[] => messages.filter((one) => one.role === "assistant" && one.stopReason === "stop").map(wordsOf).filter((one) => one !== "");
+
+/** The answer a run ends with, as cx wrote it: its finished replies, one under the other. None where its last reply did not finish, or no reply had words. */
 export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
-  return wordsOf(last) || undefined;
+  return finished(messages).join("\n\n") || undefined;
 }
 
 /** Whether a run's last reply finished with no words. */
@@ -330,16 +333,16 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
  * that card: what cx says about a question stands under it, and no second card is left. The words of the reply that asked stand before
- * them: where cx answers and asks in one reply, its last words alone would leave the answer out. With no words at all it is the card as it
+ * them: where cx answers and asks in one reply, its last words alone would leave the answer out; and before both, what the run had finished by then. With no words at all it is the card as it
  * stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
  * meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
-function wordsOnAsking(messages: readonly Message[], person: string, answer: string | undefined, asked: Asked): { readonly file: string; readonly text: string } | undefined {
-  const since = messages.slice(messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1);
+function wordsOnAsking(messages: readonly Message[], person: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
+  const from = messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1, since = messages.slice(from);
   const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
   if (at < 0) return undefined;
   const on = askedOn(since[at]!)!, asking = since.slice(0, at).findLast((one) => one.role === "assistant");
-  const words = [asking === undefined ? "" : wordsOf(asking), answer ?? ""].filter((one) => one !== "").join("\n\n");
+  const words = [...finished(messages.slice(0, from)), asking === undefined ? "" : wordsOf(asking), ...finished(since)].filter((one) => one !== "").join("\n\n");
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
     const held = readFileSync(on.file, "utf8"), text = words === "" && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
@@ -421,16 +424,16 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       }
     }
     const answer = answerOf(messages);
-    const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, answer, asked) : undefined;
+    const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, asked) : undefined;
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
     if (answer === undefined && onAsking === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
     if (answer !== undefined) {
       const left = (): { readonly file: string; readonly text: string } => { const card = cardOf(answer, from, asked); return { file: writeCard(person, card, now()), text: card.text }; };
       const { file, text } = onAsking ?? left();
-      // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole.
+      // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
       const last = messages.findLast((one) => one.role === "assistant")!;
       const leaf = ctx.sessionManager.getLeafEntry();
-      if (holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
+      if (answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
     }
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
     const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));

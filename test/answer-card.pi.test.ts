@@ -223,7 +223,7 @@ it("on pi, the answer's card stands beside a card cx only read and beside one it
   }
 });
 
-it("on pi, a message the seller queued while cx answered settles with the first: one card, both questions, the last answer, the first unlabelled in the chat", async () => {
+it("on pi, a message the seller queued while cx answered settles with the first: one card, both questions and both answers, and neither answer gives way to it in the chat", async () => {
   const pi = await session();
   try {
     faux.setResponses([
@@ -232,8 +232,33 @@ it("on pi, a message the seller queued while cx answered settles with the first:
     ]);
     await pi.prompt("how many blue?");
     await pi.waitForIdle();
-    expect(cards()).toEqual(["---\nasked: [\"how many blue?\",\"and the red one?\"]\ntitle: \"12 red.\"\n---\n"]);
-    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[]).map(([target]) => target)).toEqual(["assistant stop"]);
+    expect(cards()).toEqual(["---\nasked: [\"how many blue?\",\"and the red one?\"]\ntitle: \"40 blue.\"\n---\n\n12 red.\n"]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a helper's end that comes in while cx answers leaves the answer on the card, with what cx says of the end under it, if anything", async () => {
+  let api!: ExtensionAPI;
+  const pi = await session([(one) => { api = one; }]);
+  const ends = () => { api.sendMessage({ customType: "subagent-notify", content: "Ads helper ended.", display: true }, { triggerTurn: true, deliverAs: "steer" }); return fauxAssistantMessage([fauxText("40 blue.")]); };
+  try {
+    const one = join(inbox, "one.md");
+    faux.setResponses([ends, fauxAssistantMessage([fauxText("The ads are read.")])]);
+    await pi.prompt("how many blue?"); await pi.waitForIdle();
+    expect(cards()).toEqual(['---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n\nThe ads are read.\n']);
+    rmSync(inbox, { recursive: true });
+    faux.setResponses([ends, fauxAssistantMessage([])]);
+    await pi.prompt("how many blue?"); await pi.waitForIdle();
+    expect(cards()).toEqual(['---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n']);
+    // The chat shows the first answer where it stands, so no card takes a later one's place.
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
+    rmSync(inbox, { recursive: true });
+    faux.setResponses([ends, fauxAssistantMessage([fauxText("The ads cost more."), fauxToolCall("ask", { file: one })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Your pick.")])]);
+    await pi.prompt("how many blue?"); await pi.waitForIdle();
+    expect(cards()).toHaveLength(1);
+    expect(readFileSync(one, "utf8")).toContain("\n\n40 blue.\n\nThe ads cost more.\n\nYour pick.");
   } finally {
     pi.dispose();
   }
@@ -320,7 +345,7 @@ it("on pi, the answer to a message queued while cx asked is a card of its own, a
     await pi.prompt("ship the lot");
     await pi.waitForIdle();
     expect(readFileSync(one, "utf8")).toBe(ASKED);
-    expect(cards()).toEqual(['---\nasked: ["ship the lot","how many red?"]\ntitle: "12 red."\n---\n', ASKED]);
+    expect(cards()).toEqual(['---\nasked: ["ship the lot","how many red?"]\ntitle: "Ship by sea."\n---\n\n12 red.\n', ASKED]);
     expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).not.toContainEqual(["assistant stop", "card:inbox/one.md"]);
   } finally {
     pi.dispose();

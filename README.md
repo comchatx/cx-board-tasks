@@ -7,3 +7,5 @@ Some things you can ask:
 - List what I handled in my Inbox last week.
 
 What you've handled stays under Done, and nothing is deleted.
+
+The Inbox is a tab on the board, so you need the Flex Board plugin to see it.
