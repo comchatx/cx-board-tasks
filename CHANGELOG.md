@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- On a card that asks you to choose and shows what you had asked, the dot and the keys stand on the title's line. They stood 6 px above it.
+
 ## 0.14.0
 
 - The card of an answer takes the answer's first line as its title, whole: a sentence, a heading or an item of a list. Until now it looked for a heading further down, or took the first sentence alone. A closed card shows two lines of it at most. Where the line holds a link, a picture or inline code, it stands in the card's words too. An answer that opens with a table or code is still titled by what was asked, and cards already written keep their title.
