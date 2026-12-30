@@ -2275,3 +2275,27 @@ it("writes its own card's words alone, so what another page cleared or wrote mea
   await left();
   expect([keptWords(made), boxOf("a.md"), boxOf("c.md")]).toEqual([{ "b.md": "from here", "c.md": "from there" }, "", "from there"]);
 });
+
+it("asks again for words that hold code when it is told its context, so a file listed since is its key and one gone is not, the old words standing until the answer and where it is refused", async () => {
+  const key = '<p>Saved: <code><button data-cx-file="new/a.md">a.md</button></code></p>', plain = "<p>Saved: <code>new/a.md</code></p>";
+  let answer = async (): Promise<string> => plain;
+  const markdown = vi.fn(async (text: string) => (text.includes("Saved") ? answer() : "<p>No name here.</p>"));
+  const made = open({ "a.md": "---\ntitle: The list\n---\n\nSaved: `new/a.md`\n", "b.md": "---\ntitle: Else\n---\n\nNo name here.\n" }, "en", { markdown });
+  const again = async (): Promise<string> => { made.tell("context", {}); await settle(); await settle(); return cardOf("a.md").querySelector(".t-words")!.innerHTML; };
+  await settle();
+  await settle();
+  const first = markdown.mock.calls.length;
+  expect(cardOf("a.md").querySelector("[data-cx-file]")).toBeNull();
+  answer = async () => key;
+  expect(await again()).toBe(key);
+  expect(markdown.mock.calls.slice(first).map(([text]) => text.trim())).toEqual(["Saved: `new/a.md`"]);
+  answer = async () => { throw new Error("unavailable"); };
+  expect(await again()).toBe(key);
+  let come: (html: string) => void = () => undefined;
+  answer = () => new Promise((done) => { come = done; });
+  expect(await again()).toBe(key);
+  come(plain);
+  await settle();
+  await settle();
+  expect(cardOf("a.md").querySelector("[data-cx-file]")).toBeNull();
+});
