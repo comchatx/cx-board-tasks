@@ -3,14 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cardFile, SAID } from "./said.js";
+import { PAGE, SCRIPT, STYLES } from "./parts.js";
 
 // The stand-in DOM lays nothing out and reads every box 0 wide: the page's root is read as a board in sight leaves it.
 beforeEach(() => { document.documentElement.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 400, bottom: 800, width: 400, height: 800, toJSON: () => ({}) }) as DOMRect; });
 
 const ROOT = process.cwd();
-const PAGE = readFileSync(join(ROOT, "page", "inbox.html"), "utf8");
 const KIT = readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.js"), "utf8");
-const SCRIPT = /<script>([\s\S]*)<\/script>/.exec(PAGE)![1]!;
 const BODY = /<body[^>]*>([\s\S]*?)<script>/.exec(PAGE)![1]!;
 
 type File = { text: string; modified: number };
@@ -1216,7 +1215,7 @@ it("keeps the page's width and the top bar as they were when a second card or a 
   await settle();
   const page = document.getElementById("page")!;
   // The page's width is its stylesheet's one rule for #page: no class it takes sizes it.
-  expect(/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!.match(/#page[.:][^{]*\{[^}]*max-width/g)).toBeNull();
+  expect(STYLES.match(/#page[.:][^{]*\{[^}]*max-width/g)).toBeNull();
   const across = async (file: string, text: string): Promise<void> => {
     const button = document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!, bar = button.parentElement, width = page.classList.contains("t-wide");
     button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -1468,7 +1467,7 @@ it("draws the whole card the board hands it on a tab of its own, titled by the c
 // the words do.
 it("keeps a card that asks with options from shrinking any part of its questionnaire but the options", async () => {
   const style = document.createElement("style");
-  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${STYLES}`;
   document.head.append(style);
   try {
     open({ "q.md": FORM(ONE).replace("title: Pick a supplier", "title: Which of these should I turn into a change proposal for the blue kettle's listing?") });
@@ -1601,7 +1600,7 @@ it("marks on the organisation's board who moved a card there and who answered, f
 
 it("stands the move key on a card that asks with options a key's width in from 引用, apart from ×, and gives the question the room of four keys", async () => {
   const style = document.createElement("style");
-  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${/<style>([\s\S]*?)<\/style>/.exec(PAGE)![1]!}`;
+  style.textContent = `${readFileSync(join(ROOT, "node_modules", "@comchatx", "cx-board", "kit", "kit.css"), "utf8")}\n${STYLES}`;
   document.head.append(style);
   try {
     open({ "q.md": FORM(ONE) }, "en", { context: { ...own, quote: true }, command: vi.fn(), quote: vi.fn() });
@@ -1861,7 +1860,7 @@ function answers(context: Record<string, unknown> = {}): Board {
 }
 const shown = (card: HTMLElement, where: string): string => card.querySelector(where)!.textContent!.replace(/\s+/g, " ").trim();
 
-it("draws an answer's card with its first sentence as the title and every word of the answer under it, closed and open", async () => {
+it("draws an answer's card with its first line as the title and every word of the answer under it, closed and open", async () => {
   const made = answers();
   await settle();
   await settle();
@@ -1933,7 +1932,7 @@ it("gives a title cut at two lines its whole words as its tip, as ComChatX's His
   height.mockRestore();
 });
 
-it("draws no box under a closed card's title where its words show nothing closed: a table or a picture alone, or none", async () => {
+it("draws no box under a closed card's title where its words show nothing closed: a picture alone, or none; a table alone shows", async () => {
   const table = "| 站点 | 币种 |\n| --- | --- |\n| 美国 | 美元（USD） |";
   const asked = "列一个三行两列的表：站点和币种，美国、加拿大、英国";
   const files = {
@@ -1949,7 +1948,7 @@ it("draws no box under a closed card's title where its words show nothing closed
   await settle();
   await settle();
   const drawn = Object.keys(files).map((file) => [file, cardOf(file).classList.contains("t-bare"), cardOf(file).querySelector(":scope > .t-words") !== null]);
-  expect(drawn).toEqual([["table.md", true, false], ["bars.md", true, false], ["code.md", false, true], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
+  expect(drawn).toEqual([["table.md", false, true], ["bars.md", false, true], ["code.md", false, true], ["picture.md", true, false], ["none.md", true, false], ["words.md", false, true], ["asks.md", false, true]]);
   // Its title and the line under it stay, as on a card with no answer.
   expect([cardOf("table.md").querySelector(".entry-title")!.textContent, cardOf("table.md").querySelector(".t-meta") !== null, cardOf("table.md").querySelectorAll(".t-q").length]).toEqual([asked, true, 0]);
 });
@@ -2275,4 +2274,28 @@ it("writes its own card's words alone, so what another page cleared or wrote mea
   expect(keptWords(made)).toEqual({ "c.md": "from there" });
   await left();
   expect([keptWords(made), boxOf("a.md"), boxOf("c.md")]).toEqual([{ "b.md": "from here", "c.md": "from there" }, "", "from there"]);
+});
+
+it("asks again for words that hold code when it is told its context, so a file listed since is its key and one gone is not, the old words standing until the answer and where it is refused", async () => {
+  const key = '<p>Saved: <code><button data-cx-file="new/a.md">a.md</button></code></p>', plain = "<p>Saved: <code>new/a.md</code></p>";
+  let answer = async (): Promise<string> => plain;
+  const markdown = vi.fn(async (text: string) => (text.includes("Saved") ? answer() : "<p>No name here.</p>"));
+  const made = open({ "a.md": "---\ntitle: The list\n---\n\nSaved: `new/a.md`\n", "b.md": "---\ntitle: Else\n---\n\nNo name here.\n" }, "en", { markdown });
+  const again = async (): Promise<string> => { made.tell("context", {}); await settle(); await settle(); return cardOf("a.md").querySelector(".t-words")!.innerHTML; };
+  await settle();
+  await settle();
+  const first = markdown.mock.calls.length;
+  expect(cardOf("a.md").querySelector("[data-cx-file]")).toBeNull();
+  answer = async () => key;
+  expect(await again()).toBe(key);
+  expect(markdown.mock.calls.slice(first).map(([text]) => text.trim())).toEqual(["Saved: `new/a.md`"]);
+  answer = async () => { throw new Error("unavailable"); };
+  expect(await again()).toBe(key);
+  let come: (html: string) => void = () => undefined;
+  answer = () => new Promise((done) => { come = done; });
+  expect(await again()).toBe(key);
+  come(plain);
+  await settle();
+  await settle();
+  expect(cardOf("a.md").querySelector("[data-cx-file]")).toBeNull();
 });

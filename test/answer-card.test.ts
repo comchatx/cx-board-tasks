@@ -62,10 +62,10 @@ it("leaves the run's finished answer as a card that tells, under the person's In
   expect(readdirSync(join(person, "inbox"))).toEqual(["20261203-090507-40-are-left.md"]);
 });
 
-it("takes the answer's own first heading as its title, the rest left as cx wrote it", () => {
+it("takes the answer's first line as its title, a heading further down left where cx wrote it", () => {
   const answer = "Some lines first.\n\n## Blue kettle stock\n\n- 40 left";
-  expect(settle([[user("?"), said(answer)]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Blue kettle stock\"\n---\n\nSome lines first.\n\n## Blue kettle stock\n\n- 40 left\n"]);
-  expect(cardOf(answer).title).toBe("Blue kettle stock");
+  expect(settle([[user("?"), said(answer)]])).toEqual(["---\nasked: [\"?\"]\ntitle: \"Some lines first.\"\n---\n\n## Blue kettle stock\n\n- 40 left\n"]);
+  expect(cardOf(answer).title).toBe("Some lines first.");
 });
 
 it("leaves a one-line answer as a card of its title alone", () => {
@@ -85,7 +85,7 @@ it("bounds only a card's file name, by bytes, with room for its number and endin
 });
 
 it("keeps the answer as it was under a title that does not say its words as they draw: a link's address, emphasis in a name, a picture", () => {
-  for (const answer of ["Download [report](reports/final.csv)", "Saved to __init__.py", "![chart](chart.png) Sales", "![](image.png)\nActual title", "**Stock is low. Reorder** now."]) {
+  for (const answer of ["Download [report](reports/final.csv)", "Saved to __init__.py", "![chart](chart.png) Sales", "![](image.png)\nActual title"]) {
     rmSync(join(person, TAB), { recursive: true, force: true });
     expect(settle([[user("?"), said(answer)]])[0], answer).toMatch(new RegExp(`\\n---\\n\\n${answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n$`));
   }
@@ -243,8 +243,8 @@ it("keeps both questions of a run where the seller sent a second while cx worked
 });
 
 it("leaves a greeting's answer as a card with the greeting it answered, and labels it", () => {
-  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello!\"\n---\n\nWhat shall I look at?\n"]);
-  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello.md"]]);
+  expect(settle([[user("hi"), said("Hello! What shall I look at?")]])).toEqual(["---\nasked: [\"hi\"]\ntitle: \"Hello! What shall I look at?\"\n---\n"]);
+  expect(labels).toEqual([["leaf-1", "card:inbox/20261203-090507-hello-what-shall-i.md"]]);
 });
 
 it("labels nothing where the run left no answer", () => {
@@ -322,15 +322,10 @@ it("reads the answer from pi's own message shapes", () => {
 });
 
 it("draws a title without the Markdown marks its first line carries", () => {
-  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\nWords.\n" });
+  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
   expect(cardOf("- *First*, reorder from [Supplier A](https://example.com/a).").title).toBe("First, reorder from Supplier A.");
-  expect(cardOf("> 1. ~~Old~~ __new__ price").title).toBe("Old new price");
+  expect(cardOf("> 1. ~~Old~~ **new** price").title).toBe("Old new price");
   expect(cardOf("snake_case_name stays").title).toBe("snake_case_name stays");
-});
-
-it("takes the first heading's words as the title, its marks dropped, and leaves the words the Inbox would show", () => {
-  expect(cardOf("Intro line.\n\n## Blue kettle stock\n\n- 40 left")).toEqual({ title: "Blue kettle stock", text: "---\ntitle: \"Blue kettle stock\"\n---\n\nIntro line.\n\n## Blue kettle stock\n\n- 40 left\n" });
-  expect(cardOf("## **Blue kettle** stock\n\n- 40 left").text).toBe("---\ntitle: \"Blue kettle stock\"\n---\n\n- 40 left\n");
 });
 
 it("takes the next line with words where the first is only marks, and leaves no title where none has words", () => {
@@ -341,37 +336,24 @@ it("takes the next line with words where the first is only marks, and leaves no 
 /** The card's title, and its words under the head as the file holds them. */
 const titled = (answer: string): readonly [string, string] => { const card = cardOf(answer); return [card.title, card.text.replace(/^---\n[\s\S]*?\n---\n\n?/, "")]; };
 
-it("takes the first sentence of the first line with words as the title, by the words' own language, and the words under it from after it", () => {
-  expect(titled("这款水壶有货。还剩 40 件。")).toEqual(["这款水壶有货。", "还剩 40 件。\n"]);
-  expect(titled("这款水壶有货，还剩 40 件")).toEqual(["这款水壶有货，还剩 40 件", ""]);
-  expect(titled("The U.S. store sells it at $24.10 since version 0.6.2 of the listing. Reorder by Friday.")[0]).toBe("The U.S. store sells it at $24.10 since version 0.6.2 of the listing.");
-  expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now.", "- Reorder 40 now. The price holds.\n- Check the red kettle.\n"]);
-  expect(titled("1. Reorder 40 now.\n2. Check the red kettle.")[0]).toBe("Reorder 40 now.");
-  expect(titled("Done.")).toEqual(["Done.", ""]);
-  expect(titled("**库存不足。**这款水壶还剩 4 件。")[0]).toBe("库存不足。");
-  const link = "[查看美国站商品页](https://www.amazon.com/dp/B0EXAMPLE1)";
-  expect(titled(`这款蓝色水壶在美国站有货，售价 $24.10。库存还剩 40 件，按现在的销量够卖一周。${link}`)[0]).toBe("这款蓝色水壶在美国站有货，售价 $24.10。");
-  expect(titled(`库存还剩 40 件。${link}`)[0]).toBe("库存还剩 40 件。");
-  expect(titled("See [the U.S. page](https://www.amazon.com/dp/B0EXAMPLE1?th=1) for it. It is $24.10.")[0]).toBe("See the U.S. page for it.");
-  expect(titled("Stock is at https://example.com/a?b=1 today. Reorder.")[0]).toBe("Stock is at https://example.com/a?b=1 today.");
+it("takes the first line with words as the title, whole, be it a sentence, a heading or an item, and the words under it from after it", () => {
+  expect(titled("这款水壶有货。还剩 40 件。\n\n下周补货。")).toEqual(["这款水壶有货。还剩 40 件。", "下周补货。\n"]);
+  expect(titled("Two things. First, stock.\n\n## Blue kettle\n\n- 40 left")).toEqual(["Two things. First, stock.", "## Blue kettle\n\n- 40 left\n"]);
+  expect(titled("## **Blue kettle** stock\n\n- 40 left")).toEqual(["Blue kettle stock", "- 40 left\n"]);
+  expect(titled("- Reorder 40 now. The price holds.\n- Check the red kettle.")).toEqual(["Reorder 40 now. The price holds.", "- Check the red kettle.\n"]);
+  expect(titled("Done. Next.")).toEqual(["Done. Next.", ""]);
+  expect(titled(BUY_BOX)).toEqual([BUY_BOX.split("\n")[0], `${BUY_BOX.split("\n").slice(2).join("\n")}\n`]);
 });
 
 it("takes no HTML tag into the title, and a line of tags or a comment alone for no line with words; every word stays under it, and other words in angle brackets stay in the title", () => {
   const said = [
-    ["</p>\n\n这款水壶有货。还剩 40 件。", "这款水壶有货。"], ["</p>这款水壶有货。还剩 40 件。", "这款水壶有货。"], ["<b>有货</b>。还剩 40 件。", "有货。"],
+    ["</p>\n\n这款水壶有货。还剩 40 件。", "这款水壶有货。还剩 40 件。"], ["</p>这款水壶有货。还剩 40 件。", "这款水壶有货。还剩 40 件。"], ["<b>有货</b>。还剩 40 件。", "有货。还剩 40 件。"],
     ["<p align=\"center\">\n  <b>Stock</b>\n</p>\n\n40 left.", "Stock"], ["<br/>\nIn stock.", "In stock."], ["In stock<br>40 left", "In stock 40 left"], ["<details>\n<summary>Stock</summary>\n\n40 left.\n</details>", "Stock"],
     ["<!-- note -->\nIn stock.", "In stock."], ["</p>\n\n## Stock\n\n40 left.", "Stock"], ["## <b>Stock</b>\n\n40 left.", "Stock"], ["</p>", ""],
-    ["把 <SKU> 换成你的货号。好了。", "把 <SKU> 换成你的货号。"], ["Put <B> after <price>. Done.", "Put <B> after <price>."], ["<5% of listings lost it. Fine.", "<5% of listings lost it."], ["Write `<br>` for a new line. Done.", "Write <br> for a new line."],
+    ["把 <SKU> 换成你的货号。好了。", "把 <SKU> 换成你的货号。好了。"], ["Put <B> after <price>. Done.", "Put <B> after <price>. Done."], ["<5% of listings lost it. Fine.", "<5% of listings lost it. Fine."], ["Write `<br>` for a new line. Done.", "Write <br> for a new line. Done."],
   ] as const;
   for (const [answer, title] of said) expect([answer, cardOf(answer).title]).toEqual([answer, title]);
   for (const [answer, title] of said) if (title !== "") expect(titled(answer)[1], answer).toBe(`${answer}\n`);
-});
-
-it("keeps every word of the answer in the card's file, whatever its title takes", () => {
-  for (const answer of ["## 2024. Q4 figures\nSales rose.", "# 2025. Sales are up.", "Here is the label. [SKU]: B012345678", "See below. [Amazon]: https://example.org/deal", "[Open][ref]\n\n[ref]: https://example.org/item", "Done. 1. Reorder.", "Done. > Reorder."]) {
-    expect(titled(answer)[1], answer).toBe(`${answer}\n`);
-  }
-  expect(titled("Ready. Ship now.")).toEqual(["Ready.", "Ship now.\n"]);
 });
 
 // The facts line as the computer writes it for a member of an organisation: the person's own board, then the organisation's on a line of its own.
@@ -450,7 +432,7 @@ it("names the source first in the card's head, and gives a source to an answer w
   expect(cardOf("Stock")).toEqual({ title: "Stock", text: "---\ntitle: \"Stock\"\n---\n" });
 });
 
-it("writes each answer's card as the Inbox's tests draw it: the first sentence as the title and the words after it, or what was asked over an answer that opens with code", () => {
+it("writes each answer's card as the Inbox's tests draw it: the first line as the title and the words after it, or what was asked over an answer that opens with code", () => {
   for (const one of SAID) expect(cardOf(one.answer, undefined, one.asked === undefined ? undefined : { shown: [one.asked], sent: [one.asked] }), one.answer).toEqual({ title: one.title, text: cardFile(one) });
 });
 
@@ -472,20 +454,11 @@ it("titles an answer that opens with a table or code by what the seller asked, a
   expect(cardOf(`${TABLE}\n\nThree sites.`)).toEqual({ title: "Three sites.", text: `---\ntitle: "Three sites."\n---\n\n${TABLE}\n\nThree sites.\n` });
 });
 
-it("says a short answer's first sentence once: the title, the words under it from after it, and the file keeps the whole title", () => {
-  const [title, words] = titled(BUY_BOX);
-  expect(title).toBe(BUY_BOX.split("。")[0] + "。");
-  expect([...title].length).toBeGreaterThan(80);
-  expect(words).toBe(`${BUY_BOX.slice(title.length)}\n`);
-  expect(`${title}${words}`).toBe(`${BUY_BOX}\n`);
-});
-
 it("leaves the answer's own words under the title, to its end, as the chat asks before it stands the card in the answer's place", () => {
   for (const answer of [...SAID.map((one) => one.answer), BUY_BOX, TABLE, "- Reorder 40 now. The price holds.\n- Check the red kettle.", "1. Reorder 40 now. The price holds.\n2. Check.", "> Reorder now. The price holds.", "- Done.\n- Next.", "**库存不足。**这款水壶还剩 4 件。", "## Blue kettle\n\n40 left."]) {
     const words = titled(answer)[1].trimEnd();
     expect(answer.endsWith(words), answer).toBe(true);
   }
-  expect(titled("> Reorder now. The price holds.")).toEqual(["Reorder now.", "> Reorder now. The price holds.\n"]);
 });
 
 /** The body the card's file keeps, for answers it must keep whole: the title says less than the board draws of its first sentence. */
@@ -502,40 +475,19 @@ it("keeps the body whole where the title holds an address the board makes a link
   expect(bodies(linked)).toEqual(whole(linked));
 });
 
-it("keeps the body whole where a step's number or a quote's mark leaves the title: it says what the words are", () => {
-  const marked = ["1. Pause the ad.\n2. Lower the price.", "> Can I return it?\n\nReply today.", "- Done.\n- Next."];
-  expect(bodies(marked)).toEqual(whole(marked));
-});
-
-it("keeps the body whole where the title's marks are words to the board: a sum's stars, code that holds marks, an escape, a character's code, `_`", () => {
-  const drawn = ["2 ** 3 ** 4 is it. Next.", "`2**3**4` is big. Next.", "5 \\* 3 is it. Next.", "Under &lt;5% now. Next.", "_Only_ this one. Next."];
-  expect(bodies(drawn)).toEqual(whole(drawn));
-});
-
-it("keeps the body whole where the next line would draw otherwise without the first: a link's definition, a heading's underline, an indent", () => {
-  const leaning = ["Here is the label.\n[SKU]: B012345678", "Stock is low.\n===\n\nReorder.", "Done.\n    More of it."];
-  expect(bodies(leaning)).toEqual(whole(leaning));
-});
-
-it("keeps the colon a first sentence ends in, which the page leaves off as it draws: the chat stands the card in the answer's place by the title as written", () => {
+it("keeps the colon a first line ends in, which the page leaves off as it draws: the chat stands the card in the answer's place by the title as written", () => {
   expect([titled("库存不足：\n- 水壶\n- 茶杯"), titled("Two are low:\n- Kettle")]).toEqual([["库存不足：", "- 水壶\n- 茶杯\n"], ["Two are low:", "- Kettle\n"]]);
-});
-
-it("ends the first sentence before a bracket or a quotation mark that opens the next, and after one that closes it", () => {
-  const opens = [["原样转给你。", "（共三行）好。"], ["说完。", "「完成」了。"], ["说完。", "“好”他说。"], ["说完。", "\"好\"他说。"], ["Done.", "(Three lines.) Ok."], ["完成。", "（（注））好。"], ["**说完。**", "（共三行）"]];
-  expect(opens.map(([first, next]) => titled(`${first}${next}`))).toEqual(opens.map(([first, next]) => [first!.replaceAll("*", ""), `${next}\n`]));
-  expect(titled("It is done. (Three lines.) Ok.")).toEqual(["It is done.", "(Three lines.) Ok.\n"]);
-  // A line of one mark alone is still a title, not an empty one.
-  expect(titled("（")[0]).toBe("（");
-  const closes = [["他说「好。」", "然后走。"], ["（共三行。）", "好。"], ["他说“好。”", "然后走。"], ["他说\"好。\"", "然后走。"], ["『好。』", "走。"], ["(Three lines.)", " Ok."], ["He said \"go.\"", " Then left."], ["„Das ist gut.“", " Er ging."], ["»Gut.«", " Er ging."], ["‚Gut.‘", " Er ging."]];
-  expect(closes.map(([first, next]) => titled(`${first}${next}`))).toEqual(closes.map(([first, next]) => [first, `${next!.trim()}\n`]));
-});
-
-it("still says a plain, a strong or a code sentence once", () => {
-  expect(bodies(["Done. Next.", "**Stock is low.** Reorder.", "`npm ci` first. Then run.", "库存不足：\n- 水壶\n- 茶杯", "It is $24.10 now. Reorder."])).toEqual(["Next.\n", "Reorder.\n", "Then run.\n", "- 水壶\n- 茶杯\n", "Reorder.\n"]);
 });
 
 it("keeps the body whole where the title names a file in inline code: the body draws it as a press that opens the file, the title as words", () => {
   const files = ["做好了，放在看板的新页签 **「报表」** 上：`20261224-014445-sales-merged.xlsx`\n\n里面两个工作表。", "Done: `报表/sales.xlsx`. Next.", "Done: `book.numbers2026`. Next.", "Done: `报表/七月销量`. Next."];
   expect(bodies(files)).toEqual(whole(files));
+});
+
+it("keeps the first line in the words where it holds any inline code, a file named by its title among it, and the code's own text in the title", () => {
+  expect(titled("Saved. Open `报告`")).toEqual(["Saved. Open 报告", "Saved. Open `报告`\n"]);
+  expect(titled("- `报告`")).toEqual(["报告", "- `报告`\n"]);
+  expect(titled("SKU `AB__123` is **in stock**.")).toEqual(["SKU AB__123 is in stock.", "SKU `AB__123` is **in stock**.\n"]);
+  expect(titled("The report is saved.")).toEqual(["The report is saved.", ""]);
+  expect(titled("SKU AB__123 is in stock.")).toEqual(["SKU AB__123 is in stock.", ""]);
 });

@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { askedOf, endedCard } from "../extensions/answer-card.js";
+import { CARD, PAGE } from "./parts.js";
 
 const read = (...path: string[]): string => readFileSync(join(process.cwd(), ...path), "utf8");
-const KIT = read("node_modules", "@comchatx", "cx-board", "kit", "kit.js"), PART = read("page", "inbox-card.js"), PAGE = read("page", "inbox.html");
+const KIT = read("node_modules", "@comchatx", "cx-board", "kit", "kit.js");
 const settle = async (): Promise<void> => { for (let n = 0; n < 20; n += 1) await new Promise((done) => setTimeout(done, 0)); };
 type At = { tab: string; file: string };
 
@@ -27,7 +28,7 @@ function open(files: Record<string, string>, { reaches = ["inbox"], locale = "en
   document.documentElement.dataset["locale"] = locale;
   Object.defineProperty(window, "cxBoard", { configurable: true, value: board });
   new Function(KIT)();
-  new Function(PART)();
+  new Function(CARD)();
   const put = (file: string, text: string): void => { held.set(file, { text, modified: clock++ }); for (const one of hearing["files"] ?? []) one({ files: [{ tab: "inbox", file }] }); };
   return { board, held, put, tell: (name: string, value?: unknown) => { for (const one of hearing[name] ?? []) one(value); } };
 }
@@ -159,9 +160,10 @@ it("a card not opened yet has the Inbox's dot, which goes once the Inbox says it
 
 it("the card is this part's own, also on a page that carries an older copy of it", async () => {
   open({ "a.md": ASK });
-  const older = vi.fn(() => { throw new Error("older copy"); });
+  const older = vi.fn(() => { throw new Error("older copy"); }), own = (window as unknown as { cxInboxCard: unknown }).cxInboxCard;
   Object.assign(window, { cxInboxCard: older });
   expect([(await placed("a.md")).el.querySelector(".entry-title")!.textContent, older.mock.calls.length]).toEqual(["Restock?", 0]);
+  Object.assign(window, { cxInboxCard: own });
 });
 
 it("words typed and not sent stand on the card drawn anew, and are let go once it is answered elsewhere", async () => {

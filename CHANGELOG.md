@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- The card of an answer takes the answer's first line as its title, whole: a sentence, a heading or an item of a list. Until now it looked for a heading further down, or took the first sentence alone. A closed card shows two lines of it at most. Where the line holds a link, a picture or inline code, it stands in the card's words too. An answer that opens with a table or code is still titled by what was asked, and cards already written keep their title.
+- A file's name on a card can be pressed as soon as the board lists the file, without loading the page again. A file moved or gone is no longer opened by its old name.
+- A closed card shows the first rows of a table. Until now it left the table out without saying so.
+- On a card's own tab there is room between cx's words and the question under them.
+
 ## 0.13.0
 
 - What cx asks on a question card stands in the Inbox by itself, as one card with cx's words under the question. cx no longer has to say where the card goes. Plugin cards come to the Inbox with cx-ask-user-question 0.3.0; with an older one they stay in the chat.
