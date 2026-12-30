@@ -69,7 +69,7 @@ export function plain(line: string): string {
     .replace(TAG, (tag: string, code?: string) => code ?? (tag.startsWith("<br") ? " " : ""))
     .replace(/^[ \t]*(?:(?:#{1,6}|[-*+]|\d+[.)])[ \t]+|>[ \t]*)+/, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\*\*|__|~~|`/g, "")
+    .replace(/(`+)([^`]*)\1|\*\*|__|~~|`/g, "$2")
     .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1$2")
     .replace(/[ \t]+#+[ \t]*$/, "")
     .replace(/\s+/g, " ")
@@ -182,9 +182,9 @@ const PICTURE = /!\[[^\]]*\]\([^)]*\)/g;
 /**
  * Where a line holds something only the body can draw: a link, a picture, a bracket that may be a reference link, an address the board
  * makes a link of as it stands (a web address, an email, a bare domain), struck words, `_` emphasis, an escape, a character's code, or
- * inline code with a dot or a slash in it, which may name a file: the board draws a file it lists as a press that opens it.
+ * inline code, which may name a file, by its title too: the board draws a file it lists as a press that opens it.
  */
-const DRAWN = /`[^`\n]*[./][^`\n]*`|[[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
+const DRAWN = /[`[\]<\\@]|:\/\/|~~|(?:^|\W)_\S|&#?\w+;|[\p{L}\p{N}]\.(?:[a-z]{2}|xn--[a-z0-9-]+|biz|com|edu|gov|net|org|pro|web|xxx|aero|asia|coop|info|museum|name|shop|рф)(?![\p{L}\p{N}])/iu;
 /**
  * Each line of an answer, by what it is: words, a line of a table or of code (fenced, or set in under a blank line), or none, which
  * holds no words for a title (a blank, a rule, a picture alone).

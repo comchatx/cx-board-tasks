@@ -322,7 +322,7 @@ it("reads the answer from pi's own message shapes", () => {
 });
 
 it("draws a title without the Markdown marks its first line carries", () => {
-  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\nWords.\n" });
+  expect(cardOf("**Stock is low** for the `blue kettle`.\n\nWords.")).toEqual({ title: "Stock is low for the blue kettle.", text: "---\ntitle: \"Stock is low for the blue kettle.\"\n---\n\n**Stock is low** for the `blue kettle`.\n\nWords.\n" });
   expect(cardOf("- *First*, reorder from [Supplier A](https://example.com/a).").title).toBe("First, reorder from Supplier A.");
   expect(cardOf("> 1. ~~Old~~ __new__ price").title).toBe("Old new price");
   expect(cardOf("snake_case_name stays").title).toBe("snake_case_name stays");
@@ -482,4 +482,11 @@ it("keeps the colon a first line ends in, which the page leaves off as it draws:
 it("keeps the body whole where the title names a file in inline code: the body draws it as a press that opens the file, the title as words", () => {
   const files = ["做好了，放在看板的新页签 **「报表」** 上：`20261224-014445-sales-merged.xlsx`\n\n里面两个工作表。", "Done: `报表/sales.xlsx`. Next.", "Done: `book.numbers2026`. Next.", "Done: `报表/七月销量`. Next."];
   expect(bodies(files)).toEqual(whole(files));
+});
+
+it("keeps the first line in the words where it holds any inline code, a file named by its title among it, and the code's own text in the title", () => {
+  expect(titled("Saved. Open `报告`")).toEqual(["Saved. Open 报告", "Saved. Open `报告`\n"]);
+  expect(titled("- `报告`")).toEqual(["报告", "- `报告`\n"]);
+  expect(titled("SKU `AB__123` is **in stock**.")).toEqual(["SKU AB__123 is in stock.", "SKU `AB__123` is **in stock**.\n"]);
+  expect(titled("The report is saved.")).toEqual(["The report is saved.", ""]);
 });
