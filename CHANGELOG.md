@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+- When cx gives your request to a helper, the helper's result goes onto the card of that request, and becomes its title. Until now you got two cards: one that said a helper was on it, and later one with the result, which did not show what you had asked. If you have marked the first card as done in the meantime, the result still gets a card of its own.
+
 ## 0.14.2
 
 - Where a helper ended, or you sent another message, just as cx was writing its answer, the card now holds that answer too, with what cx wrote after it underneath. Until now the card kept only the last reply; the first one stood in the chat alone.

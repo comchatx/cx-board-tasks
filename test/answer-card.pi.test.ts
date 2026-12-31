@@ -264,6 +264,72 @@ it("on pi, a helper's end that comes in while cx answers leaves the answer on th
   }
 });
 
+/** cx's tool that starts a helper, as cx Helpers' answers: its result names the run, which the end names again. */
+const starter = (pi: ExtensionAPI): void => pi.registerTool({
+  name: "start", label: "Start", description: "Starts", parameters: { type: "object", properties: { run: { type: "string" } }, required: ["run"] } as never,
+  async execute(_call, params) { return { content: [{ type: "text", text: "Started." }], details: { run: (params as { run: string }).run } }; },
+});
+const gives = (words: string, ...runs: readonly string[]) => [fauxAssistantMessage(runs.map((run) => fauxToolCall("start", { run })), { stopReason: "toolUse" }), fauxAssistantMessage([fauxText(words)])];
+async function withHelpers() {
+  let api!: ExtensionAPI;
+  const pi = await session([(one) => { api = one; }, starter], ["start"]);
+  const ends = async (run: string, ...said: Parameters<typeof faux.setResponses>[0]) => {
+    faux.setResponses(said);
+    api.sendMessage({ customType: "subagent-notify", content: "Stock helper ended.", display: true, details: { run } }, { triggerTurn: true, deliverAs: "steer" });
+    await new Promise((done) => setTimeout(done)); await pi.waitForIdle();
+  };
+  return { pi, ends };
+}
+
+it("on pi, what cx says of a helper's end stands on the card of the request that started it, above the first words, for each of its helpers in turn, and the chat shows each answer where it stands", async () => {
+  const { pi, ends } = await withHelpers();
+  try {
+    faux.setResponses(gives("Two helpers are on it.", "r1", "r2"));
+    await pi.prompt("stock and ads?");
+    const [name] = readdirSync(inbox);
+    await ends("r1", ...gives("Stock: 40 left.\n\nOne more look is under way.", "r3"));
+    await ends("r2", fauxAssistantMessage([fauxText("Ads: £12 today.")]));
+    await ends("r3", fauxAssistantMessage([fauxText("The look is done.")]));
+    expect(readdirSync(inbox)).toEqual([name]);
+    expect(cards()).toEqual(['---\nasked: ["stock and ads?"]\ntitle: "The look is done."\n---\n\n---\n\nAds: £12 today.\n\n---\n\nStock: 40 left.\n\nOne more look is under way.\n\n---\n\nTwo helpers are on it.\n']);
+    // The first answer named the card while that was all it held.
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([["assistant stop", `card:inbox/${name}`], ["assistant stop", undefined]]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, what cx says of a helper's end is a card of its own where the first card is put away, moved or changed, where the seller wrote meanwhile, where two requests' helpers ended, and where no card is known", async () => {
+  const { pi, ends } = await withHelpers();
+  const starts = async (...runs: readonly string[]) => { rmSync(inbox, { recursive: true, force: true }); for (const run of runs) { faux.setResponses(gives(`${run} is on it.`, run)); await pi.prompt(`look ${run}`); } };
+  const result = '---\ntitle: "40 left."\n---\n', said = fauxAssistantMessage([fauxText("40 left.")]);
+  try {
+    await starts("a");
+    const first = join(inbox, readdirSync(inbox)[0]!), done = readFileSync(first, "utf8").replace("---\n", "---\ndone: read\n");
+    writeFileSync(first, done);
+    await ends("a", said);
+    expect(cards()).toEqual([done, result].sort());
+    await starts("b");
+    rmSync(join(inbox, readdirSync(inbox)[0]!));
+    await ends("b", said);
+    expect(cards()).toEqual([result]);
+    await starts("c");
+    const inTurn = ends("c", () => { void pi.prompt("and red?", { streamingBehavior: "steer" }); return said; }, fauxAssistantMessage([fauxText("12 red.")]));
+    await inTurn;
+    expect(cards()).toHaveLength(2);
+    expect(cards().join()).toContain('asked: ["and red?"]\ntitle: "40 left."\n---\n\n12 red.');
+    await starts("d", "e");
+    await ends("d", () => { void ends("e", fauxAssistantMessage([fauxText("Both are done.")])); return said; });
+    await pi.waitForIdle();
+    expect(cards()).toHaveLength(3);
+    await starts();
+    await ends("unknown", said);
+    expect(cards()).toEqual([result]);
+  } finally {
+    pi.dispose();
+  }
+});
+
 it("on pi, the words cx ends a run with stand on the card it asked with, with what the seller asked, and leave no second card; the answer's entry names that card", async () => {
   const pi = await session();
   const ask = (...files: readonly string[]) => fauxAssistantMessage(files.map((file) => fauxToolCall("ask", { file })), { stopReason: "toolUse" });
