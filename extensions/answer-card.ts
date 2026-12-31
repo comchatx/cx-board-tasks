@@ -473,7 +473,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
       const last = messages.findLast((one) => one.role === "assistant")!;
       const leaf = ctx.sessionManager.getLeafEntry();
-      if (answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
+      if (answer === wordsOf(last) && (onAsking === undefined || text.includes(answer)) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
       if (added !== undefined) for (const [one, on] of worksFor) if (on === first) worksFor.set(one, added);
     }
     keep(card);
