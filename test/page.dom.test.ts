@@ -2302,14 +2302,24 @@ it("asks again for words that hold code when it is told its context, so a file l
   expect(cardOf("a.md").querySelector("[data-cx-file]")).toBeNull();
 });
 
-/** What is written here gets a file time in whole seconds, as a computer whose clock gives files written together the same one. */
+/** File times as on a computer whose clock gives files written together the same one, each kept `under` milliseconds below what was asked. */
+const clock = vi.hoisted(() => ({ under: 0 }));
 vi.mock("node:fs", async (real) => {
   const fs = await real<typeof import("node:fs")>();
-  const coarse = { ...fs, writeFileSync: (file: string, text: string) => { fs.writeFileSync(file, text); const second = Math.floor(Date.now() / 1000); fs.utimesSync(file, second, second); } };
+  const set = (file: string, ms: number) => { fs.utimesSync(file, (ms - clock.under) / 1000, (ms - clock.under) / 1000); };
+  const coarse = {
+    ...fs,
+    writeFileSync: (file: string, text: string) => { fs.writeFileSync(file, text); set(file, Math.floor(Date.now() / 1000) * 1000 + (clock.under > 0 ? 60_000 : 0)); },
+    utimesSync: (file: string, _: Date, modified: Date) => { set(file, modified.getTime()); },
+  };
   return { ...coarse, default: coarse };
 });
 
-it("stands three answers written together with the later one above, whatever order their cards are read in, as they come and after a reload", async () => {
+it.each([
+  ["in whole seconds", 0],
+  ["that keeps a fraction of a millisecond less than asked", 0.25],
+])("stands three answers written together with the later one above, whatever order their cards are read in, as they come and after a reload: a clock %s", async (_, under) => {
+  clock.under = under;
   const person = mkdtempSync(join(tmpdir(), "together-")), dir = join(person, "inbox");
   try {
     mkdirSync(dir);
@@ -2334,6 +2344,7 @@ it("stands three answers written together with the later one above, whatever ord
       expect(titles(), `${order.join(" ")} ${reload}`).toEqual(["Mango third.", "Apple second.", "Zebra first."]);
     }
   } finally {
+    clock.under = 0;
     rmSync(person, { recursive: true, force: true });
   }
 });
