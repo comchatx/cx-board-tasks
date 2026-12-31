@@ -264,22 +264,25 @@ it("on pi, a helper's end that comes in while cx answers leaves the answer on th
   }
 });
 
-/** cx's tool that starts a helper, as cx Helpers' answers: its result names the run, which the end names again. */
-const starter = (pi: ExtensionAPI): void => pi.registerTool({
-  name: "start", label: "Start", description: "Starts", parameters: { type: "object", properties: { run: { type: "string" } }, required: ["run"] } as never,
-  async execute(_call, params) { return { content: [{ type: "text", text: "Started." }], details: { run: (params as { run: string }).run } }; },
-});
-const gives = (words: string, ...runs: readonly string[]) => [fauxAssistantMessage(runs.map((run) => fauxToolCall("start", { run })), { stopReason: "toolUse" }), fauxAssistantMessage([fauxText(words)])];
+/** cx's tools that give a helper work, as cx Helpers' answer: the result names the run, which the helper's question and its end name again. */
+const helperTools = (pi: ExtensionAPI): void => { for (const name of ["helper_start", "helper_message", "other"]) pi.registerTool({
+  name, label: name, description: name, parameters: { type: "object", properties: { run: { type: "string" } }, required: ["run"] } as never,
+  async execute(_call, params) { return { content: [{ type: "text", text: "Done." }], details: { run: (params as { run: string }).run } }; },
+}); };
+const calls = (tool: string, words: string, ...runs: readonly string[]) => [fauxAssistantMessage(runs.map((run) => fauxToolCall(tool, { run })), { stopReason: "toolUse" }), fauxAssistantMessage([fauxText(words)])];
+const gives = (words: string, ...runs: readonly string[]) => calls("helper_start", words, ...runs);
 async function withHelpers() {
   let api!: ExtensionAPI;
-  const pi = await session([(one) => { api = one; }, starter], ["start"]);
-  const ends = async (run: string, ...said: Parameters<typeof faux.setResponses>[0]) => {
+  const pi = await session([(one) => { api = one; }, helperTools], ["helper_start", "helper_message", "other"]);
+  const tells = (customType: string) => async (run: string, ...said: Parameters<typeof faux.setResponses>[0]) => {
     faux.setResponses(said);
-    api.sendMessage({ customType: "subagent-notify", content: "Stock helper ended.", display: true, details: { run } }, { triggerTurn: true, deliverAs: "steer" });
+    api.sendMessage({ customType, content: "Stock helper.", display: true, details: { run } }, { triggerTurn: true, deliverAs: "steer" });
     await new Promise((done) => setTimeout(done)); await pi.waitForIdle();
   };
-  return { pi, ends };
+  return { pi, ends: tells("subagent-notify"), asks: tells("cx-helper-question") };
 }
+/** The card that opens on these words, by what the seller asked. */
+const cardAsked = (asked: string): string | undefined => cards().find((one) => one.includes(`asked: ["${asked}"]`));
 
 it("on pi, what cx says of a helper's end stands on the card of the request that started it, above the first words, for each of its helpers in turn, and each answer's entry names that card", async () => {
   const { pi, ends } = await withHelpers();
@@ -325,6 +328,47 @@ it("on pi, what cx says of a helper's end is a card of its own where the first c
     await starts();
     await ends("unknown", said);
     expect(cards()).toEqual([result]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a helper keeps its request's card when cx answers its question, alone or as another request's helper ends", async () => {
+  const { pi, ends, asks } = await withHelpers();
+  const says = (words: string) => fauxAssistantMessage([fauxText(words)]);
+  try {
+    faux.setResponses(gives("On stock.", "stock")); await pi.prompt("stock?");
+    faux.setResponses(gives("On ads.", "ads")); await pi.prompt("ads?");
+    await asks("ads", ...calls("helper_message", "I told it: all campaigns.", "ads"));
+    // The stock helper ends, and the ads helper's next question comes in as cx tells of it.
+    await ends("stock", () => { void asks("ads", ...calls("helper_message", "Stock: 40 left. And I told it: this week.", "ads")); return says("Stock: 40 left."); });
+    await pi.waitForIdle();
+    expect(cardAsked("stock?")).toContain('title: "On stock."');
+    await ends("ads", says("Ads: £12 today."));
+    expect(cardAsked("ads?")).toBe('---\nasked: ["ads?"]\ntitle: "Ads: £12 today."\n---\n\n---\n\nOn ads.\n');
+    expect(cardAsked("stock?")).not.toContain("Ads");
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a helper that worked before takes a new request's card; one two requests gave work, or named by another tool, takes neither", async () => {
+  const { pi, ends } = await withHelpers();
+  const says = (words: string) => fauxAssistantMessage([fauxText(words)]);
+  try {
+    faux.setResponses(gives("On stock.", "r1")); await pi.prompt("stock?");
+    await ends("r1", says("Stock: 40 left."));
+    faux.setResponses(calls("helper_message", "It looks again.", "r2")); await pi.prompt("and now?");
+    await ends("r2", says("Now 38 left."));
+    expect(cardAsked("and now?")).toContain('title: "Now 38 left."');
+    faux.setResponses(gives("On ads.", "r3")); await pi.prompt("ads?");
+    faux.setResponses(gives("It takes that too.", "r3")); await pi.prompt("and bids?");
+    await ends("r3", says("Ads and bids are fine."));
+    expect(cardAsked("ads?")).toContain('title: "On ads."');
+    expect(cardAsked("and bids?")).toContain('title: "It takes that too."');
+    faux.setResponses(calls("other", "Not a helper.", "r4")); await pi.prompt("else?");
+    await ends("r4", says("Something ended."));
+    expect(cardAsked("else?")).toContain('title: "Not a helper."');
   } finally {
     pi.dispose();
   }

@@ -16,7 +16,7 @@ export const BOARD_READ_MAX = 5 * 1024 * 1024;
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly toolName?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -354,11 +354,12 @@ function wordsOnAsking(messages: readonly Message[], person: string, asked: Aske
 
 /** An answer's card as it was left, and what it was made of. */
 type Left = { readonly file: string; readonly text: string; readonly answer: string; readonly asked: Asked; readonly from?: string | undefined };
-/** The message a helper's end reaches cx by, cx Helpers' own; its `details.run` is the run that `helper_start` and `helper_message` answered with. */
-const HELPER_END = "subagent-notify";
-/** The helpers' runs a run's messages tell of: those it started, or those that ended. */
-const helperRuns = (messages: readonly Message[], ended: boolean): string[] =>
-  messages.filter((one) => (ended ? one.customType === HELPER_END : one.role === "toolResult")).map((one) => (one.details as { run?: unknown } | undefined)?.run).filter((one) => typeof one === "string");
+/** cx Helpers' own: the messages a helper's end and its question reach cx by, and cx's tools that give a helper work. Each names the helper's run in `details.run`. */
+const HELPER_END = "subagent-notify", HELPER_ASKS = "cx-helper-question", HELPER_TOOLS: ReadonlySet<string | undefined> = new Set(["helper_start", "helper_message"]);
+/** The helpers' runs that a run's messages name: in these messages to cx, or in the results of its helper tools. */
+const helperRuns = (messages: readonly Message[], told?: string): string[] =>
+  messages.filter((one) => (told === undefined ? one.role === "toolResult" && HELPER_TOOLS.has(one.toolName) : one.customType === told))
+    .map((one) => (one.details as { run?: unknown } | undefined)?.run).filter((one) => typeof one === "string");
 
 /**
  * Puts what cx says of a helper's end on the card of the request that started the helper, above the words there: the result is the card's title. None where the card is
@@ -410,8 +411,14 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   if (process.env[CHILD] === "1") return;
   const now = options.now ?? Date.now;
   let run: Message[] = [];
-  /** The card each helper's run was started from, by the run. */
-  const startedOn = new Map<string, Left>();
+  /** The card of the request each helper's run works for, by the run; none for a run that is over, that two requests gave work, or whose request left no card here. */
+  const worksFor = new Map<string, Left | undefined>();
+  /** Keeps which request each run works for, from a settle that left this card: a run is the first request's that gave it work, and words to it later, as cx's answer to its question, change nothing. */
+  const keep = (messages: readonly Message[], sellerWrote: boolean, card?: Left): void => {
+    for (const one of helperRuns(messages, HELPER_ASKS)) if (!worksFor.has(one)) worksFor.set(one, undefined);
+    for (const one of helperRuns(messages)) if (!worksFor.has(one)) worksFor.set(one, card); else if (sellerWrote && worksFor.get(one) !== card) worksFor.set(one, undefined);
+    for (const one of helperRuns(messages, HELPER_END)) worksFor.set(one, undefined);
+  };
   /** The Inbox's cards when the settle began, taken at its first low-level run. */
   let before: Set<string> | undefined;
   /** What the seller sent in the settle, as pi's `input` event gives it, before a skill is put in. */
@@ -438,7 +445,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
       writeCard(person, endedCard(asked, ended, model), now());
     }
-    if (event.aborted) return;
+    if (event.aborted) { keep(messages, asked.shown.length > 0); return; }
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
     // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
     if (from !== undefined && began !== undefined) {
@@ -450,21 +457,22 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, asked) : undefined;
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
     if (answer === undefined && onAsking === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
+    let card: Left | undefined;
     if (answer !== undefined) {
       const left = (): Left => { const { title, text } = cardOf(answer, from, asked); return { file: writeCard(person, { title, text }, now()), text, answer, asked, from }; };
-      // Where all it was told is the end of helpers that one request started, that request's card takes the words.
-      const [first, ...others] = new Set(asked.shown.length > 0 || from !== undefined ? [] : helperRuns(messages, true).map((one) => startedOn.get(one)));
+      // Where helpers that work for one request ended, and no other's ended or asked, that request's card takes the words.
+      const ends = asked.shown.length > 0 || from !== undefined ? [] : helperRuns(messages, HELPER_END);
+      const [first, ...others] = new Set(ends.length === 0 ? [] : [...ends, ...helperRuns(messages, HELPER_ASKS)].map((one) => worksFor.get(one)));
       const added = onAsking === undefined && first !== undefined && others.length === 0 ? onFirst(first, answer) : undefined;
-      const card = added ?? (onAsking === undefined ? left() : undefined), { file, text } = onAsking ?? card!;
+      card = added ?? (onAsking === undefined ? left() : undefined);
+      const { file, text } = onAsking ?? card!;
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
       const last = messages.findLast((one) => one.role === "assistant")!;
       const leaf = ctx.sessionManager.getLeafEntry();
       if (answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
-      if (card !== undefined) {
-        for (const [one, on] of startedOn) if (added !== undefined && on === first) startedOn.set(one, card);
-        for (const one of helperRuns(messages, false)) startedOn.set(one, card);
-      }
+      if (added !== undefined) for (const [one, on] of worksFor) if (on === first) worksFor.set(one, added);
     }
+    keep(messages, asked.shown.length > 0, card);
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
     const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
     for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
