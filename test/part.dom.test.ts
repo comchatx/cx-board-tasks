@@ -203,3 +203,22 @@ it("the card is the Inbox's own, element for element, in both languages", async 
     document.body.replaceChildren();
   }
 });
+
+it("draws every one of 80 cards on a page whose board refuses more than 32 asks at once: one list for all, and one read of each file", async () => {
+  const names = Array.from({ length: 80 }, (_one, n) => `${n}.md`), { board, put } = open({ ...Object.fromEntries(names.map((name) => [name, ASK])), "inbox-opened.json": "{}" });
+  let out = 0, most = 0;
+  const limited = <T extends (...given: never[]) => Promise<unknown>>(ask: T) => vi.fn(async (...given: Parameters<T>) => {
+    if (out >= 32) throw new Error("busy");
+    most = Math.max(most, out += 1);
+    try { await new Promise((done) => setTimeout(done, 0)); return await ask(...given); } finally { out -= 1; }
+  });
+  Object.assign(board, { list: limited(board.list), read: limited(board.read) });
+  const cards = names.map((name) => { const el = document.createElement("cx-board-tasks-card"); el.setAttribute("tab", "inbox"); el.setAttribute("file", name); return el; });
+  document.body.append(...cards);
+  await vi.waitFor(() => { expect(out).toBe(0); expect(cards.filter((el) => el.dataset["state"] === "waits")).toHaveLength(80); });
+  expect([board.list.mock.calls.length, board.read.mock.calls.length, most]).toEqual([1, 81, 8]);
+  // A card that changes is read alone.
+  put("7.md", ASK.replace("Restock?", "Restock the tray?"));
+  await vi.waitFor(() => { expect(cards[7]!.textContent).toContain("Restock the tray?"); });
+  expect([board.list.mock.calls.length, board.read.mock.calls.length]).toEqual([2, 82]);
+});

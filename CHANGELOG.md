@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1
+
+- On another page that places many of the Inbox's cards, every card is drawn. From about 33 cards on, some stood empty, since each asked the board for the whole list by itself; now they ask together, a few files at a time.
+
 ## 0.16.0
 
 - With Question Cards 0.4.0: what cx says about a question goes onto its card as cx asks. Until now those words came only when cx had finished, were missing where you wrote another message first, and were missing with models that hand on only a short summary of the words beside a question, such as Claude Opus 5.6.
