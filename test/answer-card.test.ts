@@ -38,7 +38,7 @@ function settle(runs: readonly (readonly Record<string, unknown>[])[], aborted =
   const ctx = {
     cwd,
     sessionManager: {
-      getLeafEntry: () => last === undefined ? undefined : { type: "message", id: "leaf-1", message: last },
+      getBranch: () => last === undefined ? [] : [{ type: "message", id: "leaf-1", message: last }],
     },
     modelRegistry: { find: (provider: string, id: string) => provider === "platform" && id === "big-1" ? { name: "Big One" } : undefined },
   };
@@ -72,8 +72,8 @@ it("leaves a one-line answer as a card of its title alone", () => {
   expect(settle([[user("thanks"), said("You're welcome.")]])).toEqual(["---\nasked: [\"thanks\"]\ntitle: \"You're welcome.\"\n---\n"]);
 });
 
-it("leaves one card for a settle of several runs, each run's answer, with each message the seller sent in them", () => {
-  expect(settle([[user("a"), said("First answer.")], [user("b"), said("Second answer.")]])).toEqual(["---\nasked: [\"a\",\"b\"]\ntitle: \"First answer.\"\n---\n\nSecond answer.\n"]);
+it("leaves a card for each request of a settle, a message the seller wrote after an answer being a request of its own", () => {
+  expect(settle([[user("a"), said("First answer.")], [user("b"), user("c"), said("Second answer.")]]).toSorted()).toEqual(["---\nasked: [\"a\"]\ntitle: \"First answer.\"\n---\n", "---\nasked: [\"b\",\"c\"]\ntitle: \"Second answer.\"\n---\n"]);
 });
 
 it("bounds only a card's file name, by bytes, with room for its number and ending; a long word stays whole in the title", () => {

@@ -327,7 +327,7 @@ it("on pi, what cx says of a helper's end stands on the card of the request that
   }
 });
 
-it("on pi, what cx says of a helper's end is a card of its own where the first card is put away, moved or changed, where the seller wrote meanwhile, where two requests' helpers ended, and where no card is known", async () => {
+it("on pi, what cx says of a helper's end is a card of its own where the first card is put away, moved or changed, where two requests' helpers ended, and where no card is known; what the seller wrote meanwhile has its own beside the first", async () => {
   const { pi, ends } = await withHelpers();
   const starts = async (...runs: readonly string[]) => { rmSync(inbox, { recursive: true, force: true }); for (const run of runs) { faux.setResponses(gives(`${run} is on it.`, run)); await pi.prompt(`look ${run}`); } };
   const result = '---\ntitle: "40 left."\n---\n', said = fauxAssistantMessage([fauxText("40 left.")]);
@@ -345,7 +345,7 @@ it("on pi, what cx says of a helper's end is a card of its own where the first c
     const inTurn = ends("c", () => { void pi.prompt("and red?", { streamingBehavior: "steer" }); return said; }, fauxAssistantMessage([fauxText("12 red.")]));
     await inTurn;
     expect(cards()).toHaveLength(2);
-    expect(cards().join()).toContain('asked: ["and red?"]\ntitle: "40 left."\n---\n\n12 red.');
+    expect(cards()).toEqual(['---\nasked: ["and red?"]\ntitle: "12 red."\n---\n', '---\nasked: ["look c"]\ntitle: "40 left."\n---\n\n---\n\nc is on it.\n']);
     await starts("d", "e");
     await ends("d", () => { void ends("e", fauxAssistantMessage([fauxText("Both are done.")])); return said; });
     await pi.waitForIdle();
@@ -467,7 +467,7 @@ it("on pi, the words are a card of their own where the card asked with stands on
   }
 });
 
-it("on pi, the answer to a message queued while cx asked is a card of its own, and the card asked with keeps its question alone", async () => {
+it("on pi, the answer to a message queued while cx asked is a card of its own, and what cx said of its question stands on the card asked with", async () => {
   const pi = await session();
   try {
     const one = join(inbox, "one.md");
@@ -478,9 +478,10 @@ it("on pi, the answer to a message queued while cx asked is a card of its own, a
     ]);
     await pi.prompt("ship the lot");
     await pi.waitForIdle();
-    expect(readFileSync(one, "utf8")).toBe(ASKED);
-    expect(cards()).toEqual(['---\nasked: ["ship the lot","how many red?"]\ntitle: "Ship by sea."\n---\n\n12 red.\n', ASKED]);
-    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).not.toContainEqual(["assistant stop", "card:inbox/one.md"]);
+    const about = ASKED.replace(/---\n$/, 'asked: ["ship the lot"]\n---\n\nShip by sea.\n');
+    expect(readFileSync(one, "utf8")).toBe(about);
+    expect(cards()).toEqual(['---\nasked: ["how many red?"]\ntitle: "12 red."\n---\n', about]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])[0]).toEqual(["assistant stop", "card:inbox/one.md"]);
   } finally {
     pi.dispose();
   }
