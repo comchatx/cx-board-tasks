@@ -282,9 +282,10 @@ export function writeCard(person: string, card: { readonly title: string; readon
   const file = join(dir, name);
   const part = join(dir, `.${name}.${process.pid}.part`);
   writeFileSync(part, card.text);
-  // The page orders cards by their files' times, and a computer's clock may give two files written together the same one: the later card's is later.
+  // The page orders cards by their files' times, and a computer's clock may give two files written together the same one: the later card's is later,
+  // by a whole millisecond at least, since a time set here may be kept a little under what was asked.
   const { mtimeMs } = statSync(part);
-  if (mtimeMs > latest) latest = mtimeMs; else utimesSync(part, new Date(), new Date(latest = Math.floor(latest) + 1));
+  if (mtimeMs > latest) latest = mtimeMs; else utimesSync(part, new Date(), new Date(latest = Math.ceil(latest) + 1));
   renameSync(part, file);
   return file;
 }
