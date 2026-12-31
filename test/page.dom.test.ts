@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { cardOf as cardFrom, writeCard } from "../extensions/answer-card.js";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cardFile, SAID } from "./said.js";
@@ -2298,4 +2300,40 @@ it("asks again for words that hold code when it is told its context, so a file l
   await settle();
   await settle();
   expect(cardOf("a.md").querySelector("[data-cx-file]")).toBeNull();
+});
+
+/** What is written here gets a file time in whole seconds, as a computer whose clock gives files written together the same one. */
+vi.mock("node:fs", async (real) => {
+  const fs = await real<typeof import("node:fs")>();
+  const coarse = { ...fs, writeFileSync: (file: string, text: string) => { fs.writeFileSync(file, text); const second = Math.floor(Date.now() / 1000); fs.utimesSync(file, second, second); } };
+  return { ...coarse, default: coarse };
+});
+
+it("stands three answers written together with the later one above, whatever order their cards are read in, as they come and after a reload", async () => {
+  const person = mkdtempSync(join(tmpdir(), "together-")), dir = join(person, "inbox");
+  try {
+    mkdirSync(dir);
+    for (const words of ["Zebra first.", "Apple second.", "Mango third."]) writeCard(person, cardFrom(words), Date.now());
+    const written = readdirSync(dir).map((file) => [file, { text: readFileSync(join(dir, file), "utf8"), modified: statSync(join(dir, file)).mtimeMs }] as const);
+    const titles = () => [...document.querySelectorAll(".t-card .entry-title")].map((one) => one.textContent);
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) for (const reload of [false, true]) {
+      const files = order.map((n) => written[n]!), made = stand({});
+      if (reload) for (const [file, one] of files) made.held.set(file, one);
+      const read = made.board.read.getMockImplementation()!;
+      // Each card's words come only once those before it in this order have.
+      made.board.read.mockImplementation(async (file: string) => { for (let n = files.findIndex(([name]) => name === file); n > 0; n -= 1) await new Promise((done) => setTimeout(done, 5)); return read(file); });
+      document.documentElement.dataset["locale"] = "en";
+      document.body.className = "kit";
+      document.body.innerHTML = BODY;
+      Object.defineProperty(window, "cxBoard", { configurable: true, value: made.board });
+      new Function(KIT)();
+      new Function(SCRIPT)();
+      await settle();
+      if (!reload) { for (const [file, one] of files) made.held.set(file, one); made.tell("files"); }
+      await vi.waitFor(() => { expect(titles()).toHaveLength(3); });
+      expect(titles(), `${order.join(" ")} ${reload}`).toEqual(["Mango third.", "Apple second.", "Zebra first."]);
+    }
+  } finally {
+    rmSync(person, { recursive: true, force: true });
+  }
 });
