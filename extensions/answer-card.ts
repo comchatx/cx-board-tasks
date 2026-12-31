@@ -357,8 +357,10 @@ type Left = { readonly file: string; readonly text: string; readonly answer: str
 /** cx Helpers' own: the message a helper's end reaches cx by, and cx's tools that give a helper work. Each names the helper's run in `details.run`. */
 const HELPER_END = "subagent-notify", HELPER_TOOLS: ReadonlySet<string | undefined> = new Set(["helper_start", "helper_message"]);
 const runsOf = (messages: readonly Message[]): string[] => messages.map((one) => (one.details as { run?: unknown } | undefined)?.run).filter((one) => typeof one === "string");
+/** cx's own words, its tools' results, and the instructions pi puts before a conversation's first prompt or where its tools change. */
+const NOT_WAKING: ReadonlySet<string> = new Set(["assistant", "toolResult", "system"]);
 /** What set cx to work, whatever its kind: the seller's words, a helper's end or question, any plugin's message. */
-const wokeBy = (messages: readonly Message[]): Message[] => messages.filter((one) => one.role !== "assistant" && one.role !== "toolResult");
+const wokeBy = (messages: readonly Message[]): Message[] => messages.filter((one) => !NOT_WAKING.has(one.role));
 
 /**
  * Puts what cx says of a helper's end on the card of the request that started the helper, above the words there: the result is the card's title. None where the card is
