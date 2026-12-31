@@ -32,7 +32,7 @@ The margin stands on that number, and **no file here holds it**:
 - The seller may dismiss a card that asks, 忽略 / Dismiss.
 - `level` says how urgent the card is, as the `cx-board` skill says: the Inbox marks each card by it, a card without it is 常规 / Routine, and the seller may change it.
 - `from` names the plugin that wrote the card, by its package name, as `from: "@comchatx/cx-featured-offer"`: the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.
-- `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title, its questions and the seller's answers; its words stay in the file but are not shown there.
+- `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title and, opened, its words, its questions and the seller's answers.
 
 ```markdown
 ---

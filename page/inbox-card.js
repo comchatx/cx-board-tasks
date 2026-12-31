@@ -355,8 +355,8 @@ window.cxInboxCard = (host) => {
     const written = Date.parse(keys.get("written") ?? "");
     const asking = json(keys.get("questions") ?? ""), form = formOf(asking);
     const answers = json(keys.get("answers") ?? "");
-    // A card a tool of cx's asked with names its asking: the words under its head are the ones cx ended that turn with, and stand under the question.
-    const lent = asking?.form === "comchatx.plugins/1", spelt = typeof asking?.ask === "string", closing = (lent || (form !== undefined && spelt)) && words.length > 0;
+    // The words under the head of a card that asks stand under its question, whoever wrote it.
+    const lent = asking?.form === "comchatx.plugins/1", closing = (lent || form !== undefined) && words.length > 0;
     // What the seller asked in the run, their own words as the package keeps them, and how a run with no answer ended.
     const asked = (() => { const one = json(keys.get("asked") ?? ""); return Array.isArray(one) ? one.filter((q) => typeof q === "string" && q.trim() !== "") : []; })();
     const ended = Object.hasOwn(W.ended, keys.get("ended") ?? "") && asked.length > 0 ? keys.get("ended") : undefined;
@@ -367,7 +367,7 @@ window.cxInboxCard = (host) => {
       file, modified, at: Number.isFinite(written) ? written : modified, text, title, titled, words, body: rest, form, answers: answersOf(answers, form), ended, model: keys.get("model") ?? "",
       // A card whose title is what the seller asked, one with no answer or an empty one, draws no line of it over the title.
       asked, sent, about, lines: titled === asked.join(" ").replace(/\s+/g, " ").trim() ? [] : asked,
-      asks: form !== undefined || lent || keys.get("asks") === "true" || ASKING.has(keys.get("kind")), lent, spelt, closing,
+      asks: form !== undefined || lent || keys.get("asks") === "true" || ASKING.has(keys.get("kind")), lent, closing,
       level: ["1", "2", "3"].includes(keys.get("level")) ? Number(keys.get("level")) : 1,
       done, doneAt: Number.isFinite(at) ? at : modified, answer: keys.get("answer"), by: keys.get("by"), addedBy: keys.get("addedBy"),
       from: keys.get("from") ?? "", // The package that wrote the card; none is cx with no plugin behind it
@@ -968,7 +968,7 @@ window.cxInboxCard = (host) => {
         h("div", { class: "t-page-head" },
           h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
           markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file))),
-        once(c) && asked.under, (!c.spelt || c.closing) && wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
+        once(c) && asked.under, c.closing && wordsOf(c, { class: "t-page-words", dir: "auto" }, true),
         asked.element, fail);
     }
     const box = open && c.asks && !c.lent && fieldOf(c.file), field = box && box.querySelector("textarea");
@@ -980,7 +980,7 @@ window.cxInboxCard = (host) => {
         h("h1", { class: saidAgain(c) ? "t-page-title t-twice" : "t-page-title", id: `${id}-title`, dir: "auto" }, c.title),
         open && (c.asks ? markPress("out", W.dismiss(), W.dismissIt(c.title), () => void dismiss(c), busy, S.going.has(c.file)) : markPress("tick", W.tick(), W.tickIt(c.title), () => void tick(c), busy))),
       open ? meta(c) : done,
-      c.lent ? [c.closing && wordsOf(c, { class: "t-page-words", dir: "auto" }, true), placeOf(c)] : c.spelt && !c.closing ? false : c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
+      c.lent ? [c.closing && wordsOf(c, { class: "t-page-words", dir: "auto" }, true), placeOf(c)] : c.form !== undefined && !c.closing ? false : c.ended === undefined ? wordsOf(c, { class: "t-page-words", dir: "auto" }, true) : endedWords(c, "t-page-words"),
       open && keysOf(c),
       !open && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c.answers !== undefined && once(c) ? { ...c, answer: chosen(c) } : c)),
       !open && c.did !== "" && h("p", { class: "t-yours", dir: "auto" }, c.did),
