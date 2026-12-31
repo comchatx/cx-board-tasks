@@ -352,8 +352,8 @@ function wordsOnAsking(messages: readonly Message[], person: string, asked: Aske
   } catch { return undefined; /* moved or gone since */ }
 }
 
-/** An answer's card as it was left: what it was made of, and the answer's own entry where that names the card. */
-type Left = { readonly file: string; readonly text: string; readonly answer: string; readonly asked: Asked; readonly from?: string | undefined; readonly entry?: string | undefined };
+/** An answer's card as it was left, and what it was made of. */
+type Left = { readonly file: string; readonly text: string; readonly answer: string; readonly asked: Asked; readonly from?: string | undefined };
 /** The message a helper's end reaches cx by, cx Helpers' own; its `details.run` is the run that `helper_start` and `helper_message` answered with. */
 const HELPER_END = "subagent-notify";
 /** The helpers' runs a run's messages tell of: those it started, or those that ended. */
@@ -369,7 +369,7 @@ function onFirst(first: Left, more: string): Left | undefined {
   try {
     if (readFileSync(first.file, "utf8") !== first.text || Buffer.byteLength(text) > BOARD_READ_MAX) return undefined;
     writeWhole(first.file, text);
-    return { ...first, text, answer, entry: undefined };
+    return { ...first, text, answer };
   } catch { return undefined; /* moved or gone since */ }
 }
 
@@ -459,14 +459,10 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
       const last = messages.findLast((one) => one.role === "assistant")!;
       const leaf = ctx.sessionManager.getLeafEntry();
-      const names = added === undefined && answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp;
-      if (names) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
-      // The first answer's entry names the card no more: it holds more than that answer now, and the chat shows each of the two.
-      if (added !== undefined && first?.entry !== undefined) pi.setLabel(first.entry, undefined);
+      if (answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
       if (card !== undefined) {
-        const stands = { ...card, entry: names ? leaf.id : undefined };
-        for (const [one, on] of startedOn) if (added !== undefined && on === first) startedOn.set(one, stands);
-        for (const one of helperRuns(messages, false)) startedOn.set(one, stands);
+        for (const [one, on] of startedOn) if (added !== undefined && on === first) startedOn.set(one, card);
+        for (const one of helperRuns(messages, false)) startedOn.set(one, card);
       }
     }
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.

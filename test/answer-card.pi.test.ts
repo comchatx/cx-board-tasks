@@ -281,7 +281,7 @@ async function withHelpers() {
   return { pi, ends };
 }
 
-it("on pi, what cx says of a helper's end stands on the card of the request that started it, above the first words, for each of its helpers in turn, and the chat shows each answer where it stands", async () => {
+it("on pi, what cx says of a helper's end stands on the card of the request that started it, above the first words, for each of its helpers in turn, and each answer's entry names that card", async () => {
   const { pi, ends } = await withHelpers();
   try {
     faux.setResponses(gives("Two helpers are on it.", "r1", "r2"));
@@ -292,8 +292,8 @@ it("on pi, what cx says of a helper's end stands on the card of the request that
     await ends("r3", fauxAssistantMessage([fauxText("The look is done.")]));
     expect(readdirSync(inbox)).toEqual([name]);
     expect(cards()).toEqual(['---\nasked: ["stock and ads?"]\ntitle: "The look is done."\n---\n\n---\n\nAds: £12 today.\n\n---\n\nStock: 40 left.\n\nOne more look is under way.\n\n---\n\nTwo helpers are on it.\n']);
-    // The first answer named the card while that was all it held.
-    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([["assistant stop", `card:inbox/${name}`], ["assistant stop", undefined]]);
+    // Each answer's entry names the one card.
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual(Array(4).fill(["assistant stop", `card:inbox/${name}`]));
   } finally {
     pi.dispose();
   }
