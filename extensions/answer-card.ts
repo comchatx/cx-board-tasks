@@ -113,7 +113,7 @@ export function plain(line: string): string {
 
 /**
  * The card's file: the first line of the answer that holds words is its title, whole, as plain words; where a table or code comes before
- * it, what the seller asked. The words under it are the answer as cx wrote it, after that line (`parted`). Its head names where it came from
+ * it, or it begins a numbered list, what the seller asked. The words under it are the answer as cx wrote it, after that line (`parted`). Its head names where it came from
  * where `from` is given, and nothing else of the package's own.
  */
 export function cardOf(answer: string, from?: string, asked: Asked = NONE): { readonly title: string; readonly text: string } {
@@ -241,15 +241,18 @@ function kinds(lines: readonly string[]): ("words" | "table" | "code" | "none")[
   return out;
 }
 
+/** A line of a numbered list, not one of a list inside another. */
+const NUMBERED = /^ {0,3}\d{1,9}[.)][ \t]+\S/;
 /**
- * The answer's title and the words under it. The first line that holds words is the title, whole; where a table or code comes before it, the
- * title is what the seller asked (`asked`), and the answer stands whole under it. The words under a title begin after its line, and the line
+ * The answer's title and the words under it. The first line that holds words is the title, whole; where a table or code comes before it, or it is
+ * the first of a numbered list, whose title it is not, the title is what the seller asked (`asked`), and the answer stands whole under it. The words under a title begin after its line, and the line
  * stays with them where it holds what only the body can draw (`DRAWN`) or something without words stands above it. None where no line holds words.
  */
 function parted(answer: string, asked = ""): { readonly title: string; readonly words: string } | undefined {
   const lines = answer.split(/\r?\n/), kind = kinds(lines), at = kind.indexOf("words");
   const opens = kind.find((one) => one !== "none");
-  if (opens !== undefined && opens !== "words" && asked !== "") return { title: asked, words: unblank(answer) };
+  const listed = opens === "words" && NUMBERED.test(lines[at]!) && lines.some((one, n) => n > at && kind[n] === "words" && NUMBERED.test(one));
+  if (opens !== undefined && (opens !== "words" || listed) && asked !== "") return { title: asked, words: unblank(answer) };
   if (at < 0) return undefined;
   const line = lines[at]!, stays = DRAWN.test(line) || lines.slice(0, at).some((one) => one.trim() !== "");
   return { title: plain(line), words: unblank(stays ? answer : lines.slice(at + 1).join("\n")) };

@@ -4,6 +4,7 @@
 
 - On another page that places many of the Inbox's cards, every card is drawn. From about 33 cards on, some stood empty, since each asked the board for the whole list by itself; now they ask together, a few files at a time.
 - Several answers cx finishes in one stretch of work stand in the Inbox in their order, the latest on top. In 0.16.0 their cards could stand in any order among each other.
+- An answer that begins with a numbered list has your question as its title, as one that begins with a table does. Until now the list's first point was the title, and the card began at the second.
 
 ## 0.16.0
 

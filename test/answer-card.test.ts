@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { cardFile, SAID } from "./said.js";
-import { addedBy, answerCards, answerOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp, TAB } from "../extensions/answer-card.js";
+import { addedBy, answerCards, answerOf, askedOf, cardOf, CHILD, moveCard, organizationDir, PERSON_FACTS, personDir, slugOf, stamp, TAB } from "../extensions/answer-card.js";
 
 type Handler = (event: Record<string, unknown>, ctx: Record<string, unknown>) => void;
 
@@ -457,6 +457,18 @@ it("titles an answer that opens with a table or code by what the seller asked, a
   expect(cardOf("Run this.\n\n```sh\n# install\nnpm ci\n```").title).toBe("Run this.");
   // With nothing asked, as a scheduled run, the first line with words after it.
   expect(cardOf(`${TABLE}\n\nThree sites.`)).toEqual({ title: "Three sites.", text: `---\ntitle: "Three sites."\n---\n\n${TABLE}\n\nThree sites.\n` });
+});
+
+it("titles an answer that opens with a numbered list by what the seller asked, and keeps the list whole under it, its first point too", () => {
+  for (const answer of ["1. **先写品牌。** 再写产品名。\n2. 数字用阿拉伯数字。", "1) One.\n\n   More of it.\n\n2) Two.", "\n1. One.\n1. Two.\n\nThat is all."]) {
+    rmSync(join(person, TAB), { recursive: true, force: true });
+    expect(settle([[user("How?"), said(answer)]]), answer).toEqual([`---\nasked: ["How?"]\ntitle: "How?"\n---\n\n${answer.trim()}\n`]);
+  }
+  // A line before the list gives the title, and so does one point alone, a list with no numbers, and a list where nothing was asked.
+  expect(cardOf("Two steps.\n\n1. One.\n2. Two.", undefined, askedOf([user("How?")])).title).toBe("Two steps.");
+  expect(cardOf("1. One alone.\n\nMore.", undefined, askedOf([user("How?")])).title).toBe("One alone.");
+  expect(cardOf("- One.\n- Two.", undefined, askedOf([user("How?")])).title).toBe("One.");
+  expect(cardOf("1. One.\n2. Two.").title).toBe("One.");
 });
 
 it("leaves the answer's own words under the title, to its end, as the chat asks before it stands the card in the answer's place", () => {
