@@ -1003,6 +1003,27 @@ window.cxInboxCard = (host) => {
    * of it. The file of unsent words is the Inbox's own page's: loaded again, this page has none of them. And the cards being marked.
    */
   const DRAFTED = {}, TYPED = {}, MARKING = new Set();
+  /**
+   * What the page's cards read of the board waits its turn in one queue, `AT_ONCE` out at once whatever the page draws: the board refuses a page's
+   * asks past 32, and a card refused stood empty until the board's next word. Cards that ask at the same moment share one list and one read of each
+   * file, as the rows of Scheduled Tasks do.
+   */
+  const AT_ONCE = 8, turns = [], asking = new Map();
+  let out = 0;
+  const inTurn = async (ask) => {
+    if (out < AT_ONCE) out += 1; else await new Promise((go) => { turns.push(go); });
+    try { return await ask(); } finally { if (turns.length > 0) turns.shift()(); else out -= 1; }
+  };
+  const shared = (board, tab) => {
+    let one = asking.get(tab);
+    if (one === undefined) {
+      const files = new Map();
+      const read = (file) => { if (!files.has(file)) files.set(file, inTurn(() => board.read({ tab, file }))); return files.get(file); };
+      one = { read, listed: Promise.resolve().then(() => { asking.delete(tab); return inTurn(() => board.list({ tab })); }) };
+      asking.set(tab, one);
+    }
+    return one;
+  };
   function place(where, tab, file, whole) {
     const outer = window.cxBoard, { h } = Kit;
     // The board as the card asks it, each file named with the Inbox's tab. Moving a card to the organisation is the Inbox's own command.
@@ -1037,10 +1058,10 @@ window.cxInboxCard = (host) => {
     async function load() {
       if (!where.isConnected || S.busy.has(file)) return;
       try {
-        const rows = await outer.list({ tab }), [row, marks] = [file, "inbox-opened.json"].map((name) => rows.find((one) => one.file === name)), was = S.cards.get(file);
-        if (marks !== undefined && marks.modified !== openedAt) await outer.read({ tab, file: marks.file }).then((text) => { opened = json(text) ?? {}; openedAt = marks.modified; if (was !== undefined) draw(); }, () => {});
+        const { listed, read } = shared(outer, tab), rows = await listed, [row, marks] = [file, "inbox-opened.json"].map((name) => rows.find((one) => one.file === name)), was = S.cards.get(file);
+        if (marks !== undefined && marks.modified !== openedAt) await read(marks.file).then((text) => { opened = json(text) ?? {}; openedAt = marks.modified; if (was !== undefined) draw(); }, () => {});
         if (row !== undefined && was?.modified === row.modified) return;
-        const text = row === undefined ? undefined : await outer.read({ tab, file });
+        const text = row === undefined ? undefined : await read(file);
         if (S.busy.has(file) || S.cards.get(file) !== was) return;
         if (row === undefined) S.cards.delete(file); else S.cards.set(file, readCard(file, row.modified, text));
         if (S.cards.get(file)?.done !== undefined && !S.gone.has(file)) typed.delete(file);
