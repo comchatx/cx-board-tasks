@@ -1,6 +1,6 @@
 import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withAsked, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
@@ -15,8 +15,8 @@ const SLUG_MAX = 64;
 export const BOARD_READ_MAX = 5 * 1024 * 1024;
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
-type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly toolName?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
+type Part = { readonly id?: string; readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly toolName?: string; readonly toolCallId?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -53,6 +53,37 @@ export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
   return finished(messages).join("\n\n") || undefined;
+}
+
+/** A skill's text as pi puts it in for `/skill:<name>`, with what was written after the command under it. */
+const SKILL = /^<skill name="([^"]+)" [^>]*>\n[\s\S]*?\n<\/skill>(\n\n|$)/;
+/**
+ * The settle's messages with each of the seller's as they sent it: the words pi delivered, a skill's text given back as its command. A
+ * prompt's text does not name its command: it is the one input that is no message as it stands, where one message alone is no input.
+ */
+export function asSent(messages: readonly Message[], inputs: readonly string[] = []): Message[] {
+  const wrote = (one: Message): string => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join("").replace(SKILL, (_text, name: string, more: string) => `/skill:${name}${more && " "}`);
+  const users = messages.filter((one) => one.role === "user").map(wrote), odd = users.filter((one) => !inputs.includes(one)), spare = inputs.filter((one) => !users.includes(one));
+  return messages.map((one) => {
+    if (one.role !== "user") return one;
+    const words = wrote(one);
+    return { ...one, content: odd.length === 1 && spare.length === 1 && words === odd[0] ? spare[0]! : words };
+  });
+}
+
+/**
+ * A settle's messages, a request at a time: what the seller writes after cx has finished an answer is a request of its own, with its own
+ * card. What else wakes cx then, a helper's end or a plugin's message, stays with the request before it.
+ */
+export function requestsOf(messages: readonly Message[]): Message[][] {
+  const out: Message[][] = [[]];
+  let answered = false;
+  for (const one of messages) {
+    if (one.role === "user" && answered) { out.push([]); answered = false; }
+    answered ||= one.role === "assistant" && one.stopReason === "stop" && wordsOf(one) !== "";
+    out.at(-1)!.push(one);
+  }
+  return out;
 }
 
 /** Whether a run's last reply finished with no words. */
@@ -139,13 +170,10 @@ export function shownOf(sent: string): string {
   return words === "" ? [...rest.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim()).join("\n\n") : words;
 }
 
-/**
- * What the seller asked in a settle, a message at a time, in order: each as the seller sent it, pi's `input` event's text before a skill
- * is put in, where there was one for each of the settle's messages; else each message's own text.
- */
-export function askedOf(messages: readonly Message[], inputs: readonly string[] = []): Asked {
-  const users = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
-  const whole = inputs.length === users.length ? inputs : users, said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
+/** What the seller asked in a request, a message at a time, in the order cx had them. */
+export function askedOf(messages: readonly Message[]): Asked {
+  const whole = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
+  const said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
   // A page is named where every message came from it. 重试 sends them as one, which names one card: with answers to two, none is named.
   const marks = whole.map((one) => { const [, tab, card] = BOARD_MARK.exec(one) ?? []; return tab === undefined ? undefined : { tab: unnamed(tab), ...(card === undefined ? {} : { card: unnamed(card) }) }; });
   const only = (some: typeof marks) => (some.every((one) => JSON.stringify(one) === JSON.stringify(some[0])) ? some[0] : undefined), about = only(marks), again = only(marks.filter((one) => one?.card !== undefined));
@@ -332,20 +360,22 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
 
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
- * that card: what cx says about a question stands under it, and no second card is left. The words of the reply that asked stand before
- * them: where cx answers and asks in one reply, its last words alone would leave the answer out; and before both, what the run had finished by then. With no words at all it is the card as it
- * stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
+ * that card: what cx says about a question stands under it, and no second card is left. They go under the words cx wrote beside
+ * the call; where cx gave the call a `body` of its own, the card keeps that, and the words cx ends with, which mostly say it again, stay in
+ * the chat. With no words at all it is the card as it stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
  * meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
 function wordsOnAsking(messages: readonly Message[], person: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
   const from = messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1, since = messages.slice(from);
   const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
   if (at < 0) return undefined;
-  const on = askedOn(since[at]!)!, asking = since.slice(0, at).findLast((one) => one.role === "assistant");
-  const words = [...finished(messages.slice(0, from)), asking === undefined ? "" : wordsOf(asking), ...finished(since)].filter((one) => one !== "").join("\n\n");
+  const on = askedOn(since[at]!)!;
+  const own = since.flatMap(parts).some((one) => one.type === "toolCall" && one.id === since[at]!.toolCallId && typeof (one.arguments as { body?: unknown } | undefined)?.body === "string");
+  // What cx had finished before it was woken anew is no word about this question: it stays on the card in either case.
+  const words = finished(own ? messages.slice(0, from) : messages).join("\n\n");
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
-    const held = readFileSync(on.file, "utf8"), text = words === "" && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
+    const held = readFileSync(on.file, "utf8"), text = words === "" && !own && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
     if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
     if (text !== held) writeWhole(on.file, text);
     return { file: on.file, text };
@@ -426,15 +456,20 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
   pi.on("session_compact_failed", (event) => { if (event.reason === "overflow" && !event.aborted) tooLong = true; });
   pi.on("agent_settled", (event, ctx) => {
-    const messages = run, began = before, said = inputs, long = tooLong;
+    const requests = requestsOf(asSent(run, inputs)), began = before, long = tooLong;
     run = [];
     before = undefined;
     inputs = [];
     tooLong = false;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
-    const asked = askedOf(messages, said);
-    const ended = endedOf(messages, event.aborted, long);
+    for (const [n, one] of requests.entries()) settled(one, n === requests.length - 1 && event.aborted, n === requests.length - 1 && long, began, person, ctx);
+    writeSources(person, TAB);
+  });
+  /** One request's cards: what the seller asked, and what cx finished on it. */
+  const settled = (messages: readonly Message[], aborted: boolean, long: boolean, began: ReadonlySet<string> | undefined, person: string, ctx: ExtensionContext): void => {
+    const asked = askedOf(messages);
+    const ended = endedOf(messages, aborted, long);
     if (ended !== undefined && asked.shown.length > 0) {
       const last = messages.findLast((one) => one.role === "assistant");
       const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
@@ -448,7 +483,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       for (const one of new Set(runsOf(helped))) if (sellerWrote || !worksFor.has(one)) worksFor.set(one, worksFor.has(one) ? undefined : request);
       for (const one of runsOf(ends)) worksFor.set(one, undefined);
     };
-    if (event.aborted) { keep(); return; }
+    if (aborted) { keep(); return; }
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
     // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
     if (from !== undefined && began !== undefined) {
@@ -470,16 +505,15 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       const { file, text } = onAsking ?? card!;
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
       const last = messages.findLast((one) => one.role === "assistant")!;
-      const leaf = ctx.sessionManager.getLeafEntry();
-      if (answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
+      const entry = ctx.sessionManager.getBranch().findLast((one) => one.type === "message" && one.message.role === "assistant" && (one.message as Message).timestamp === last.timestamp);
+      if (answer === wordsOf(last) && (onAsking === undefined || text.includes(answer)) && holdsWhole(text, last) && entry !== undefined) pi.setLabel(entry.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
       if (added !== undefined) for (const [one, on] of worksFor) if (on === first) worksFor.set(one, added);
     }
     keep(card);
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
     const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
     for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
-    writeSources(person, TAB);
-  });
+  };
 }
 
 /** The tools that ask the seller on a card and take its `place`, cx-ask-user-question's. */
@@ -487,19 +521,26 @@ export const ASKING: readonly string[] = ["ask_user_question", "propose", "sugge
 
 /**
  * Where cx asks the seller without a `place`, the card's place is a new file of the person's Inbox; a `place` cx gives stays. pi prepares
- * all the calls of one reply before any writes its card, so a name given to one is kept from the next.
+ * all the calls of one reply before any writes its card, so a name given to one is kept from the next. An asking on a card of the Inbox
+ * without a `body` takes the words cx wrote beside the call.
  */
 export function placeAskings(pi: ExtensionAPI, options: { readonly now?: () => number } = {}): void {
   if (process.env[CHILD] === "1") return;
   const given = new Set<string>();
   pi.on("tool_call", (event, ctx) => {
     if (!ASKING.includes(event.toolName)) return;
-    const input = event.input as { place?: unknown; title?: string; questions?: readonly { readonly question: string }[] };
-    const person = input.place === undefined ? personDir(ctx.cwd) : undefined;
+    const input = event.input as { body?: string; place?: { readonly file: string }; title?: string; questions?: readonly { readonly question: string }[] };
+    const person = personDir(ctx.cwd);
     if (person === undefined) return;
-    const dir = join(person, TAB), name = freeName(dir, input.title ?? input.questions?.[0]?.question ?? "", (options.now ?? Date.now)(), given);
-    given.add(name);
-    input.place = { file: join(dir, name) };
+    const dir = join(person, TAB);
+    if (input.place === undefined) {
+      const name = freeName(dir, input.title ?? input.questions?.[0]?.question ?? "", (options.now ?? Date.now)(), given);
+      given.add(name);
+      input.place = { file: join(dir, name) };
+    }
+    const reply = ctx.sessionManager.getBranch().findLast((one) => one.type === "message" && one.message.role === "assistant");
+    const beside = reply?.type === "message" ? wordsOf(reply.message as Message) : "";
+    if (beside !== "" && resolve(ctx.cwd, input.place.file).startsWith(dir + sep)) input.body ??= beside;
   });
 }
 

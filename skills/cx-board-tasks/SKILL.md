@@ -9,7 +9,7 @@ The Inbox is a tab of the board the `cx-board` skill describes: the directory `i
 
 The seller reads each card on its own, later, without the chat beside it, so a card holds all they need of it. In the chat they see the card's row, its title and where it stands, and press it to read the card. What you do on the way, your steps, is the chat's and not a card. A question for the seller can be a card: the seller answers it when they come to the Inbox, and your turn does not wait on it. The Inbox itself keeps each answer you end a turn with as a card.
 
-A question asked with `ask_user_question`, `propose` or `suggest_plugins` goes to the Inbox by itself where it names no other `place`: the words you write in the message that asks, and those you end that turn with, stand on its card in the Inbox, under the question, and leave no second card. The three tools are the plugin Question Cards'; where it is not installed, none is there, and a question is a card you write.
+A question asked with `ask_user_question`, `propose` or `suggest_plugins` goes to the Inbox by itself where it names no other `place`: its `body`, or without one the words you end that turn with, stand on its card in the Inbox, under the question, and leave no second card. The three tools are the plugin Question Cards'; where it is not installed, none is there, and a question is a card you write.
 
 ## A card
 
@@ -32,7 +32,7 @@ The margin stands on that number, and **no file here holds it**:
 - The seller may dismiss a card that asks, 忽略 / Dismiss.
 - `level` says how urgent the card is, as the `cx-board` skill says: the Inbox marks each card by it, a card without it is 常规 / Routine, and the seller may change it.
 - `from` names the plugin that wrote the card, by its package name, as `from: "@comchatx/cx-featured-offer"`: the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.
-- `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title, its questions and the seller's answers; its words stay in the file but are not shown there.
+- `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title and, opened, its words, its questions and the seller's answers.
 
 ```markdown
 ---

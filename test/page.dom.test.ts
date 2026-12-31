@@ -903,13 +903,13 @@ it("dismisses a card that asks with options by its ×, sending nothing", async (
   expect(made.held.get("q.md")!.text).toContain("done: dismissed\n");
 });
 
-it("says each question and its answer once under Done", async () => {
+it("says a card's words, then each question and its answer once, under Done", async () => {
   const answers = JSON.stringify(JSON.stringify({ form: "comchatx.options/1", answers: [{ chosen: ["Yiwu A"] }, null] }));
   const made = open({ "q.md": FORM(TWO).replace("level: 2\n", `level: 2\ndone: answered\ndoneAt: 2026-11-10T09:00:00.000Z\nanswers: ${answers}\n`) });
   await settle();
   made.tell("focus", "q.md");
   await settle();
-  expect([...document.querySelectorAll(".t-done p")].map((one) => one.textContent)).toEqual(["Which supplier?", "Yiwu A", "How many?", "Not answered"]);
+  expect([...document.querySelectorAll(".t-done p")].map((one) => one.textContent)).toEqual(["Who ships it?", "Which supplier?", "Yiwu A", "How many?", "Not answered"]);
 });
 
 const CONFIRM = (title: string, more = ""): string => `---\ntitle: ${title}\n${more}questions: ${JSON.stringify(JSON.stringify({ form: "comchatx.confirm/1", title }))}\n---\nThe kettle sells 6 a day.\n`;
@@ -1473,7 +1473,7 @@ it("keeps a card that asks with options from shrinking any part of its questionn
     open({ "q.md": FORM(ONE).replace("title: Pick a supplier", "title: Which of these should I turn into a change proposal for the blue kettle's listing?") });
     await settle();
     const parts = [...cardOf("q.md").querySelectorAll<HTMLElement>(".kit-asked > *")];
-    expect(parts.map((one) => one.className)).toEqual(expect.arrayContaining(["entry-title", "t-meta", "kit-options"]));
+    expect(parts.map((one) => one.className)).toEqual(expect.arrayContaining(["entry-title", "t-under", "kit-options"]));
     expect(parts.map((one) => [one.className, getComputedStyle(one).flexShrink])).toEqual(parts.map((one) => [one.className, one.classList.contains("kit-options") ? "1" : "0"]));
   } finally {
     style.remove();
@@ -2027,10 +2027,10 @@ it("only puts an install away, with its 撤销, where nothing is asked on it any
   expect([made.held.get("i.md")!.text.includes("done: dismissed"), document.querySelector(".t-gone button")!.textContent]).toEqual([true, "Undo"]);
 });
 
-it("draws the words cx ended its turn with under the question it asked by a tool, in the list and whole, and none on a card cx wrote itself, whose words are on its own tab", async () => {
+it("draws a card's words under its question, in the list and whole, whether a tool of cx's wrote the card or cx itself", async () => {
   const made = open({ "t.md": ASKED_BY_TOOL("\nYiwu is **cheaper**.\n"), "n.md": ASKED_BY_TOOL(), "own.md": FORM(ONE) });
   await settle();
-  expect(["t.md", "n.md", "own.md"].map((file) => cardOf(file).querySelector(".t-words")?.textContent)).toEqual(["Yiwu is **cheaper**.", undefined, undefined]);
+  expect(["t.md", "n.md", "own.md"].map((file) => cardOf(file).querySelector(".t-words")?.textContent)).toEqual(["Yiwu is **cheaper**.", undefined, "Who ships it?"]);
   const whole = await wholeOf(made, "t.md");
   expect([whole.querySelector(".t-page-words")!.textContent, whole.classList.contains("t-once"), [...whole.querySelectorAll("h1")].map((one) => one.textContent)]).toEqual(["Yiwu is **cheaper**.", true, ["Which supplier?"]]);
   expect((await wholeOf(made, "n.md")).querySelector(".t-page-words")).toBeNull();
