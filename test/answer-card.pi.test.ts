@@ -29,11 +29,11 @@ afterEach(() => { rmSync(cwd, { recursive: true, force: true }); });
 const ASKED = '---\ntitle: "How should it ship?"\nasks: true\nquestions: {"form":"comchatx.options/1","ask":"a1"}\n---\n';
 const ANOTHER = ASKED.replace("a1", "another").replace(/\n$/, "\n\nNew body.\n");
 const asker = (pi: ExtensionAPI): void => pi.registerTool({
-  name: "ask", label: "Ask", description: "Asks", parameters: { type: "object", properties: { file: { type: "string" }, gone: { type: "boolean" }, other: { type: "boolean" } }, required: ["file"] } as never,
+  name: "ask", label: "Ask", description: "Asks", parameters: { type: "object", properties: { file: { type: "string" }, body: { type: "string" }, gone: { type: "boolean" }, other: { type: "boolean" } }, required: ["file"] } as never,
   async execute(_call, params) {
-    const { file, gone, other } = params as { file: string; gone?: boolean; other?: boolean };
+    const { file, body, gone, other } = params as { file: string; body?: string; gone?: boolean; other?: boolean };
     mkdirSync(join(file, ".."), { recursive: true });
-    if (gone !== true) writeFileSync(file, other === true ? ANOTHER : ASKED);
+    if (gone !== true) writeFileSync(file, `${other === true ? ANOTHER : ASKED}${body === undefined ? "" : `\n${body}\n`}`);
     return { content: [{ type: "text", text: "Asked." }], details: { ask: "a1", file } };
   },
 });
@@ -255,10 +255,10 @@ it("on pi, a helper's end that comes in while cx answers leaves the answer on th
     // The chat shows the first answer where it stands, so no card takes a later one's place.
     expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
     rmSync(inbox, { recursive: true });
-    faux.setResponses([ends, fauxAssistantMessage([fauxText("The ads cost more."), fauxToolCall("ask", { file: one })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Your pick.")])]);
+    faux.setResponses([ends, fauxAssistantMessage([fauxToolCall("ask", { file: one, body: "The ads cost more." })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Your pick.")])]);
     await pi.prompt("how many blue?"); await pi.waitForIdle();
     expect(cards()).toHaveLength(1);
-    expect(readFileSync(one, "utf8")).toContain("\n\n40 blue.\n\nThe ads cost more.\n\nYour pick.");
+    expect(readFileSync(one, "utf8")).toContain("\n\nThe ads cost more.\n\n40 blue.\n\nYour pick.");
   } finally {
     pi.dispose();
   }
@@ -405,9 +405,9 @@ it("on pi, the words cx ends a run with stand on the card it asked with, with wh
   }
 });
 
-it("on pi, the answer cx gives in the reply that asks stands on the card before the words it ends with, and alone where it ends with none", async () => {
+it("on pi, the words cx asked with stay on the card, before the words it ends with, and alone where it ends with none", async () => {
   const pi = await session();
-  const answering = (words: string, file: string) => fauxAssistantMessage([fauxText(words), fauxToolCall("ask", { file })], { stopReason: "toolUse" });
+  const answering = (body: string, file: string) => fauxAssistantMessage([fauxToolCall("ask", { file, body })], { stopReason: "toolUse" });
   const body = (file: string): string => readFileSync(file, "utf8").split("\n---\n").slice(1).join("\n---\n");
   try {
     const one = join(inbox, "one.md"), two = join(inbox, "two.md");
@@ -417,7 +417,6 @@ it("on pi, the answer cx gives in the reply that asks stands on the card before 
       fauxAssistantMessage([fauxText("All listed above.")]),
     ]);
     await pi.prompt("who lost the Buy Box?");
-    // The reply that asked, and no step before it.
     expect([body(one), cards().length]).toEqual(["\nThree listings lost it:\n\n- `B0A`\n- `B0B`\n\nAll listed above.\n", 1]);
     faux.setResponses([answering("Sea is cheaper.", two), fauxAssistantMessage([])]);
     await pi.prompt("sea or air?");
@@ -476,24 +475,24 @@ it("on pi, a file that holds another asking by the time cx speaks keeps its word
 /** Question Cards' three tools by their names, as they take a `place`; an ask with none is asked in the chat. `heard` keeps the places given. */
 const questionCards = (heard: (string | undefined)[]) => (pi: ExtensionAPI): void => {
   for (const name of ASKING) pi.registerTool({
-    name, label: name, description: "Asks", parameters: { type: "object", properties: { title: { type: "string" }, questions: { type: "array" }, place: { type: "object" } } } as never,
+    name, label: name, description: "Asks", parameters: { type: "object", properties: { title: { type: "string" }, questions: { type: "array" }, body: { type: "string" }, place: { type: "object" } } } as never,
     async execute(call, params): Promise<{ content: { type: "text"; text: string }[]; details: { ask: string; file?: string } }> {
-      const { place, title, questions } = params as { place?: { file: string }; title?: string; questions?: { question: string }[] };
+      const { place, body, title, questions } = params as { place?: { file: string }; body?: string; title?: string; questions?: { question: string }[] };
       heard.push(place?.file);
       if (place === undefined) return { content: [{ type: "text", text: "Asked in the chat." }], details: { ask: call } };
       mkdirSync(join(place.file, ".."), { recursive: true });
-      writeFileSync(place.file, `---\ntitle: ${JSON.stringify(title ?? questions![0]!.question)}\nasks: true\nquestions: {"form":"comchatx.options/1","ask":${JSON.stringify(call)}}\n---\n`);
+      writeFileSync(place.file, `---\ntitle: ${JSON.stringify(title ?? questions![0]!.question)}\nasks: true\nquestions: {"form":"comchatx.options/1","ask":${JSON.stringify(call)}}\n---\n${body === undefined ? "" : `\n${body}\n`}`);
       return { content: [{ type: "text", text: `The card is at ${place.file}.` }], details: { ask: call, file: place.file } };
     },
   });
 };
 const AT = Date.UTC(2026, 11, 28, 1, 2, 3);
-async function asking(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], words = "I asked you.", inbox = true, said = "Which box?"): Promise<{ readonly heard: readonly (string | undefined)[]; readonly labels: readonly unknown[] }> {
+async function asking(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], words = "I asked you.", inbox = true, said = "Which box?", beside = ""): Promise<{ readonly heard: readonly (string | undefined)[]; readonly labels: readonly unknown[] }> {
   const heard: (string | undefined)[] = [];
   const pi = await session([...(inbox ? [(api: ExtensionAPI) => { placeAskings(api, { now: () => AT }); }] : []), questionCards(heard)], ASKING);
   try {
     faux.setResponses([
-      fauxAssistantMessage(calls.map((one) => fauxToolCall(one.name, one.args as never)), { stopReason: "toolUse" }),
+      fauxAssistantMessage([...(beside === "" ? [] : [fauxText(beside)]), ...calls.map((one) => fauxToolCall(one.name, one.args as never))], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxText(words)]),
     ]);
     await pi.prompt(said);
@@ -517,6 +516,32 @@ it("on pi, two questions asked in one reply with the same name are two cards", a
   const { heard } = await asking([{ name: "propose", args: { title: "补货吗？" } }, { name: "propose", args: { title: "涨价吗？" } }]);
   expect(heard).toEqual([join(inbox, "20261228-010203-answer.md"), join(inbox, "20261228-010203-answer-2.md")]);
   expect(cards().map((one) => /title: "(.*)"/.exec(one)![1]).sort()).toEqual(["涨价吗？", "补货吗？"].sort());
+});
+
+it("on pi, an asking on a card of the Inbox takes the words beside the call, where cx gave it no body of its own; one on another tab does not", async () => {
+  const under = (file: string): string => readFileSync(file, "utf8").split("\n---\n")[1]!, at = (tab: string): string => join(cwd, "board", "acct-1", tab, "one.md");
+  const ask = async (args: Record<string, unknown>): Promise<string> => { rmSync(inbox, { recursive: true, force: true }); return under((await asking([{ name: "propose", args: { title: "Go?", ...args } }], "Over to you.", true, "Which?", "Sea is [cheaper](https://a.example/?b=1).")).heard[0]!); };
+  expect(await ask({})).toBe("\nSea is [cheaper](https://a.example/?b=1).\n\nOver to you.\n");
+  expect(await ask({ place: { file: at("inbox") } })).toBe("\nSea is [cheaper](https://a.example/?b=1).\n\nOver to you.\n");
+  expect(await ask({ body: "My own." })).toBe("\nMy own.\n\nOver to you.\n");
+  expect(await ask({ place: { file: at("offers") } })).toBe("");
+});
+
+it("on pi, a card keeps the words cx asked with where the seller writes on before cx ends its turn", async () => {
+  const pi = await session();
+  try {
+    const one = join(inbox, "one.md");
+    faux.setResponses([
+      () => { void pi.steer("it is done"); return fauxAssistantMessage([fauxToolCall("ask", { file: one, body: "Sea is cheaper." })], { stopReason: "toolUse" }); },
+      fauxAssistantMessage([fauxText("Good.")]),
+    ]);
+    await pi.prompt("ship the lot");
+    await pi.waitForIdle();
+    expect(readFileSync(one, "utf8")).toBe(`${ASKED}\nSea is cheaper.\n`);
+    expect(cards()).toHaveLength(2);
+  } finally {
+    pi.dispose();
+  }
 });
 
 it("on pi, a place cx gives itself stays", async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0
+
+- What cx says about a question stays on its card from the moment the card is there, with what cx writes after it underneath. Until now those words came only when cx had finished, and were missing where you wrote another message first. With Question Cards 0.4.0 this also holds for models that hand on only a short summary of the words beside a question, such as Claude Opus 5.6.
+
 ## 0.15.0
 
 - When cx gives your request to a helper, the helper's result goes onto the card of that request, and becomes its title. Until now you got two cards: one that said a helper was on it, and later one with the result, which did not show what you had asked. If you have marked the first card as done in the meantime, the result still gets a card of its own.

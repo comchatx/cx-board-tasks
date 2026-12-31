@@ -332,8 +332,8 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
 
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
- * that card: what cx says about a question stands under it, and no second card is left. The words of the reply that asked stand before
- * them: where cx answers and asks in one reply, its last words alone would leave the answer out; and before both, what the run had finished by then. With no words at all it is the card as it
+ * that card: what cx says about a question stands under it, and no second card is left. They go under what stands there, the words cx asked
+ * with, which the asking tool wrote (`body`). With no words at all it is the card as it
  * stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
  * meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
@@ -341,8 +341,7 @@ function wordsOnAsking(messages: readonly Message[], person: string, asked: Aske
   const from = messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1, since = messages.slice(from);
   const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
   if (at < 0) return undefined;
-  const on = askedOn(since[at]!)!, asking = since.slice(0, at).findLast((one) => one.role === "assistant");
-  const words = [...finished(messages.slice(0, from)), asking === undefined ? "" : wordsOf(asking), ...finished(since)].filter((one) => one !== "").join("\n\n");
+  const on = askedOn(since[at]!)!, words = finished(messages).join("\n\n");
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
     const held = readFileSync(on.file, "utf8"), text = words === "" && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
@@ -487,19 +486,26 @@ export const ASKING: readonly string[] = ["ask_user_question", "propose", "sugge
 
 /**
  * Where cx asks the seller without a `place`, the card's place is a new file of the person's Inbox; a `place` cx gives stays. pi prepares
- * all the calls of one reply before any writes its card, so a name given to one is kept from the next.
+ * all the calls of one reply before any writes its card, so a name given to one is kept from the next. An asking on a card of the Inbox
+ * without a `body` takes the words cx wrote beside the call.
  */
 export function placeAskings(pi: ExtensionAPI, options: { readonly now?: () => number } = {}): void {
   if (process.env[CHILD] === "1") return;
   const given = new Set<string>();
   pi.on("tool_call", (event, ctx) => {
     if (!ASKING.includes(event.toolName)) return;
-    const input = event.input as { place?: unknown; title?: string; questions?: readonly { readonly question: string }[] };
-    const person = input.place === undefined ? personDir(ctx.cwd) : undefined;
+    const input = event.input as { body?: string; place?: { readonly file: string }; title?: string; questions?: readonly { readonly question: string }[] };
+    const person = personDir(ctx.cwd);
     if (person === undefined) return;
-    const dir = join(person, TAB), name = freeName(dir, input.title ?? input.questions?.[0]?.question ?? "", (options.now ?? Date.now)(), given);
-    given.add(name);
-    input.place = { file: join(dir, name) };
+    const dir = join(person, TAB);
+    if (input.place === undefined) {
+      const name = freeName(dir, input.title ?? input.questions?.[0]?.question ?? "", (options.now ?? Date.now)(), given);
+      given.add(name);
+      input.place = { file: join(dir, name) };
+    }
+    const reply = ctx.sessionManager.getBranch().findLast((one) => one.type === "message" && one.message.role === "assistant");
+    const beside = reply?.type === "message" ? wordsOf(reply.message as Message) : "";
+    if (beside !== "" && resolve(ctx.cwd, input.place.file).startsWith(dir + sep)) input.body ??= beside;
   });
 }
 

@@ -34,10 +34,10 @@ export function withFrom(text: string, from: string): string | undefined {
   return head === null ? `---\nfrom: ${JSON.stringify(from)}\n---\n${body}` : `---\nfrom: ${JSON.stringify(from)}\n${body.slice(body.indexOf("\n") + 1)}`;
 }
 
-/** The card's text with these lines last in its head and these words under it, in place of any; none where it has no head. */
+/** The card's text with these lines last in its head and these words under what stands there; none where it has no head. */
 export function withWords(text: string, lines: string, words: string): string | undefined {
-  const head = HEAD.exec(text)?.[1];
-  return head === undefined ? undefined : `---\n${head}\n${lines}---\n${words === "" ? "" : `\n${words}\n`}`;
+  const found = HEAD.exec(text), head = found?.[1], under = found === null ? "" : [text.slice(found[0].length).trim(), words].filter((one) => one !== "").join("\n\n");
+  return head === undefined ? undefined : `---\n${head}\n${lines}---\n${under === "" ? "" : `\n${under}\n`}`;
 }
 
 /** A card that asks, with these lines last in its head; none where it asks nothing or its head says already whose words it came from. */
