@@ -258,7 +258,7 @@ it("on pi, a helper's end that comes in while cx answers leaves the answer on th
     faux.setResponses([ends, fauxAssistantMessage([fauxToolCall("ask", { file: one, body: "The ads cost more." })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Your pick.")])]);
     await pi.prompt("how many blue?"); await pi.waitForIdle();
     expect(cards()).toHaveLength(1);
-    expect(readFileSync(one, "utf8")).toContain("\n\nThe ads cost more.\n\n40 blue.\n\nYour pick.");
+    expect(readFileSync(one, "utf8")).toMatch(/\n\nThe ads cost more\.\n\n40 blue\.\n$/);
   } finally {
     pi.dispose();
   }
@@ -405,7 +405,7 @@ it("on pi, the words cx ends a run with stand on the card it asked with, with wh
   }
 });
 
-it("on pi, the words cx asked with stay on the card, before the words it ends with, and alone where it ends with none", async () => {
+it("on pi, the body cx asked with stays on the card alone, whether cx ends with words or with none", async () => {
   const pi = await session();
   const answering = (body: string, file: string) => fauxAssistantMessage([fauxToolCall("ask", { file, body })], { stopReason: "toolUse" });
   const body = (file: string): string => readFileSync(file, "utf8").split("\n---\n").slice(1).join("\n---\n");
@@ -417,7 +417,7 @@ it("on pi, the words cx asked with stay on the card, before the words it ends wi
       fauxAssistantMessage([fauxText("All listed above.")]),
     ]);
     await pi.prompt("who lost the Buy Box?");
-    expect([body(one), cards().length]).toEqual(["\nThree listings lost it:\n\n- `B0A`\n- `B0B`\n\nAll listed above.\n", 1]);
+    expect([body(one), cards().length]).toEqual(["\nThree listings lost it:\n\n- `B0A`\n- `B0B`\n", 1]);
     faux.setResponses([answering("Sea is cheaper.", two), fauxAssistantMessage([])]);
     await pi.prompt("sea or air?");
     expect([body(two), cards().length]).toEqual(["\nSea is cheaper.\n", 2]);
@@ -523,9 +523,25 @@ it("on pi, an asking on a card of the Inbox takes the words beside the call, whe
   const ask = async (args: Record<string, unknown>): Promise<string> => { rmSync(inbox, { recursive: true, force: true }); return under((await asking([{ name: "propose", args: { title: "Go?", ...args } }], "Over to you.", true, "Which?", "Sea is [cheaper](https://a.example/?b=1).")).heard[0]!); };
   expect(await ask({})).toBe("\nSea is [cheaper](https://a.example/?b=1).\n\nOver to you.\n");
   expect(await ask({ place: { file: at("inbox") } })).toBe("\nSea is [cheaper](https://a.example/?b=1).\n\nOver to you.\n");
-  expect(await ask({ body: "My own." })).toBe("\nMy own.\n\nOver to you.\n");
+  expect(await ask({ body: "My own." })).toBe("\nMy own.\n");
   expect(await ask({ place: { file: at("offers") } })).toBe("");
-  expect(await ask({ body: "    indented\n\nThen words." })).toBe("\n    indented\n\nThen words.\n\nOver to you.\n");
+  expect(await ask({ body: "    indented\n\nThen words." })).toBe("\n    indented\n\nThen words.\n");
+});
+
+it("on pi, where cx gave a question a body, what cx ends its turn with stays in the chat: the card has what the seller asked and the body, and there is no second card", async () => {
+  const { heard, labels, entries } = await asking([{ name: "propose", args: { title: "Go?", body: "Sea is cheaper." } }], "Sea is cheaper. Your pick.", true, "Which?");
+  expect(cards()).toHaveLength(1);
+  expect(readFileSync(heard[0]!, "utf8")).toMatch(/\nasked: \["Which\?"\]\n---\n\nSea is cheaper\.\n$/);
+  expect(labels).toEqual([]);
+  expect(entries).toContain("Sea is cheaper. Your pick.");
+});
+
+it.each(JSON.parse(readFileSync(new URL("./said-twice.json", import.meta.url), "utf8")) as { said: string; asked: { body: string }; ends: string }[])("on pi, a real answer that says its question's body again leaves it once on the card: $said", async ({ said, asked, ends }) => {
+  const { labels } = await asking([{ name: "ask_user_question", args: asked }], ends, true, said);
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]!.split("\n---\n").slice(1).join("\n---\n")).toBe(`\n${asked.body}\n`);
+  for (const link of new Set(asked.body.match(/https:[^)]+/g))) expect(cards()[0]!.split(link)).toHaveLength(2);
+  expect(labels).toEqual([]);
 });
 
 it.each(ASKING)("on pi, %s of a Question Cards that knows no `body` asks all the same; the words beside the call stay in the chat", async (name) => {

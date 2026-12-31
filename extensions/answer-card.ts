@@ -15,8 +15,8 @@ const SLUG_MAX = 64;
 export const BOARD_READ_MAX = 5 * 1024 * 1024;
 const PERSON = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
-type Part = { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
-type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly toolName?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
+type Part = { readonly id?: string; readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown };
+type Message = { readonly role: string; readonly content?: string | readonly Part[]; readonly stopReason?: string; readonly customType?: string; readonly toolName?: string; readonly toolCallId?: string; readonly provider?: string; readonly model?: string; readonly errorMessage?: string; readonly timestamp?: number; readonly details?: unknown };
 
 /** The person's board: the one the computer names (`CX_PERSON_FACTS`), else the one person's directory under `board/`, else none. */
 export function personDir(cwd: string, facts: string | undefined = process.env[PERSON_FACTS]): string | undefined {
@@ -332,19 +332,22 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
 
 /**
  * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
- * that card: what cx says about a question stands under it, and no second card is left. They go under what stands there, the words cx asked
- * with, which the asking tool wrote (`body`). With no words at all it is the card as it
- * stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
+ * that card: what cx says about a question stands under it, and no second card is left. They go under the words cx wrote beside
+ * the call; where cx gave the call a `body` of its own, the card keeps that, and the words cx ends with, which mostly say it again, stay in
+ * the chat. With no words at all it is the card as it stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
  * meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
 function wordsOnAsking(messages: readonly Message[], person: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
   const from = messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1, since = messages.slice(from);
   const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
   if (at < 0) return undefined;
-  const on = askedOn(since[at]!)!, words = finished(messages).join("\n\n");
+  const on = askedOn(since[at]!)!;
+  const own = since.flatMap(parts).some((one) => one.type === "toolCall" && one.id === since[at]!.toolCallId && typeof (one.arguments as { body?: unknown } | undefined)?.body === "string");
+  // What cx had finished before it was woken anew is no word about this question: it stays on the card in either case.
+  const words = finished(own ? messages.slice(0, from) : messages).join("\n\n");
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
-    const held = readFileSync(on.file, "utf8"), text = words === "" && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
+    const held = readFileSync(on.file, "utf8"), text = words === "" && !own && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
     if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
     if (text !== held) writeWhole(on.file, text);
     return { file: on.file, text };
