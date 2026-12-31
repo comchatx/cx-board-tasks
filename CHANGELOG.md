@@ -5,6 +5,7 @@
 - With Question Cards 0.4.0: what cx says about a question goes onto its card as cx asks. Until now those words came only when cx had finished, were missing where you wrote another message first, and were missing with models that hand on only a short summary of the words beside a question, such as Claude Opus 5.6.
 - Where cx wrote the question's reasons onto the card itself, what it writes to end its turn stays in the chat, so that the card does not say the same thing twice.
 - A card with a question and options that cx wrote itself, with no asking tool, shows its words in the list and, opened, under Done, as the tools' cards do. Until now they stood only on the opened card.
+- A message you write while cx is busy gets a card of its own once cx has finished an answer before it. Until now both answers stood on one card, the older one as its title and the newer one underneath.
 - Update Question Cards together with this version. With an older Question Cards the question is asked as before, and what cx writes beside it stays in the chat; the card has only what cx ends its turn with.
 
 ## 0.15.0

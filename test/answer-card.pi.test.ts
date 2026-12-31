@@ -37,14 +37,14 @@ const asker = (pi: ExtensionAPI): void => pi.registerTool({
     return { content: [{ type: "text", text: "Asked." }], details: { ask: "a1", file } };
   },
 });
-async function session(more: readonly ((pi: ExtensionAPI) => void)[] = [], tools: readonly string[] = []) {
+async function session(more: readonly ((pi: ExtensionAPI) => void)[] = [], tools: readonly string[] = [], compaction: Record<string, unknown> = { enabled: false }) {
   const agentDir = join(cwd, ".agent");
   const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); asker(pi); }, ...more] } as never);
   await resourceLoader.reload();
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
   await modelRuntime.setRuntimeApiKey(faux.getModel().provider, "stand-in");
-  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "read", "edit", "write", "ask", ...tools], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction: { enabled: false }, retry: { enabled: false } }) } as never);
+  const { session } = await createAgentSession({ cwd, agentDir, model: faux.getModel(), modelRuntime, resourceLoader, tools: ["bash", "read", "edit", "write", "ask", ...tools], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory({ compaction, retry: { enabled: false } }) } as never);
   return session;
 }
 const cards = (): readonly string[] => { try { return readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")).sort(); } catch { return []; } };
@@ -223,7 +223,7 @@ it("on pi, the answer's card stands beside a card cx only read and beside one it
   }
 });
 
-it("on pi, a message the seller queued while cx answered settles with the first: one card, both questions and both answers, and neither answer gives way to it in the chat", async () => {
+it("on pi, a message the seller queued while cx answered has a card of its own, and each answer's entry names its card", async () => {
   const pi = await session();
   try {
     faux.setResponses([
@@ -232,8 +232,34 @@ it("on pi, a message the seller queued while cx answered settles with the first:
     ]);
     await pi.prompt("how many blue?");
     await pi.waitForIdle();
-    expect(cards()).toEqual(["---\nasked: [\"how many blue?\",\"and the red one?\"]\ntitle: \"40 blue.\"\n---\n\n12 red.\n"]);
-    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
+    expect(cards()).toEqual(['---\nasked: ["and the red one?"]\ntitle: "12 red."\n---\n', '---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n']);
+    const names = labelled(pi.sessionManager.getEntries() as unknown as Entry[]);
+    expect(names.map(([, label]) => readFileSync(join(inbox, String(label).slice("card:inbox/".length)), "utf8"))).toEqual([expect.stringContaining("40 blue."), expect.stringContaining("12 red.")]);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, the newest answer stands on its own card after messages, notices and a compaction while cx was busy, and what cx answers together stays one card", async () => {
+  let api!: ExtensionAPI;
+  const pi = await session([(one) => { api = one; }], [], { enabled: true, reserveTokens: faux.getModel().contextWindow - 3_000, keepRecentTokens: 1 });
+  let compacted = 0;
+  pi.subscribe((event) => { if (event.type === "compaction_end" && event.result !== undefined) compacted += 1; });
+  const notice = () => { api.sendMessage({ customType: "background-job", content: "A job ended.", display: true }, { triggerTurn: true, deliverAs: "steer" }); };
+  try {
+    let step = 0;
+    faux.setResponses(Array.from({ length: 12 }, () => (context: { messages: readonly unknown[]; systemPrompt?: string }) => {
+      if (/summar/i.test(context.systemPrompt ?? "")) return fauxAssistantMessage([fauxText("A summary.")]);
+      step += 1;
+      if (step === 1) { void pi.followUp("and the red one?"); return fauxAssistantMessage([fauxText("40 blue.")]); }
+      if (step === 2) { notice(); void pi.steer("and the green one?"); return fauxAssistantMessage([fauxToolCall("bash", { command: "yes word | head -4000" })], { stopReason: "toolUse" }); }
+      if (step === 3) { notice(); return fauxAssistantMessage([fauxToolCall("bash", { command: "echo 7" })], { stopReason: "toolUse" }); }
+      return fauxAssistantMessage([fauxText("12 red, 7 green.")]);
+    }) as never);
+    await pi.prompt("how many blue?");
+    await pi.waitForIdle();
+    expect(compacted).toBeGreaterThan(0);
+    expect(cards()).toEqual(['---\nasked: ["and the red one?","and the green one?"]\ntitle: "12 red, 7 green."\n---\n', '---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n']);
   } finally {
     pi.dispose();
   }

@@ -1,6 +1,6 @@
 import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withAsked, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
 
 /** The Inbox's tab on the person's board, declared in `package.json` (`comchatx.board`). */
@@ -53,6 +53,22 @@ export function answerOf(messages: readonly Message[]): string | undefined {
   const last = messages.findLast((one) => one.role === "assistant");
   if (last === undefined || last.stopReason !== "stop") return undefined;
   return finished(messages).join("\n\n") || undefined;
+}
+
+/**
+ * A settle's messages, a request at a time: what the seller writes after cx has finished an answer is a request of its own, with its own
+ * card. What else wakes cx then, a helper's end or a plugin's message, stays with the request before it. `said` goes along where pi gave one input for each message.
+ */
+export function requestsOf(messages: readonly Message[], said: readonly string[] = []): { readonly messages: Message[]; readonly said: readonly string[] }[] {
+  const out: { messages: Message[]; said: string[] }[] = [{ messages: [], said: [] }], given = [...(messages.filter((one) => one.role === "user").length === said.length ? said : [])];
+  let answered = false;
+  for (const one of messages) {
+    if (one.role === "user" && answered) { out.push({ messages: [], said: [] }); answered = false; }
+    answered ||= one.role === "assistant" && one.stopReason === "stop" && wordsOf(one) !== "";
+    out.at(-1)!.messages.push(one);
+    if (one.role === "user" && given.length > 0) out.at(-1)!.said.push(given.shift()!);
+  }
+  return out;
 }
 
 /** Whether a run's last reply finished with no words. */
@@ -428,15 +444,20 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
   pi.on("session_compact_failed", (event) => { if (event.reason === "overflow" && !event.aborted) tooLong = true; });
   pi.on("agent_settled", (event, ctx) => {
-    const messages = run, began = before, said = inputs, long = tooLong;
+    const requests = requestsOf(run, inputs), began = before, long = tooLong;
     run = [];
     before = undefined;
     inputs = [];
     tooLong = false;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
+    for (const [n, one] of requests.entries()) settled(one.messages, one.said, n === requests.length - 1 && event.aborted, n === requests.length - 1 && long, began, person, ctx);
+    writeSources(person, TAB);
+  });
+  /** One request's cards: what the seller asked, and what cx finished on it. */
+  const settled = (messages: readonly Message[], said: readonly string[], aborted: boolean, long: boolean, began: ReadonlySet<string> | undefined, person: string, ctx: ExtensionContext): void => {
     const asked = askedOf(messages, said);
-    const ended = endedOf(messages, event.aborted, long);
+    const ended = endedOf(messages, aborted, long);
     if (ended !== undefined && asked.shown.length > 0) {
       const last = messages.findLast((one) => one.role === "assistant");
       const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
@@ -450,7 +471,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       for (const one of new Set(runsOf(helped))) if (sellerWrote || !worksFor.has(one)) worksFor.set(one, worksFor.has(one) ? undefined : request);
       for (const one of runsOf(ends)) worksFor.set(one, undefined);
     };
-    if (event.aborted) { keep(); return; }
+    if (aborted) { keep(); return; }
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
     // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
     if (from !== undefined && began !== undefined) {
@@ -472,16 +493,15 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       const { file, text } = onAsking ?? card!;
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
       const last = messages.findLast((one) => one.role === "assistant")!;
-      const leaf = ctx.sessionManager.getLeafEntry();
-      if (answer === wordsOf(last) && (onAsking === undefined || text.includes(answer)) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
+      const entry = ctx.sessionManager.getBranch().findLast((one) => one.type === "message" && one.message.role === "assistant" && (one.message as Message).timestamp === last.timestamp);
+      if (answer === wordsOf(last) && (onAsking === undefined || text.includes(answer)) && holdsWhole(text, last) && entry !== undefined) pi.setLabel(entry.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
       if (added !== undefined) for (const [one, on] of worksFor) if (on === first) worksFor.set(one, added);
     }
     keep(card);
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
     const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
     for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
-    writeSources(person, TAB);
-  });
+  };
 }
 
 /** The tools that ask the seller on a card and take its `place`, cx-ask-user-question's. */
