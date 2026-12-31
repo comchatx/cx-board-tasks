@@ -1,4 +1,4 @@
-import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
+import { linkSync, readdirSync, readFileSync, renameSync, writeFileSync, mkdirSync, statSync, unlinkSync, utimesSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { carrySource, fromOf, RUN_TYPE, SCHEDULE, withAsked, withFrom, withWords, writeSources, writeWhole } from "./sources.js";
@@ -279,9 +279,14 @@ export function writeCard(person: string, card: { readonly title: string; readon
   const file = join(dir, name);
   const part = join(dir, `.${name}.${process.pid}.part`);
   writeFileSync(part, card.text);
+  // The page orders cards by their files' times, and a computer's clock may give two files written together the same one: the later card's is later.
+  const { mtimeMs } = statSync(part);
+  if (mtimeMs > latest) latest = mtimeMs; else utimesSync(part, new Date(), new Date(latest = Math.floor(latest) + 1));
   renameSync(part, file);
   return file;
 }
+/** The file time of the last card written here. */
+let latest = 0;
 
 /** The card's text with `addedBy` set to who moved it, and no `written`: on the organisation's board its time is when it came. */
 export function addedBy(text: string, person: string): string {
