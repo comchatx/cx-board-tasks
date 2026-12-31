@@ -131,6 +131,11 @@ it("keeps what the seller asked as the chat shows it, and what was sent where th
   expect(settle([[user("<skill name=\"demo\" location=\"/s/demo/SKILL.md\">\nInstructions\n</skill>\n\nplease"), said("Done.")]], false, () => {}, false, undefined, ["/skill:demo please"])).toEqual([
     "---\nasked: [\"/skill:demo please\"]\ntitle: \"Done.\"\n---\n",
   ]);
+  rmSync(join(person, TAB), { recursive: true });
+  // A prompt's text is known by its command where one alone was sent; of two, each stands as pi delivered it, for nothing says which is which.
+  expect(settle([[user("Write a brief on mugs."), user("And trays."), said("Done.")]], false, () => {}, false, undefined, ["And trays.", "/brief mugs"])[0]).toContain('asked: ["/brief mugs","And trays."]');
+  rmSync(join(person, TAB), { recursive: true });
+  expect(settle([[user("Write a brief on mugs."), user("Write a brief on trays."), said("Done.")]], false, () => {}, false, undefined, ["/brief trays", "/brief mugs"])[0]).toContain('asked: ["Write a brief on mugs.","Write a brief on trays."]');
 });
 it("names the one page of the board the words came from, on an answer, on a run that ended with none and on the question cx asks; the page's mark stays out of the words", () => {
   const page = (words: string, tab = "buy-box", card?: string) => user(`${words}\n\n<board from="${tab}"${card === undefined ? "" : ` card="${card}"`}></board>`), of = (text: string): string | undefined => /^about: (.*)$/m.exec(text)?.[1];

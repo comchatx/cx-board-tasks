@@ -37,9 +37,9 @@ const asker = (pi: ExtensionAPI): void => pi.registerTool({
     return { content: [{ type: "text", text: "Asked." }], details: { ask: "a1", file } };
   },
 });
-async function session(more: readonly ((pi: ExtensionAPI) => void)[] = [], tools: readonly string[] = [], compaction: Record<string, unknown> = { enabled: false }) {
+async function session(more: readonly ((pi: ExtensionAPI) => void)[] = [], tools: readonly string[] = [], compaction: Record<string, unknown> = { enabled: false }, skills = false) {
   const agentDir = join(cwd, ".agent");
-  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); asker(pi); }, ...more] } as never);
+  const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, noExtensions: true, noSkills: !skills, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi: ExtensionAPI) => { answerCards(pi); moveCommand(pi); asker(pi); }, ...more] } as never);
   await resourceLoader.reload();
   const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") });
   modelRuntime.registerNativeProvider(faux.provider);
@@ -260,6 +260,26 @@ it("on pi, the newest answer stands on its own card after messages, notices and 
     await pi.waitForIdle();
     expect(compacted).toBeGreaterThan(0);
     expect(cards()).toEqual(['---\nasked: ["and the red one?","and the green one?"]\ntitle: "12 red, 7 green."\n---\n', '---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n']);
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, each queued message stands on the card of its own answer, in whatever order pi delivers them, a skill by its command", async () => {
+  mkdirSync(join(cwd, ".agent/skills/demo"), { recursive: true });
+  writeFileSync(join(cwd, ".agent/skills/demo/SKILL.md"), "---\nname: demo\ndescription: Demo\n---\nInstructions\n");
+  const pi = await session([], [], { enabled: false }, true);
+  try {
+    faux.setResponses([
+      () => { void pi.followUp("bravo"); void pi.followUp("/skill:demo delta"); void pi.steer("coal"); void pi.steer("/skill:demo echo"); return fauxAssistantMessage([fauxText("To alfa.")]); },
+      ...["coal", "echo", "bravo", "delta"].map((one) => (context: { messages: readonly unknown[] }) => fauxAssistantMessage([fauxText(JSON.stringify(context.messages.at(-1)).includes(one) ? `To ${one}.` : "To another.")])),
+    ] as never);
+    await pi.prompt("alfa");
+    await pi.waitForIdle();
+    const card = (asked: string, answer: string) => `---\nasked: ["${asked}"]\ntitle: "To ${answer}."\n---\n`;
+    const all = [card("alfa", "alfa"), card("bravo", "bravo"), card("coal", "coal"), card("/skill:demo delta", "delta"), card("/skill:demo echo", "echo")];
+    expect(cards().toSorted()).toEqual(all.toSorted());
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[]).map(([, label]) => /title: "(.*)"/.exec(readFileSync(join(inbox, String(label).slice("card:inbox/".length)), "utf8"))![1])).toEqual(["To alfa.", "To coal.", "To echo.", "To bravo.", "To delta."]);
   } finally {
     pi.dispose();
   }

@@ -55,18 +55,33 @@ export function answerOf(messages: readonly Message[]): string | undefined {
   return finished(messages).join("\n\n") || undefined;
 }
 
+/** A skill's text as pi puts it in for `/skill:<name>`, with what was written after the command under it. */
+const SKILL = /^<skill name="([^"]+)" [^>]*>\n[\s\S]*?\n<\/skill>(\n\n|$)/;
+/**
+ * The settle's messages with each of the seller's as they sent it: the words pi delivered, a skill's text given back as its command. A
+ * prompt's text does not name its command: it is the one input that is no message as it stands, where one message alone is no input.
+ */
+export function asSent(messages: readonly Message[], inputs: readonly string[] = []): Message[] {
+  const wrote = (one: Message): string => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join("").replace(SKILL, (_text, name: string, more: string) => `/skill:${name}${more && " "}`);
+  const users = messages.filter((one) => one.role === "user").map(wrote), odd = users.filter((one) => !inputs.includes(one)), spare = inputs.filter((one) => !users.includes(one));
+  return messages.map((one) => {
+    if (one.role !== "user") return one;
+    const words = wrote(one);
+    return { ...one, content: odd.length === 1 && spare.length === 1 && words === odd[0] ? spare[0]! : words };
+  });
+}
+
 /**
  * A settle's messages, a request at a time: what the seller writes after cx has finished an answer is a request of its own, with its own
- * card. What else wakes cx then, a helper's end or a plugin's message, stays with the request before it. `said` goes along where pi gave one input for each message.
+ * card. What else wakes cx then, a helper's end or a plugin's message, stays with the request before it.
  */
-export function requestsOf(messages: readonly Message[], said: readonly string[] = []): { readonly messages: Message[]; readonly said: readonly string[] }[] {
-  const out: { messages: Message[]; said: string[] }[] = [{ messages: [], said: [] }], given = [...(messages.filter((one) => one.role === "user").length === said.length ? said : [])];
+export function requestsOf(messages: readonly Message[]): Message[][] {
+  const out: Message[][] = [[]];
   let answered = false;
   for (const one of messages) {
-    if (one.role === "user" && answered) { out.push({ messages: [], said: [] }); answered = false; }
+    if (one.role === "user" && answered) { out.push([]); answered = false; }
     answered ||= one.role === "assistant" && one.stopReason === "stop" && wordsOf(one) !== "";
-    out.at(-1)!.messages.push(one);
-    if (one.role === "user" && given.length > 0) out.at(-1)!.said.push(given.shift()!);
+    out.at(-1)!.push(one);
   }
   return out;
 }
@@ -155,13 +170,10 @@ export function shownOf(sent: string): string {
   return words === "" ? [...rest.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim()).join("\n\n") : words;
 }
 
-/**
- * What the seller asked in a settle, a message at a time, in order: each as the seller sent it, pi's `input` event's text before a skill
- * is put in, where there was one for each of the settle's messages; else each message's own text.
- */
-export function askedOf(messages: readonly Message[], inputs: readonly string[] = []): Asked {
-  const users = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
-  const whole = inputs.length === users.length ? inputs : users, said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
+/** What the seller asked in a request, a message at a time, in the order cx had them. */
+export function askedOf(messages: readonly Message[]): Asked {
+  const whole = messages.filter((one) => one.role === "user").map((one) => parts(one).filter((part) => part.type === "text").map((part) => part.text ?? "").join(""));
+  const said = whole.map((one) => one.replace(BOARD_MARK, "").trim());
   // A page is named where every message came from it. 重试 sends them as one, which names one card: with answers to two, none is named.
   const marks = whole.map((one) => { const [, tab, card] = BOARD_MARK.exec(one) ?? []; return tab === undefined ? undefined : { tab: unnamed(tab), ...(card === undefined ? {} : { card: unnamed(card) }) }; });
   const only = (some: typeof marks) => (some.every((one) => JSON.stringify(one) === JSON.stringify(some[0])) ? some[0] : undefined), about = only(marks), again = only(marks.filter((one) => one?.card !== undefined));
@@ -444,19 +456,19 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
   pi.on("session_compact_failed", (event) => { if (event.reason === "overflow" && !event.aborted) tooLong = true; });
   pi.on("agent_settled", (event, ctx) => {
-    const requests = requestsOf(run, inputs), began = before, long = tooLong;
+    const requests = requestsOf(asSent(run, inputs)), began = before, long = tooLong;
     run = [];
     before = undefined;
     inputs = [];
     tooLong = false;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
-    for (const [n, one] of requests.entries()) settled(one.messages, one.said, n === requests.length - 1 && event.aborted, n === requests.length - 1 && long, began, person, ctx);
+    for (const [n, one] of requests.entries()) settled(one, n === requests.length - 1 && event.aborted, n === requests.length - 1 && long, began, person, ctx);
     writeSources(person, TAB);
   });
   /** One request's cards: what the seller asked, and what cx finished on it. */
-  const settled = (messages: readonly Message[], said: readonly string[], aborted: boolean, long: boolean, began: ReadonlySet<string> | undefined, person: string, ctx: ExtensionContext): void => {
-    const asked = askedOf(messages, said);
+  const settled = (messages: readonly Message[], aborted: boolean, long: boolean, began: ReadonlySet<string> | undefined, person: string, ctx: ExtensionContext): void => {
+    const asked = askedOf(messages);
     const ended = endedOf(messages, aborted, long);
     if (ended !== undefined && asked.shown.length > 0) {
       const last = messages.findLast((one) => one.role === "assistant");
