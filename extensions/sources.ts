@@ -36,7 +36,7 @@ export function withFrom(text: string, from: string): string | undefined {
 
 /** The card's text with these lines last in its head and these words under what stands there; none where it has no head. */
 export function withWords(text: string, lines: string, words: string): string | undefined {
-  const found = HEAD.exec(text), head = found?.[1], under = found === null ? "" : [text.slice(found[0].length).trim(), words].filter((one) => one !== "").join("\n\n");
+  const found = HEAD.exec(text), head = found?.[1], under = found === null ? "" : [text.slice(found[0].length).replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd(), words].filter((one) => one !== "").join("\n\n");
   return head === undefined ? undefined : `---\n${head}\n${lines}---\n${under === "" ? "" : `\n${under}\n`}`;
 }
 
