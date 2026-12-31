@@ -99,7 +99,8 @@ for (const width of [384, 390, 769]) {
       for (const n of [2, 3]) {
         const whole = await seen(n, "&lines");
         expect(whole).toMatchObject({ shown: n + 1, of: n + 1, says: null, scrolls: false });
-        expect(whole.card).toBeGreaterThan(short.card);
+        // At 769 px two options fit in the room the card has at rest, with its words over them.
+        expect(whole.card - short.card)[width === 769 && n === 2 ? "toBe" : "toBeGreaterThan"](0);
       }
       const four = await seen(4, "&lines");
       expect(four).toMatchObject({ of: 5, says: `查看其余 ${String(5 - four.shown)} 项`, card: short.card, scrolls: false });
