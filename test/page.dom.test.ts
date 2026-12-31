@@ -1988,7 +1988,7 @@ const wholeOf = async (made: Board, file: string): Promise<HTMLElement> => {
 };
 
 it("leaves the platform's install rows their place on a card that asks for an install, with cx's words over it, in the list, whole and done, and no box, form or move key", async () => {
-  const made = open({ "i.md": INSTALL("", "\nThey read reviews.\n"), "d.md": INSTALL("done: unanswered\ndoneAt: 2026-12-23T10:00:00.000Z\n") }, "zh");
+  const made = open({ "i.md": INSTALL("", "\nThey read reviews.\n"), "d.md": INSTALL(`done: unanswered\ndoneAt: ${ago(1)}\n`) }, "zh");
   await settle();
   const card = cardOf("i.md"), place = card.querySelector<HTMLElement>(".t-place")!;
   expect([place.dataset["cxLent"], place.hasAttribute("data-cx-lent-rows"), card.querySelector(".t-words")!.textContent, card.querySelector("textarea"), card.querySelector(".kit-asked"), card.querySelector(".t-move")]).toEqual(["i.md", true, "They read reviews.", null, null, null]);
@@ -2048,7 +2048,7 @@ it("copies what a card asks and its options, where nothing is written under it",
 });
 
 it("says what a helper did about a card done, as the card holds it", async () => {
-  open({ "g.md": '---\ntitle: "The mug lost its Buy Box"\ndid: "Lowered to $25.70 and won it back at 16:00."\ndone: read\ndoneAt: 2026-12-23T10:00:00.000Z\n---\n' });
+  open({ "g.md": `---\ntitle: "The mug lost its Buy Box"\ndid: "Lowered to $25.70 and won it back at 16:00."\ndone: read\ndoneAt: ${ago(1)}\n---\n` });
   await settle();
   document.querySelector<HTMLButtonElement>(".t-top > .t-quiet")!.click();
   await settle();
