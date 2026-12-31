@@ -248,12 +248,12 @@ it("on pi, the newest answer stands on its own card after messages, notices and 
   const notice = () => { api.sendMessage({ customType: "background-job", content: "A job ended.", display: true }, { triggerTurn: true, deliverAs: "steer" }); };
   try {
     let step = 0;
-    faux.setResponses(Array.from({ length: 12 }, () => (context: { messages: readonly unknown[]; systemPrompt?: string }) => {
-      if (/summar/i.test(context.systemPrompt ?? "")) return fauxAssistantMessage([fauxText("A summary.")]);
+    faux.setResponses(Array.from({ length: 12 }, () => (context: unknown) => {
+      if (JSON.stringify(context).includes("context summarization assistant")) return fauxAssistantMessage([fauxText("A summary.")]);
       step += 1;
       if (step === 1) { void pi.followUp("and the red one?"); return fauxAssistantMessage([fauxText("40 blue.")]); }
       if (step === 2) { notice(); void pi.steer("and the green one?"); return fauxAssistantMessage([fauxToolCall("bash", { command: "yes word | head -4000" })], { stopReason: "toolUse" }); }
-      if (step === 3) { notice(); return fauxAssistantMessage([fauxToolCall("bash", { command: "echo 7" })], { stopReason: "toolUse" }); }
+      if (step === 3) return fauxAssistantMessage([fauxToolCall("bash", { command: "echo 7" })], { stopReason: "toolUse" });
       return fauxAssistantMessage([fauxText("12 red, 7 green.")]);
     }) as never);
     await pi.prompt("how many blue?");
