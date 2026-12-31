@@ -354,12 +354,11 @@ function wordsOnAsking(messages: readonly Message[], person: string, asked: Aske
 
 /** An answer's card as it was left, and what it was made of. */
 type Left = { readonly file: string; readonly text: string; readonly answer: string; readonly asked: Asked; readonly from?: string | undefined };
-/** cx Helpers' own: the messages a helper's end and its question reach cx by, and cx's tools that give a helper work. Each names the helper's run in `details.run`. */
-const HELPER_END = "subagent-notify", HELPER_ASKS = "cx-helper-question", HELPER_TOOLS: ReadonlySet<string | undefined> = new Set(["helper_start", "helper_message"]);
-/** The helpers' runs that a run's messages name: in these messages to cx, or in the results of its helper tools. */
-const helperRuns = (messages: readonly Message[], told?: string): string[] =>
-  messages.filter((one) => (told === undefined ? one.role === "toolResult" && HELPER_TOOLS.has(one.toolName) : one.customType === told))
-    .map((one) => (one.details as { run?: unknown } | undefined)?.run).filter((one) => typeof one === "string");
+/** cx Helpers' own: the message a helper's end reaches cx by, and cx's tools that give a helper work. Each names the helper's run in `details.run`. */
+const HELPER_END = "subagent-notify", HELPER_TOOLS: ReadonlySet<string | undefined> = new Set(["helper_start", "helper_message"]);
+const runsOf = (messages: readonly Message[]): string[] => messages.map((one) => (one.details as { run?: unknown } | undefined)?.run).filter((one) => typeof one === "string");
+/** What set cx to work, whatever its kind: the seller's words, a helper's end or question, any plugin's message. */
+const wokeBy = (messages: readonly Message[]): Message[] => messages.filter((one) => one.role !== "assistant" && one.role !== "toolResult");
 
 /**
  * Puts what cx says of a helper's end on the card of the request that started the helper, above the words there: the result is the card's title. None where the card is
@@ -411,14 +410,8 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   if (process.env[CHILD] === "1") return;
   const now = options.now ?? Date.now;
   let run: Message[] = [];
-  /** The card of the request each helper's run works for, by the run; none for a run that is over, that two requests gave work, or whose request left no card here. */
+  /** The card of the request that gave each helper's run its work, by the run; none where cx had more before it than that request, where a later request gave the run work too, or where the run is over. */
   const worksFor = new Map<string, Left | undefined>();
-  /** Keeps which request each run works for, from a settle that left this card: a run is the first request's that gave it work, and words to it later, as cx's answer to its question, change nothing. */
-  const keep = (messages: readonly Message[], sellerWrote: boolean, card?: Left): void => {
-    for (const one of helperRuns(messages, HELPER_ASKS)) if (!worksFor.has(one)) worksFor.set(one, undefined);
-    for (const one of helperRuns(messages)) if (!worksFor.has(one)) worksFor.set(one, card); else if (sellerWrote && worksFor.get(one) !== card) worksFor.set(one, undefined);
-    for (const one of helperRuns(messages, HELPER_END)) worksFor.set(one, undefined);
-  };
   /** The Inbox's cards when the settle began, taken at its first low-level run. */
   let before: Set<string> | undefined;
   /** What the seller sent in the settle, as pi's `input` event gives it, before a skill is put in. */
@@ -445,7 +438,15 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
       writeCard(person, endedCard(asked, ended, model), now());
     }
-    if (event.aborted) { keep(messages, asked.shown.length > 0); return; }
+    const woke = wokeBy(messages), ends = woke.filter((one) => one.customType === HELPER_END);
+    const helped = messages.filter((one) => one.role === "toolResult" && HELPER_TOOLS.has(one.toolName)), sellerWrote = asked.shown.length > 0;
+    /** Keeps the runs this settle gave work, for its card where the seller's words alone woke cx; of a run that ended, only that it was. */
+    const keep = (card?: Left): void => {
+      const request = sellerWrote && woke.every((one) => one.role === "user") ? card : undefined;
+      for (const one of new Set(runsOf(helped))) if (sellerWrote || !worksFor.has(one)) worksFor.set(one, worksFor.has(one) ? undefined : request);
+      for (const one of runsOf(ends)) worksFor.set(one, undefined);
+    };
+    if (event.aborted) { keep(); return; }
     const from = scheduledRun(messages) ? SCHEDULE : undefined;
     // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
     if (from !== undefined && began !== undefined) {
@@ -460,10 +461,9 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     let card: Left | undefined;
     if (answer !== undefined) {
       const left = (): Left => { const { title, text } = cardOf(answer, from, asked); return { file: writeCard(person, { title, text }, now()), text, answer, asked, from }; };
-      // Where helpers that work for one request ended, and no other's ended or asked, that request's card takes the words.
-      const ends = asked.shown.length > 0 || from !== undefined ? [] : helperRuns(messages, HELPER_END);
-      const [first, ...others] = new Set(ends.length === 0 ? [] : [...ends, ...helperRuns(messages, HELPER_ASKS)].map((one) => worksFor.get(one)));
-      const added = onAsking === undefined && first !== undefined && others.length === 0 ? onFirst(first, answer) : undefined;
+      // The one narrow case: a helper's end is all that woke cx, and cx gave no helper work. Anything else is a card of its own.
+      const [over] = woke.length === 1 && helped.length === 0 ? runsOf(ends) : [];
+      const first = over === undefined ? undefined : worksFor.get(over), added = onAsking === undefined && first !== undefined ? onFirst(first, answer) : undefined;
       card = added ?? (onAsking === undefined ? left() : undefined);
       const { file, text } = onAsking ?? card!;
       // The answer's own entry names its card, so the chat can stand the card in the answer's place: only where the card holds it whole, and no reply more, which the chat shows above it.
@@ -472,7 +472,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       if (answer === wordsOf(last) && holdsWhole(text, last) && leaf?.type === "message" && leaf.message.role === "assistant" && (leaf.message as Message).timestamp === last.timestamp) pi.setLabel(leaf.id, `card:${TAB}/${relative(join(person, TAB), file)}`);
       if (added !== undefined) for (const [one, on] of worksFor) if (on === first) worksFor.set(one, added);
     }
-    keep(messages, asked.shown.length > 0, card);
+    keep(card);
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
     const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
     for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }

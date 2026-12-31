@@ -279,7 +279,7 @@ async function withHelpers() {
     api.sendMessage({ customType, content: "Stock helper.", display: true, details: { run } }, { triggerTurn: true, deliverAs: "steer" });
     await new Promise((done) => setTimeout(done)); await pi.waitForIdle();
   };
-  return { pi, ends: tells("subagent-notify"), asks: tells("cx-helper-question") };
+  return { pi, tells, ends: tells("subagent-notify"), asks: tells("cx-helper-question") };
 }
 /** The card that opens on these words, by what the seller asked. */
 const cardAsked = (asked: string): string | undefined => cards().find((one) => one.includes(`asked: ["${asked}"]`));
@@ -290,13 +290,12 @@ it("on pi, what cx says of a helper's end stands on the card of the request that
     faux.setResponses(gives("Two helpers are on it.", "r1", "r2"));
     await pi.prompt("stock and ads?");
     const [name] = readdirSync(inbox);
-    await ends("r1", ...gives("Stock: 40 left.\n\nOne more look is under way.", "r3"));
+    await ends("r1", fauxAssistantMessage([fauxText("Stock: 40 left.")]));
     await ends("r2", fauxAssistantMessage([fauxText("Ads: £12 today.")]));
-    await ends("r3", fauxAssistantMessage([fauxText("The look is done.")]));
     expect(readdirSync(inbox)).toEqual([name]);
-    expect(cards()).toEqual(['---\nasked: ["stock and ads?"]\ntitle: "The look is done."\n---\n\n---\n\nAds: £12 today.\n\n---\n\nStock: 40 left.\n\nOne more look is under way.\n\n---\n\nTwo helpers are on it.\n']);
+    expect(cards()).toEqual(['---\nasked: ["stock and ads?"]\ntitle: "Ads: £12 today."\n---\n\n---\n\nStock: 40 left.\n\n---\n\nTwo helpers are on it.\n']);
     // Each answer's entry names the one card.
-    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual(Array(4).fill(["assistant stop", `card:inbox/${name}`]));
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual(Array(3).fill(["assistant stop", `card:inbox/${name}`]));
   } finally {
     pi.dispose();
   }
@@ -551,4 +550,50 @@ it("on pi, a silent ask from a page of the board leaves one card, with the page 
   await asking([{ name: "propose", args: { title: "Ship?" } }], "", true, 'Which box?\n\n<board from="offers"></board>');
   expect(cards()).toHaveLength(1);
   expect(cards()[0]).toContain('about: {"tab":"offers"}');
+});
+
+it("on pi, cx's words are a card of their own where a helper's end was not all that woke it, whatever the other message, or where it gave a helper work as it told of the end", async () => {
+  const { pi, ends, asks, tells } = await withHelpers();
+  const says = (words: string) => fauxAssistantMessage([fauxText(words)]);
+  const ways: readonly (readonly [string, (name: string) => Promise<void>])[] = [
+    ["a background job", (name) => ends(name, () => { void tells("background-job")("job", says("Both.")); return says("One."); })],
+    ["a message of a kind not known here", (name) => ends(name, () => { void tells("some-plugin")("x", says("Both.")); return says("One."); })],
+    ["the job first", (name) => tells("background-job")("job", () => { void ends(name, says("Both.")); return says("One."); })],
+    ["the same helper's question", (name) => ends(name, () => { void asks(name, says("Both.")); return says("One."); })],
+    ["words to another request's helper", (name) => ends(name, ...calls("helper_message", "Both.", "other"))],
+    ["another helper started", (name) => ends(name, ...gives("Both.", `${name}-next`))],
+  ];
+  try {
+    faux.setResponses(gives("On the other.", "other")); await pi.prompt("other?");
+    for (const [n, [way, both]] of ways.entries()) {
+      faux.setResponses(gives("On it.", `h${n}`)); await pi.prompt(`ask ${n}?`);
+      const held = cards().length;
+      await both(`h${n}`); await pi.waitForIdle();
+      expect(cardAsked(`ask ${n}?`), way).toContain('title: "On it."');
+      expect(cards(), way).toHaveLength(held + 1);
+    }
+    // The other request's helper was written to in between, and is still that request's.
+    await ends("other", says("The other is done."));
+    expect(cardAsked("other?")).toContain('title: "The other is done."');
+  } finally {
+    pi.dispose();
+  }
+});
+
+it("on pi, a helper started where the seller's words were not all that woke cx, or a call that names no run, puts no result on a request's card", async () => {
+  const { pi, ends, tells } = await withHelpers();
+  const says = (words: string) => fauxAssistantMessage([fauxText(words)]);
+  try {
+    faux.setResponses([() => { void tells("background-job")("job", ...gives("Started.", "mixed")); return says("One."); }]);
+    await pi.prompt("mixed?"); await pi.waitForIdle();
+    const held = cards().length;
+    await ends("mixed", says("Result."));
+    expect(cards()).toHaveLength(held + 1);
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("helper_start", { none: true })], { stopReason: "toolUse" }), says("It did not start.")]);
+    await pi.prompt("none?");
+    await tells("background-job")("job", says("The export is done."));
+    expect(cardAsked("none?")).toContain('title: "It did not start."');
+  } finally {
+    pi.dispose();
+  }
 });
