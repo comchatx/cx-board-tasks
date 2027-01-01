@@ -7,7 +7,7 @@ The Inbox is a tab of the board the `cx-board` skill describes: the directory `i
 
 ## Where the seller reads
 
-The seller reads each card on its own, later, without the chat beside it, so a card holds all they need of it. In the chat they see the card's row, its title and where it stands, and press it to read the card. A card you name in an answer opens at a press where you write it as a link to its path: `[the steps](inbox/<file>.md)`. What you do on the way, your steps, is the chat's and not a card. A question for the seller can be a card: the seller answers it when they come to the Inbox, and your turn does not wait on it. The Inbox itself keeps each answer you end a turn with as a card.
+The seller reads each card on its own, later, without the chat beside it, so a card holds all they need of it. In the chat they see the card's row, its title and where it stands, and press it to read the card. What you do on the way, your steps, is the chat's and not a card. A question for the seller can be a card: the seller answers it when they come to the Inbox, and your turn does not wait on it. The Inbox itself keeps each answer you end a turn with as a card.
 
 A question asked with `ask_user_question`, `propose` or `suggest_plugins` goes to the Inbox by itself where it names no other `place`: its `body`, or without one the words you end that turn with, stand on its card in the Inbox, under the question, and leave no second card. The three tools are the plugin Question Cards'; where it is not installed, none is there, and a question is a card you write.
 

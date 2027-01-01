@@ -3,7 +3,6 @@
 ## 0.16.2
 
 - The skill for cx says how a question you answered in the chat is finished on its card: marked as answered, with your own words, and so under 已处理 / Done.
-- The skill for cx says how a card named in an answer is written so that you can press it to open it.
 
 ## 0.16.1
 
