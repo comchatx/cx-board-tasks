@@ -148,6 +148,8 @@ export const BALANCE_REFUSALS = [
 /** The board marker a page's send puts after its words, the host's (`fromBoard`), copied: the chat does not show it, and the board's send puts it again. */
 const BOARD_MARK = /\n*<board from="([^"\n]*)"(?: card="([^"\n]*)")?><\/board>\s*$/;
 const unnamed = (name: string): string => name.replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+/** The tab of the organisation's board in a marker, the host's. */
+const ORGANIZATION_TAB = "@org/";
 /** A quote's marker, the host's (`quote.ts`), copied: the chat draws a quote apart from the words. */
 const QUOTE_MARK = /<quote\b[^>]*>([\s\S]*?)<\/quote>\s*/g;
 /**
@@ -168,6 +170,39 @@ export function shownOf(sent: string): string {
   const words = [rest.replace(QUOTE_MARK, "").trim(), files.join("\n")].filter((one) => one !== "").join("\n\n");
   // A message that is a quote alone shows the quoted words.
   return words === "" ? [...rest.matchAll(QUOTE_MARK)].map((one) => one[1]!.trim()).join("\n\n") : words;
+}
+
+/** The questions a card's head holds, each in its own words: none where it asks in a field, or holds no form that reads. */
+function questionsIn(head: string): readonly string[] {
+  const line = /^questions:[ \t]*(.+)$/m.exec(head)?.[1];
+  try {
+    let form: unknown = JSON.parse(line ?? "null");
+    if (typeof form === "string") form = JSON.parse(form);
+    const { title, questions } = (form ?? {}) as { title?: unknown; questions?: readonly { words?: unknown }[] };
+    return (questions?.map((one) => one.words) ?? [title]).filter((one) => typeof one === "string");
+  } catch { return []; }
+}
+
+/**
+ * Marks the card a message answers, as cx has the message: the one place that says "answered" of an answer given on the board's list. Three things
+ * make it an answer: the board's own tag names the card, the card still asks, and the words hold each of its questions. The card keeps the words as
+ * they went; what was picked is not read out of them.
+ */
+export function markAnswered(message: string, person: string | undefined, organization: string | undefined, at: number): void {
+  const mark = BOARD_MARK.exec(message);
+  if (mark?.[2] === undefined) return;
+  const words = message.slice(0, mark.index).trim(), tab = unnamed(mark[1]!), card = unnamed(mark[2]);
+  const shared = tab.startsWith(ORGANIZATION_TAB), board = shared ? organization : person;
+  if (board === undefined || (shared ? tab.slice(ORGANIZATION_TAB.length) : tab) !== TAB || words === "") return;
+  const dir = resolve(board, TAB), file = resolve(dir, card);
+  if (!file.startsWith(dir + sep) || !/\.md$/i.test(file)) return;
+  try {
+    const text = readFileSync(file, "utf8"), [whole, opens, head, closes] = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/.exec(text) ?? [];
+    if (whole === undefined || head === undefined || !/^(?:asks:[ \t]*["']?true|questions:|kind:[ \t]*"?(?:proposal|choice|input)"?[ \t]*$)/m.test(head) || /^done:[ \t]*\S/m.test(head) || !questionsIn(head).every((one) => words.includes(`${one}\n`))) return;
+    // The file's own time stops being the time cx wrote the card.
+    const lines = [...(/^written:/m.test(head) ? [] : [`written: ${statSync(file).mtime.toISOString()}`]), "done: answered", `doneAt: ${new Date(at).toISOString()}`, `answer: ${JSON.stringify(words)}`, ...(shared && person !== undefined ? [`by: ${JSON.stringify(basename(resolve(person)))}`] : [])];
+    writeWhole(file, `${opens}${head}\n${lines.join("\n")}${closes}${text.slice(whole.length)}`);
+  } catch { /* moved or gone: the answer reaches cx all the same */ }
 }
 
 /** What the seller asked in a request, a message at a time, in the order cx had them. */
@@ -459,6 +494,8 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   let inputs: string[] = [];
   const boards = (cwd: string): string[] => [personDir(cwd), organizationDir()].filter((one): one is string => one !== undefined);
   pi.on("input", (event) => { inputs.push(event.text); });
+  // This is when cx has a message: one that waits in pi's queue may yet be taken out of it.
+  pi.on("message_start", (event, ctx) => { const one = event.message as Message; if (one.role === "user") markAnswered(parts(one).map((part) => part.text ?? "").join(""), personDir(ctx.cwd), organizationDir(), now()); });
   pi.on("agent_start", (_event, ctx) => { before ??= cardsIn(boards(ctx.cwd)); });
   /** pi's own word in the run that it gave up on a conversation too long for its model. */
   let tooLong = false;

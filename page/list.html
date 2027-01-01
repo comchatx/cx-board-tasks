@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox</title>
+</head>
+<body class="kit">
+<!-- The Inbox: its card, its cards, and this short arrangement of them. All arranging is the board's (`cx-board-list`). A file `arrangement.json` beside the cards takes the place of these lines. -->
+<cx-board-list fill card="cx-board-tasks-card">
+<script type="application/json">
+{ "views": [
+  { "name": { "zh": "列表", "en": "List" }, "open": "unread && asks", "groups": [
+    { "name": { "zh": "未读", "en": "Unread" }, "filters": "!done && unread", "sort": [{ "property": "written", "direction": "DESC" }] },
+    { "name": { "zh": "看过没回答", "en": "Read, not answered" }, "filters": "!done && asks", "brief": true, "sort": [{ "property": "written", "direction": "DESC" }] },
+    { "name": { "zh": "已读", "en": "Read" }, "filters": "!done", "sort": [{ "property": "written", "direction": "DESC" }] },
+    { "name": { "zh": "已处理", "en": "Done" }, "filters": "done && doneAt >= today() - '7d'", "folded": true, "sort": [{ "property": "doneAt", "direction": "DESC" }] }
+  ] },
+  { "name": { "zh": "分栏", "en": "Columns" }, "type": "columns", "groups": [
+    { "groupBy": { "property": ["group", "source"] }, "filters": "!done", "sort": [{ "property": "asks", "direction": "DESC" }, { "property": "written", "direction": "DESC" }] },
+    { "name": { "zh": "已处理", "en": "Done" }, "filters": "done && doneAt >= today() - '7d'", "folded": true, "sort": [{ "property": "doneAt", "direction": "DESC" }] }
+  ] },
+  { "name": { "zh": "逐条", "en": "One by one" }, "type": "one", "groups": [
+    { "name": { "zh": "等你回答", "en": "Waiting for you" }, "filters": "!done && asks", "sort": [{ "property": "due", "direction": "ASC" }, { "property": "written", "direction": "DESC" }] },
+    { "name": { "zh": "未读", "en": "Unread" }, "filters": "!done && unread", "sort": [{ "property": "written", "direction": "DESC" }] }
+  ] }
+] }
+</script>
+</cx-board-list>
+</body>
+</html>

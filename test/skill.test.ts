@@ -17,7 +17,7 @@ it("tells cx how an answer comes back: the seller's words, then the line naming 
 });
 
 it("gives the page's names as signed", () => {
-  expect(skill).toContain("收件箱 / Inbox, 已处理 / Done, 完成 / Mark as done for the tick, 忽略 / Dismiss, 分组 / Grouping, 排序 / Ordering.");
+  expect(skill).toContain("收件箱 / Inbox, 已处理 / Done, 完成 / Mark as done for the tick, 忽略 / Dismiss, 撤销 / Undo.");
 });
 
 it("says in the description, which cx holds at every turn, that each answer becomes a card by itself, what a card cx writes is, and that the chat shows the card, not its words", () => {
@@ -46,7 +46,10 @@ it("states facts and no procedure: no step tells cx when to write a card, and no
 
 it("says in what order the cards stand, as the page draws them, and gives no card a place of its own", () => {
   expect(skill).not.toContain("reply: true");
-  expect(skill).toContain("The cards stand as the seller groups and orders them with 分组 / Grouping and 排序 / Ordering, by kind, by urgency, by time or by whether they have opened the card. Until the seller picks, the cards that ask stand before those that tell, the more urgent first in each and then the newest.");
+  // The arrangement it gives to begin from is the page's own, its names in Chinese.
+  const given = JSON.parse(/```json\n(\{ "views"[\s\S]*?)```/.exec(skill)![1]!) as unknown, page = JSON.parse(/<script type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(ROOT, "page", "list.html"), "utf8"))![1]!, (_key, value: unknown) => (typeof value === "object" && value !== null && "zh" in value ? value.zh : value)) as unknown;
+  expect(given).toEqual(page);
+  expect(skill).toContain("write `inbox/arrangement.json`");
   expect(skill).toContain("The seller may dismiss a card that asks, 忽略 / Dismiss.");
 });
 
@@ -69,8 +72,8 @@ it("tells cx how a card asks with options, in the platform's forms, and how its 
   for (const said of ["`questions` makes the card one that asks with options", "`comchatx.options/1`", "`comchatx.confirm/1`", '"several": true', '"own": false', "跳过 / Skip; a card with every question skipped is dismissed and nothing comes to you.", "`answers`, on a card that asks with options", "未作答 / Not answered"]) expect(skill, said).toContain(said);
 });
 
-it("says the seller's grouping and ordering is kept in inbox.json, the cards opened in inbox-opened.json and the sources' names in inbox-sources.json, none of them a card", () => {
-  expect(skill).toContain("How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin a card's `from` names in `inbox/inbox-sources.json`. None is a card: leave them as they are.");
+it("says the arrangement is kept in arrangement.json, the cards opened in inbox-opened.json and the sources' names in inbox-sources.json, none of them a card", () => {
+  expect(skill).toContain("How the cards are arranged is kept in `inbox/arrangement.json`, yours to write; which cards the seller has opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin a card's `from` names in `inbox/inbox-sources.json`. None is a card; but for `arrangement.json`, leave them as they are.");
 });
 
 it("shows, as its first card that asks, one only words answer, and a yes or no as a confirm card whose title is not its question", () => {
