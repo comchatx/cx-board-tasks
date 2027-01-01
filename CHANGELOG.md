@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.3
+
+- Under 已处理 / Done, a question you answered in the chat shows its words once. Until now they stood there twice.
+
 ## 0.16.2
 
 - The skill for cx says how a question you answered in the chat is finished on its card: marked as answered, with your own words, and so under 已处理 / Done.

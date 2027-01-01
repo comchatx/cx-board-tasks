@@ -732,7 +732,7 @@
       c.did !== "" && h("p", { class: "t-said", dir: "auto" }, c.did),
       open && questionsOf(c),
       open && c.closing && wordsOf(c, { class: "t-past-words", dir: "auto" }),
-      open && !asForm && (c.lent ? placeOf(c) : c.ended === undefined ? wordsOf(c, { class: "t-past-words", dir: "auto" }) : endedWords(c, "t-past-words")),
+      open && !asForm && (c.lent ? placeOf(c) : c.closing ? false : c.ended === undefined ? wordsOf(c, { class: "t-past-words", dir: "auto" }) : endedWords(c, "t-past-words")),
       open && !asForm && c.done === "answered" && c.answer && h("p", { class: "t-yours", dir: "auto" }, answerLine(c)),
       open && questions.flatMap((question, at) => [!(at === 0 && question.words === c.titled) && h("p", { class: "t-asked", dir: "auto" }, question.words), h("p", { class: "t-said", dir: "auto" }, said(at))]),
       h("span", { class: "t-meta" }, h("span", { class: "t-level" }, bars(c.level)), when));

@@ -934,6 +934,16 @@ it("reads a saved answer only in its form's shape, so one in no shape draws from
   expect(all).not.toContain("Yes");
 });
 
+it("draws the words of a question cx finished for an answer in the chat once under 已处理, with the seller's own words under them", async () => {
+  const done = 'done: answered\ndoneAt: 2026-11-10T09:00:00.000Z\nanswer: "Then white first"\n';
+  const made = open({ "q.md": `${FORM(ONE).replace("level: 2\n", `level: 2\n${done}`)}\nWhite suits more rooms.\n`, "c.md": CONFIRM("Ship 10 units?", done) });
+  await settle();
+  for (const file of ["q.md", "c.md"]) { made.tell("focus", file); await settle(); }
+  const all = [...document.querySelectorAll(".t-done p")].map((one) => one.textContent);
+  for (const words of ["White suits more rooms.", "The kettle sells 6 a day."]) expect(all.filter((one) => one?.includes(words))).toHaveLength(1);
+  expect(all.filter((one) => one === "You: Then white first")).toHaveLength(2);
+});
+
 it("sends a confirm as its question over the yes, and writes it onto no other question the file holds by then", async () => {
   const made = open({ "c.md": CONFIRM("Ship 10 units?") });
   await settle();
