@@ -223,6 +223,31 @@ it.each([
   expect(cards[0]).toContain("Six.");
 });
 
+const shellCall = { role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", name: "bash" }] };
+
+it.each(["Price fell.", ""])("a scheduled shell cannot claim the seller's earlier card (%s)", (report) => {
+  const cards = settle([[user("Spend?"), said("$312."), scheduled("Price?"), shellCall, said(report)]]);
+  expect(cards.find(c => c.includes("$312."))).not.toMatch(/^from:/m);
+});
+
+it.each(["error", "length"] as const)("a queued notice does not end the question during a retry after %s", (reason) => {
+  const cards = settle([[user("Spend?"), said("", reason), { role: "custom", customType: "notice" }, said("$312.")]]);
+  expect(cards).toEqual(['---\nasked: ["Spend?"]\ntitle: "$312."\n---\n']);
+});
+
+it("a matched helper's question with its own body keeps the finished answer, even before a scheduled shell", () => {
+  const file = join(person, TAB, "choice.md"), details = { run: "h1" };
+  const cards = settle([[user("Count"), { role: "toolResult", toolName: "helper_start", details }, said("40 blue."),
+    { role: "custom", customType: "subagent-notify", details },
+    { role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: "q", arguments: { body: "Pick." } }] },
+    { role: "toolResult", toolCallId: "q", details: { ask: "a1", file } }, said("Your pick."), scheduled("Price?"), shellCall, said("")]], false, () => {
+      mkdirSync(join(person, TAB), { recursive: true }); writeFileSync(file, '---\ntitle: "How low?"\nquestions: {"ask":"a1"}\n---\n\nPick.\n');
+    });
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toContain("40 blue.");
+  expect(cards[0]).not.toMatch(/Your pick\.|^from:/m);
+});
+
 it("keeps the seller's answer apart from a schedule and a command limit before settling", () => {
   const answer = "上周广告花了 $312。";
   const cards = settle([[user("上周广告花了多少？"), said(answer), scheduled("每小时看一次 Buy Box"), said("没有新的。"),

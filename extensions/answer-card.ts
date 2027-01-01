@@ -98,7 +98,7 @@ export function requestsOf(messages: readonly Message[]): Message[][] {
       (request.some((m) => m.role === "user") || scheduledRun(request) || one.customType === RUN_TYPE) && !follows(request, one)))) {
       out.push([]); answered = false;
     }
-    answered ||= one.role === "assistant" && ["stop", "aborted", "length", "error"].includes(one.stopReason ?? "");
+    answered ||= one.role === "assistant" && (one.stopReason === "stop" || one.stopReason === "aborted");
     out.at(-1)!.push(one);
   }
   return out;
@@ -401,7 +401,8 @@ function wordsOnAsking(messages: readonly Message[], person: string, asked: Aske
   const on = askedOn(since[at]!)!;
   const own = since.flatMap(parts).some((one) => one.type === "toolCall" && one.id === since[at]!.toolCallId && typeof (one.arguments as { body?: unknown } | undefined)?.body === "string");
   // What cx had finished before it was woken anew is no word about this question: it stays on the card in either case.
-  const words = finished(own ? messages.slice(0, from) : messages).join("\n\n");
+  const wake = messages.findLastIndex((one) => one.role === "user" || one.role === "custom");
+  const words = finished(own ? messages.slice(0, wake + 1) : messages).join("\n\n");
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
     const held = readFileSync(on.file, "utf8"), text = words === "" && !own && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
@@ -497,6 +498,19 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     tooLong = false;
     const person = personDir(ctx.cwd);
     if (person === undefined) return;
+    // Attribute tool files before writing any answer cards. A shell cannot claim another request's question or named file.
+    if (began !== undefined && requests.some(scheduledRun)) {
+      const now = cardsIn(boards(ctx.cwd));
+      for (const one of requests) {
+        if (!scheduledRun(one) || one.some(m => m.role === "user")) continue;
+        const others = toolsWrote(requests.filter(r => r !== one).flat(), ctx.cwd);
+        const { named } = toolsWrote(one, ctx.cwd);
+        for (const file of cardsWritten(one, ctx.cwd, began, now)) {
+          if (others.named.has(file) || (others.shell && !named.has(file))) continue;
+          try { const text = withFrom(readFileSync(file, "utf8"), SCHEDULE); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
+        }
+      }
+    }
     for (const [n, one] of requests.entries()) settled(one, n === requests.length - 1 && event.aborted, n === requests.length - 1 && long, began, person, ctx);
     writeSources(person, TAB);
   });
@@ -519,12 +533,6 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     };
     if (ended === "stopped") { keep(); return; }
     const from = !sellerWrote && scheduledRun(messages) ? SCHEDULE : undefined;
-    // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
-    if (from !== undefined && began !== undefined) {
-      for (const file of cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {
-        try { const text = withFrom(readFileSync(file, "utf8"), from); if (text !== undefined) writeWhole(file, text); } catch { /* a card moved or gone since */ }
-      }
-    }
     const answer = answerOf(messages);
     const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, asked) : undefined;
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
