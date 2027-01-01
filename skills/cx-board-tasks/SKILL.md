@@ -33,6 +33,7 @@ The margin stands on that number, and **no file here holds it**:
 - `level` says how urgent the card is, as the `cx-board` skill says: the Inbox marks each card by it, a card without it is 常规 / Routine, and the seller may change it.
 - `from` names the plugin that wrote the card, by its package name, as `from: "@comchatx/cx-featured-offer"`: the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.
 - `group` names what the card belongs to, in one or two words: 分栏 / Columns can group by it.
+- `later` is the seller's: the day they put the card off to, as `later: 2027-01-04`, or `later: someday`. Until that day the Inbox keeps the card apart, under 已延后 / Put off, neither unread nor counted; on that day it stands with the others again, unread. Write it only when the seller asks for it. A group of your own takes these cards by `"later"`.
 - `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title and, opened, its words, its questions and the seller's answers.
 
 ```markdown

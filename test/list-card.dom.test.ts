@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const part = readFileSync(join(ROOT, "page", "inbox-card.js"), "utf8");
@@ -347,4 +347,57 @@ it("shows a question's words once when it was answered in the chat", async () =>
   const at = await shown(`${ASKS.replace("\n---\n", '\ndone: answered\ndoneAt: 2026-12-31T11:00:00Z\nanswer: "Cut it, please"\n---\n').trimEnd()}\n\nWhite suits more rooms.\n`);
   expect(at.whole.textContent!.split("White suits more rooms.")).toHaveLength(2);
   expect(at.whole.textContent!.split("Cut it, please")).toHaveLength(2);
+});
+
+describe("put off", () => {
+  const iso = (from: number) => { const one = new Date(); one.setDate(one.getDate() + from); return `${one.getFullYear()}-${String(one.getMonth() + 1).padStart(2, "0")}-${String(one.getDate()).padStart(2, "0")}`; };
+  const menu = (at: Awaited<ReturnType<typeof shown>>) => at.window.document.querySelector(".m-menu") as unknown as HTMLElement | null;
+  const choose = async (at: Awaited<ReturnType<typeof shown>>, words: string) => { [...menu(at)!.querySelectorAll("button")].find((one) => one.textContent!.startsWith(words))!.click(); await settle(); };
+  const from = (at: Awaited<ReturnType<typeof shown>>, el = at.line) => (el.querySelector("[data-later]") as HTMLElement).click();
+
+  it("writes the day into the card's head, tells cx nothing, and is taken back whole", async () => {
+    const at = await shown(ASKS); from(at);
+    expect([...menu(at)!.querySelectorAll("button > span:first-child")].map((one) => one.textContent)).toEqual(new Date(`${iso(1)}T00:00`).getDay() === 1 ? ["Tomorrow", "Pick a day", "Someday"] : ["Tomorrow", "Next Monday", "Pick a day", "Someday"]);
+    await choose(at, "Tomorrow");
+    expect([menu(at), at.sent, at.states.at(-1)]).toEqual([null, [], "undo"]);
+    expect(at.head()).toContain(`later: ${iso(1)}`); expect(at.head()).not.toContain("done:");
+    expect(at.line.textContent).toMatch(/^Put off Restock or cut the price\? .+Undo$/);
+    expect(at.Card.props(at.row(), {})).toMatchObject({ later: iso(1), unread: false, done: false });
+    expect(at.Card.headline([at.Card.props(at.row(), {})])).toBe("All caught up");
+    await new Promise((done) => setTimeout(done, 420));
+    await at.press("Undo");
+    expect([at.head().includes("later:"), at.head().includes("group: Orders"), at.states.at(-1)]).toEqual([false, true, "waits"]);
+  });
+
+  it("is a card like any other from its day on, unread and as if written that day, also where somebody looked at it before", async () => {
+    const old = (day: string) => `---\ntitle: "T"\nasks: true\nwritten: 2020-01-01T10:00:00Z\nlater: ${day}\n---\nWords.\n`;
+    const at = await shown(old(iso(0)));
+    expect(at.Card.props(at.row(), {})).toMatchObject({ later: null, unread: true, asks: true, written: new Date(`${iso(0)}T00:00`).getTime() });
+    for (const day of [iso(1), "someday"]) {
+      const off = await shown(old(day)); (off.whole as unknown as { seen(): void }).seen(); await settle();
+      expect(off.files["inbox-opened.json"]).toBeUndefined();
+      expect([off.line.querySelector(".m-unread"), off.line.querySelector(".m-choices")]).toEqual([null, null]);
+      from(off); await choose(off, "Bring back now");
+      expect([off.head().includes("later:"), off.head().includes("written: 2020-01-01T10:00:00Z"), off.line.querySelector(".m-choices") !== null]).toEqual([false, true, true]);
+    }
+    // The word in a card's text is no day.
+    expect((await shown("---\ntitle: T\n---\nlater: 2099-01-01\n")).Card.props({ file: "a.md", modified: 1, text: "---\ntitle: T\n---\nlater: 2099-01-01\n" }, {})).toMatchObject({ later: null });
+  });
+
+  it("offers a month from tomorrow on, by the arrow keys too, and shuts on Escape", async () => {
+    const at = await shown(ASKS); (at.whole as unknown as { key(name: string): boolean }).key("h");
+    expect(menu(at)).not.toBeNull();
+    await choose(at, "Pick a day");
+    const press = (key: string) => at.window.document.activeElement!.dispatchEvent(new at.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }) as never), on = () => at.window.document.activeElement!.textContent;
+    expect(on()).toBe(String(Number(iso(1).slice(8))));
+    press("ArrowRight"); expect(on()).toBe(String(Number(iso(2).slice(8))));
+    press("Escape"); expect(menu(at)).toBeNull();
+    from(at); await choose(at, "Pick a day"); (at.window.document.activeElement as unknown as HTMLElement).click(); await settle();
+    expect(at.head()).toContain(`later: ${iso(1)}`);
+  });
+});
+
+it("keeps a multiplication in a line's words, and shows no line of indented code", async () => {
+  const snip = async (body: string) => (await shown(`---\ntitle: T\nwritten: 2026-12-31T10:00:00Z\n---\n${body}`)).line.querySelector(".m-snip")?.textContent;
+  expect([await snip("A box of 3 * 4 * 5, *small*.\n"), await snip("    const x = 1;\n")]).toEqual(["A box of 3 * 4 * 5, small.", ""]);
 });

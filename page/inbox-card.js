@@ -1035,7 +1035,7 @@ window.cxInboxCard = (host) => {
   page.addEventListener("input", (event) => { const card = event.target.closest?.(".entry.t-card"); if (card) long(card); });
   return {
     words: W, tip: () => tipFor,
-    GLYPH, aloneOf, askedOf, answerWords, flat, asking, clock, declining: dismiss, marked, previewOf, stamped, placeOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
+    GLYPH, aloneOf, askedOf, answerWords, flat, front, asking, clock, declining: dismiss, marked, previewOf, stamped, placeOf, answerLine, askWords, bars, card, day, drawnOf, endedWords, fit, goneOf, idOf, json, long, mark, mayRetry,
     moved, questionsOf, quiet, readCard, sameAsk, sentFrom, showTip, told, w, who, whoKey, wordsOf, zh
   };
 };
@@ -1135,7 +1135,16 @@ window.cxInboxCard = (host) => {
   const MARKED_MS = 30_000;
   const OPENED = "inbox-opened.json", NAMED = "inbox-sources.json", UNSENT = "inbox-unsent.json";
   const word = (en, cn) => (Kit.lang === "zh" ? cn : en);
-  const HOW = { answered: () => word("Answered", "已回答"), read: () => word("Done", "已完成"), dismissed: () => word("Dismissed", "已忽略"), unanswered: () => word("Not answered", "未作答") };
+  const HOW = { answered: () => word("Answered", "已回答"), read: () => word("Done", "已完成"), dismissed: () => word("Dismissed", "已忽略"), unanswered: () => word("Not answered", "未作答"), later: () => word("Put off", "已延后") };
+  const LATER = ["M12 5.5a7 7 0 1 0 0 14a7 7 0 0 0 0-14z", "M12 9v3.8l2.6 1.6", "M4 6.5l2.8-2.6", "M20 6.5l-2.8-2.6"];
+  const isoOf = (one) => `${one.getFullYear()}-${String(one.getMonth() + 1).padStart(2, "0")}-${String(one.getDate()).padStart(2, "0")}`;
+  const dayAfter = (from = 0) => { const one = new Date(); one.setDate(one.getDate() + from); return isoOf(one); };
+  /**
+   * A card put off: `later` in its head, a day or `someday`. Until that day it stands apart, neither unread nor counted. From then on it is a card like
+   * any other, in the order as if written that day; it is unread by itself, since the press that put it off wrote its file, and nothing opened since.
+   */
+  const laterOf = (text) => /^later:[ \t]*["']?(\d{4}-\d\d-\d\d|someday)["']?[ \t]*\r?$/m.exec(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text ?? "")?.[1] ?? "")?.[1];
+  const isOff = (c) => { const day = c.done === undefined ? laterOf(c.text) : undefined; return day === "someday" || (day !== undefined && day > dayAfter()); };
   const LINES = `
   ${PART}[as="row"], ${PART}[as="brief"] { --m-key: #1B242010; --m-key-hover: #1B24201E; --m-high: 1.75rem; --m-note: 0.8125rem; display: block; font-size: var(--size-small); line-height: var(--leading-small); }
   [data-theme="dark"] ${PART}:is([as="row"], [as="brief"]) { --m-key: #EDE8DC2B; --m-key-hover: #EDE8DC3E; }
@@ -1160,6 +1169,22 @@ window.cxInboxCard = (host) => {
   .m-it .m-key:hover { background: var(--float-hover); color: var(--ink); }
   .m-key .icon { width: 1rem; height: 1rem; }
   .m-it .m-hid { display: none; }
+  ${PART}[data-menu] .m-hid { display: inline-flex; }
+  ${PART}[data-menu] .m-when { visibility: hidden; }
+  .t-page-head > [data-later] { margin-inline-start: auto; }
+  .t-page-head > [data-later] + .t-mark { margin-inline-start: 0; }
+  .m-menu { position: fixed; z-index: 9; min-width: 12rem; box-sizing: border-box; padding: var(--space-2); border: 1px solid var(--float-edge, var(--line)); border-radius: var(--radius-box, var(--radius-large)); background: var(--raised); color: var(--ink); font-size: var(--size-small); }
+  .m-menu button { border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .m-menu button:hover:not(:disabled) { background: var(--float-hover); }
+  .m-menu > button { display: flex; align-items: center; gap: var(--space-6); width: 100%; min-height: var(--space-8); padding: 0 var(--space-4); border-radius: var(--radius); text-align: start; }
+  .m-menu .m-n { margin-inline-start: auto; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .m-month { padding: 0 var(--space-2) var(--space-2); }
+  .m-mh { display: flex; align-items: center; justify-content: space-between; height: 2.25rem; font-weight: var(--weight-strong); }
+  .m-mh > .m-turn, .m-days > .m-day { width: var(--space-8); height: var(--space-8); padding: 0; border-radius: var(--radius); }
+  .m-turn .icon { width: 1rem; height: 1rem; }
+  .m-days { display: grid; grid-template-columns: repeat(7, var(--space-8)); row-gap: var(--space-1); text-align: center; font-variant-numeric: tabular-nums; }
+  .m-wd { color: var(--quiet); font-size: var(--size-caption); line-height: var(--space-7); }
+  .m-menu button:disabled { color: var(--quiet); opacity: 0.5; background: none; cursor: default; }
   .m-it:is(:hover, :focus-within) .m-hid { display: inline-flex; }
   .m-it:has(.m-hid):is(:hover, :focus-within) .m-when { visibility: hidden; }
   .m-it.m-tell:hover, .m-it.m-brief:hover { background: var(--hover); }
@@ -1328,7 +1353,7 @@ window.cxInboxCard = (host) => {
       mine: new Set(), own: new Map(), opened, seenDone: new Set(), stay: new Set(), DRAWING: 1, keepOpened: nothing, carry: (file, from, to) => { if (opened.get(file) === from) open(file, to); },
       leftOf: (c) => c.form.questions?.map((one) => (one.own === false || typeof typed.get(c.file) !== "object" ? "" : typed.get(c.file)?.[one.words] ?? "")),
     });
-    const { GLYPH, aloneOf, askedOf, answerWords, asking, bars, clock, day, declining, drawnOf, mark, marked, mayRetry, moved, previewOf, readCard, sameAsk, stamped, told, whoKey } = card;
+    const { GLYPH, aloneOf, askedOf, answerWords, asking, bars, clock, day, declining, drawnOf, front, mark, marked, mayRetry, moved, previewOf, readCard, sameAsk, stamped, told, whoKey } = card;
 
     // ---- Settled, and taken back ----
     /**
@@ -1353,21 +1378,21 @@ window.cxInboxCard = (host) => {
       const file = c.file;
       if (S.busy.has(file) || held.has(file)) return false;
       let ready;
-      const said = answers === undefined ? words : answers.form === "comchatx.confirm/1" ? told({ chosen: [card.words.asked()[answers.confirmed ? "yes" : "no"]] }) : answers.answers.map(told).join(word(", ", "，"));
+      const said = how === "later" ? (words === "someday" ? undefined : dayWords(words)) : answers === undefined ? words : answers.form === "comchatx.confirm/1" ? told({ chosen: [card.words.asked()[answers.confirmed ? "yes" : "no"]] }) : answers.answers.map(told).join(word(", ", "，"));
       const one = { how, said, words, answers, form: c.form, card: c, since: Date.now(), ready: new Promise((then) => { ready = then; }) }, wasSeen = seen(c);
       for (const set of [S.failed, S.unkept, other]) set.delete(file);
       held.set(file, one); S.busy.add(file);
       runs(file, one, one.since + HOLD_MS);
-      if (how === "answered") answered(c, one); else moved(c, how);
+      if (how === "answered") answered(c, one); else if (how === "later") S.cards.set(file, readCard(file, c.modified, putting(c.text, words))); else moved(c, how);
       draw();
       const end = (result) => { S.busy.delete(file); ready(); draw(); return result; };
       /** The card stands as it was before the press, what was chosen or written on it with it. */
       const back = () => { held.delete(file); S.cards.set(file, c); if (answers !== undefined && c.form !== undefined) S.asking.set(file, asking(c, answers, true)); else if (how === "answered") { note(file, words); put(file); } return end(false); };
       if (how !== "answered") {
         try {
-          if (!await mark(c, how)) { held.delete(file); return end(false); }
+          if (!await (how === "later" ? lay(c, words) : mark(c, how))) { held.delete(file); return end(false); }
           one.seen = wasSeen;
-          open(file, S.cards.get(file).modified);
+          if (how !== "later") open(file, S.cards.get(file).modified);
           return end(true);
         } catch { S.unkept.add(file); return back(); }
       }
@@ -1387,9 +1412,29 @@ window.cxInboxCard = (host) => {
       if (way !== "held") went(file);
       return true;
     }
-    /** The marks go out of the card's file; every other line stays as it is now. */
-    async function unmark(file, wasSeen = true) {
-      const c = S.cards.get(file), text = stamped(marked(await board.read(file), undefined), c.at), wrote = await board.write(file, text);
+    /** The card's text put off to a day, or no more: that one line of its head, every other as it was. */
+    function putting(text, day) {
+      const { lines, body } = front(text), kept = (lines ?? []).filter((line) => !/^later:/.test(line)), all = day === undefined ? kept : [...kept, `later: ${day}`];
+      return all.length === 0 ? body : `---\n${all.join("\n")}\n---\n${body}`;
+    }
+    /** Puts a card off in its file as it is now; one another hand settled first stands as that hand left it. */
+    async function lay(c, day) {
+      const now = await board.read(c.file), is = readCard(c.file, c.modified, now);
+      if (is.done !== undefined) { S.cards.set(c.file, is); return false; }
+      const text = stamped(putting(now, day), c.at), wrote = await board.write(c.file, text);
+      S.cards.set(c.file, readCard(c.file, wrote.modified, text));
+      return true;
+    }
+    async function hereAgain(file) {
+      if (S.busy.has(file) || held.has(file)) return;
+      S.busy.add(file);
+      try { if (await lay(S.cards.get(file), undefined)) open(file, S.cards.get(file).modified); S.unkept.delete(file); } catch { S.unkept.add(file); }
+      S.busy.delete(file);
+      draw();
+    }
+    /** What a press wrote goes out of the card's file; every other line stays as it is now. */
+    async function unmark(file, wasSeen = true, without = (text) => marked(text, undefined)) {
+      const c = S.cards.get(file), text = stamped(without(await board.read(file)), c.at), wrote = await board.write(file, text);
       S.cards.set(file, readCard(file, wrote.modified, text));
       if (wasSeen) open(file, wrote.modified);
     }
@@ -1417,7 +1462,7 @@ window.cxInboxCard = (host) => {
         return;
       }
       one.back = true;
-      try { await unmark(file, one.seen === true); held.delete(file); S.unkept.delete(file); } catch { one.back = false; S.unkept.add(file); }
+      try { await unmark(file, one.seen === true, one.how === "later" ? (text) => putting(text, laterOf(one.card.text)) : undefined); held.delete(file); S.unkept.delete(file); } catch { one.back = false; S.unkept.add(file); }
       S.busy.delete(file);
       draw();
     }
@@ -1431,7 +1476,7 @@ window.cxInboxCard = (host) => {
 
     // ---- A card on a line, and as a question with its choices as keys ----
     const when = (at) => (new Date(at).toDateString() === new Date().toDateString() ? clock(at).split(" ").at(-1) : day(at));
-    const today = (from = 0) => { const d = new Date(); d.setDate(d.getDate() + from); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const today = dayAfter, dayWords = (one) => day(`${one}T00:00`);
     const dueOf = ({ due }) => typeof due === "string" && /^\d{4}-\d\d-\d\d/.test(due) && h("span", { class: `m-due${due.slice(0, 10) <= today(1) ? " m-soon" : ""}` },
       due.slice(0, 10) === today() ? word("Due today", "今天截止") : due.slice(0, 10) === today(1) ? word("Due tomorrow", "明天截止") : word(`Due ${day(`${due.slice(0, 10)}T00:00`)}`, `${day(`${due.slice(0, 10)}T00:00`)}截止`));
     const key = (glyph, words, name, press) => h("button", { type: "button", class: glyph === "tick" ? "m-key" : "m-key m-hid", title: words, "aria-label": name, onclick: press }, icon(...GLYPH[glyph]));
@@ -1440,11 +1485,13 @@ window.cxInboxCard = (host) => {
       const lines = body.split(/\r?\n/), kept = [], row = /^\s*(?:\|\s*)?:?-+:?\s*\|[\s:|-]*$/;
       for (const [n, line] of lines.entries()) {
         if (/^\s*#{1,6}\s/.test(line) || line.trim() === "") { if (kept.length > 0) break; continue; }
+        if (kept.length === 0 && /^(?: {4}|\t)/.test(line)) break;
         if (row.test(lines[n + 1] ?? "") || /^\s*(?:\||[-*+]\s|\d+[.)]\s|`{3}|~{3}|(?:[-*_]\s*){3,}$)/.test(line)) break;
         kept.push(line.split(/!\[[^\]]*\]\(/)[0]);
         if (line.includes("![")) break;
       }
-      return card.flat(kept.join("\n"));
+      // A star between two spaces multiplies.
+      return card.flat(kept.join("\n").replace(/(\s)\*(?=\s)/g, "$1\u2217")).replace(/\u2217/g, "*");
     };
     const nameOf = (c, el) => h("button", { type: "button", class: "m-t", dir: "auto", "aria-label": seen(c) || c.done !== undefined ? undefined : card.words.unreadName(c.title), onclick: () => openIt(c.file, el) }, c.title);
     function openIt(file, el, then) { if (el.dispatchEvent(new CustomEvent("cx-card-open", { bubbles: true, cancelable: true, detail: { tab, file, then } }))) void (own ? outer.open({ file }) : outer.show(tab, { file })).catch(nothing); }
@@ -1456,8 +1503,64 @@ window.cxInboxCard = (host) => {
         c.done !== "answered" && !c.lent && h("span", { class: "m-acts" }, h("button", { type: "button", class: "m-undo m-hid", onclick: () => void reopen(c.file) }, word("Undo", "撤销"))));
       // In a narrow place a day to be met stands in the time's place.
       const due = (c.asks || shows(el).includes("due")) && dueOf(el.row.props);
-      return h("div", { class: "m-line" }, nameOf(c, el), h("span", { class: "m-snip" }, c.asks ? "" : c.ended === undefined ? firstWords(c.body).slice(0, 200) : card.endedWords(c, "").textContent), c.level > 1 && bars(c.level), due, extra(c, el), !(due && el.hasAttribute("tight")) && h("span", { class: "m-when" }, when(c.at)),
-        h("span", { class: "m-acts" }, c.asks ? key("out", card.words.dismiss(), card.words.dismissIt(c.title), () => (c.lent ? void declining(c) : void settle(c, "dismissed"))) : key("tick", card.words.tick(), card.words.tickIt(c.title), () => void settle(c, "read"))));
+      return h("div", { class: "m-line" }, nameOf(c, el), h("span", { class: "m-snip" }, c.asks ? "" : c.ended === undefined ? firstWords(c.body).slice(0, 200) : card.endedWords(c, "").textContent), c.level > 1 && bars(c.level), due, extra(c, el), !(due && el.hasAttribute("tight")) && h("span", { class: "m-when" }, !isOff(c) ? when(c.at) : laterOf(c.text) === "someday" ? "" : dayWords(laterOf(c.text))),
+        h("span", { class: "m-acts" }, laterKey(c, "m-key m-hid"), c.asks ? key("out", card.words.dismiss(), card.words.dismissIt(c.title), () => (c.lent ? void declining(c) : void settle(c, "dismissed"))) : key("tick", card.words.tick(), card.words.tickIt(c.title), () => void settle(c, "read"))));
+    }
+    const laterKey = (c, kind) => h("button", { type: "button", class: kind, title: `${word("Put off", "延后")}  H`, "aria-label": word(`Put off: ${c.title}`, `延后：${c.title}`), "aria-haspopup": "menu", "data-later": "", onclick: (event) => laterMenu(event.currentTarget, c) }, icon(...LATER));
+    let menu;
+    /** Shuts the menu; `back` gives the keyboard to the key it came from. */
+    function shut(back = false) {
+      if (menu === undefined) return;
+      const { box, el, from, file, away } = menu; menu = undefined;
+      for (const name of ["pointerdown", "wheel", "blur"]) window.removeEventListener(name, away, true);
+      box.remove(); el.removeAttribute("data-menu");
+      // The line may have been drawn anew under it.
+      if (back) (from.isConnected ? from : [...els.get(file) ?? []].find((one) => one === el)?.querySelector("[data-later]"))?.focus({ preventScroll: true });
+    }
+    /** A menu over the page, by the key it came from and inside the window; its keys are its own. */
+    function openMenu(from, el, file, name, role, inside) {
+      shut();
+      const box = h("div", { class: "m-menu", "data-cx-over": "", role, "aria-label": name, onkeydown: (event) => {
+        event.stopPropagation();
+        const all = [...box.querySelectorAll("button:not(:disabled)")], at = all.indexOf(document.activeElement), by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+        if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); shut(true); } else if (by !== undefined && !event.defaultPrevented) { event.preventDefault(); all[(at + by + all.length) % all.length]?.focus(); }
+      } }, inside);
+      const away = (event) => { if (event.type === "blur" ? event.target === window : !box.contains(event.target)) shut(); };
+      menu = { box, el, from, file, away };
+      el.setAttribute("data-menu", "");
+      const key = from.getBoundingClientRect();
+      document.body.append(box);
+      const high = box.offsetHeight, wide = box.offsetWidth;
+      box.style.left = `${Math.max(8, Math.min(window.innerWidth - wide - 8, key.right - wide))}px`;
+      box.style.top = `${key.bottom + 4 + high <= window.innerHeight - 8 ? key.bottom + 4 : Math.max(8, key.top - high - 4)}px`;
+      for (const name of ["pointerdown", "wheel", "blur"]) window.addEventListener(name, away, true);
+      box.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+    }
+    const putTo = (file, day) => () => { shut(); const c = S.cards.get(file); if (c !== undefined && c.done === undefined) void settle(c, "later", day); };
+    function laterMenu(from, c) {
+      if (menu?.from === from) { shut(true); return; }
+      const el = from.closest(PART), file = c.file, monday = (8 - new Date().getDay()) % 7 || 7;
+      const item = (words, press, told) => h("button", { type: "button", role: "menuitem", onclick: press }, h("span", {}, words), told && h("span", { class: "m-n" }, told));
+      const to = (words, one) => item(words, putTo(file, one), one !== "someday" && dayWords(one));
+      openMenu(from, el, file, word("Put off", "延后"), "menu", [isOff(c) && item(word("Bring back now", "取消延后"), () => { shut(); void hereAgain(file); }), to(word("Tomorrow", "明天"), dayAfter(1)), monday > 1 && to(word("Next Monday", "下周一"), dayAfter(monday)),
+        item(word("Pick a day", "选择日期"), () => monthMenu(from, el, file)), to(word("Someday", "以后再谈"), "someday")]);
+    }
+    /** A month to pick a day from: the browser's own calendar does not open in a page on the board. */
+    function monthMenu(from, el, file, at = new Date(`${dayAfter(1)}T00:00`), last = false) {
+      const first = dayAfter(1), y = at.getFullYear(), m = at.getMonth(), many = new Date(y, m + 1, 0).getDate(), begins = first.startsWith(isoOf(new Date(y, m, 1)).slice(0, 7));
+      const turn = (by, end) => monthMenu(from, el, file, new Date(y, m + by, 1), end);
+      const days = Array.from({ length: many }, (_, n) => { const one = isoOf(new Date(y, m, n + 1)); return h("button", { type: "button", class: "m-day", disabled: one < first, "aria-label": dayWords(one), onclick: putTo(file, one) }, n + 1); });
+      const arrow = (glyph, words, by, off) => h("button", { type: "button", class: "m-turn", title: words, "aria-label": words, disabled: off, onclick: () => turn(by) }, icon(...glyph));
+      const move = (event) => {
+        const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key], on = days.indexOf(document.activeElement);
+        if (by === undefined || on === -1) return;
+        event.preventDefault();
+        if (on + by >= many) turn(1); else if (on + by >= 0 && !days[on + by].disabled) days[on + by].focus(); else if (!begins) turn(-1, true);
+      };
+      openMenu(from, el, file, word("Pick a day", "选择日期"), "dialog", h("div", { class: "m-month", onkeydown: move },
+        h("div", { class: "m-mh" }, arrow(GLYPH.back, word("Previous month", "上个月"), -1, begins), h("span", {}, word(at.toLocaleDateString("en", { month: "long", year: "numeric" }), `${y} 年 ${m + 1} 月`)), arrow(["M9.5 6l6 6l-6 6"], word("Next month", "下个月"), 1, false)),
+        h("div", { class: "m-days" }, [...word("SMTWTFS", "日一二三四五六")].map((one) => h("span", { class: "m-wd", "aria-hidden": "true" }, one)), Array.from({ length: new Date(y, m, 1).getDay() }, () => h("span", {})), days)));
+      (last ? days.at(-1) : days.find((one) => !one.disabled))?.focus({ preventScroll: true });
     }
     /** One press answers; a question of several parts goes to its next part in the same place. */
     function pick(c, one) {
@@ -1517,9 +1620,9 @@ window.cxInboxCard = (host) => {
         runsOn && h("button", { type: "button", class: "m-undo", onclick: () => void undo(c.file) }, ring(one.until), word("Undo", "撤销"))));
     }
     function rowOf(c, el) {
-      const tight = el.hasAttribute("tight"), brief = el.getAttribute("as") === "brief", box = (kind, ...inside) => h("div", { class: `m-it ${kind}${!seen(c) && c.done === undefined ? " m-unread" : ""}` }, ...inside);
+      const tight = el.hasAttribute("tight"), brief = el.getAttribute("as") === "brief", box = (kind, ...inside) => h("div", { class: `m-it ${kind}${!seen(c) && c.done === undefined && !isOff(c) ? " m-unread" : ""}` }, ...inside);
       if (held.has(c.file)) return goneOf(c);
-      if (!c.asks || c.done !== undefined) return box("m-tell", lineOf(c, el));
+      if (!c.asks || c.done !== undefined || isOff(c)) return box("m-tell", lineOf(c, el));
       if (tight) { const due = dueOf(el.row.props); return box("m-ask", h("div", { class: "m-line" }, nameOf(c, el)), (c.level > 1 || due) && h("div", { class: "m-meta" }, c.level > 1 && bars(c.level), due), brief ? keysOf(c, el) : choices(c, el)); }
       return brief ? box("m-brief", h("div", { class: "m-line" }, nameOf(c, el), c.level > 1 && bars(c.level), dueOf(el.row.props), keysOf(c, el))) : box("m-ask", lineOf(c, el), choices(c, el));
     }
@@ -1536,7 +1639,7 @@ window.cxInboxCard = (host) => {
     function drawOne(el) {
       const file = el.getAttribute("file"), c = S.cards.get(file), as = el.getAttribute("as"), state = stateOf(file), one = held.get(file);
       if (c === undefined) return;
-      const shared = [as, state, c.modified, c.done, c.level, Kit.lang, seen(c), S.failed.has(file), S.unkept.has(file), other.get(file), whoKey()];
+      const shared = [as, state, c.modified, c.done, laterOf(c.text), isOff(c), c.level, Kit.lang, seen(c), S.failed.has(file), S.unkept.has(file), other.get(file), whoKey()];
       const waits = as !== "whole" && state === "waits" && options(c) ? draftOf(c) : undefined;
       const made = JSON.stringify(as === "whole" ? [...shared, S.busy.has(file), S.going.has(file), drawnOf(c), S.levels === file, S.copied === file, S.asking.get(file)?.n, mayRetry(), board.context?.quote] : [...shared, one?.until, el.getAttribute("show"), el.hasAttribute("tight"), waits && [waits.at(), waits.picked(), waits.own() !== undefined], extra(c, el).map((each) => each && each.textContent)]);
       // Words typed in the line are in it already: drawn again for them, it would lose the caret and a word half typed.
@@ -1547,6 +1650,7 @@ window.cxInboxCard = (host) => {
         let inside;
         if (as === "whole") {
           inside = aloneOf(c);
+          if (c.done === undefined) inside.querySelector(".t-page-head > .t-mark")?.before(laterKey(c, "t-mark"));
           if (c.done === "read") inside.append(h("p", { class: "t-gone" }, h("button", { type: "button", class: "t-quiet", onclick: () => void reopen(file) }, h("span", {}, word("Undo", "撤销")))));
         } else inside = rowOf(c, el);
         // The card whole says the first two itself.
@@ -1600,12 +1704,13 @@ window.cxInboxCard = (host) => {
           const c = readCard(file, row.modified, row.text), one = held.get(file);
           S.cards.set(file, c);
           // An answer on its way: the file still asks, the card does not. The mark in the file ends that; of ✓ and ×, that it is gone does.
-          if (one?.how === "answered" && c.done === undefined) answered(c, one); else if (one?.how === "answered") one.over = true; else if (c.done === undefined) held.delete(file);
+          if (one?.how === "answered" && c.done === undefined) answered(c, one); else if (one?.how === "answered") one.over = true; else if (c.done === undefined && !(one?.how === "later" && laterOf(c.text) === one.words)) held.delete(file);
           heldNow();
         }
         drawOne(el);
       },
-      seen(file) { const c = S.cards.get(file); if (c !== undefined && !seen(c)) { open(file, c.modified); draw(); } },
+      /** Looked at while it is put off, a card is new all the same on its day. */
+      seen(file) { const c = S.cards.get(file); if (c !== undefined && !seen(c) && !isOff(c)) { open(file, c.modified); draw(); } },
       undo,
       text(file) { const one = held.get(file); return one?.how === "answered" && !one.over && !one.back ? S.cards.get(file)?.text : undefined; },
       /** The list has moved the line of what was settled: it is drawn as any settled card from here. */
@@ -1613,6 +1718,7 @@ window.cxInboxCard = (host) => {
       key(file, name) {
         const c = S.cards.get(file);
         if (c === undefined || c.done !== undefined || held.has(file)) return false;
+        if (name === "h") { const el = [...els.get(file) ?? []].find((one) => one.isConnected && one.getAttribute("as") === "whole"), from = el?.querySelector("[data-later]"); if (from) laterMenu(from, c); return from !== null && from !== undefined; }
         if (name === "e") { if (c.lent) void declining(c); else void settle(c, c.asks ? "dismissed" : "read"); return true; }
         // A digit is a choice of the question that stands there.
         const n = /^[1-9]$/.test(name) ? Number(name) - 1 : -1, one = options(c) ? c.form.questions[draftOf(c).at()].options[n] && { at: n } : names(c)?.[n]?.value;
@@ -1632,23 +1738,25 @@ window.cxInboxCard = (host) => {
     // ---- What it hands a list ----
     static beside = [OPENED, NAMED];
     static finished = { file: "inbox-done.json", text: "---\ndone: read\n---\n" };
+    /** The group a view gets for the cards put off where none of its own names them. */
+    static apart = { field: "later", group: { name: { zh: "已延后", en: "Put off" }, filters: "later", folded: true, sort: [{ property: "later", direction: "ASC" }] } };
     static still = ["unread"];
     static names = {
-      zh: { title: { displayName: "标题" }, level: { displayName: "紧急程度", values: { 1: "常规", 2: "加急", 3: "特急" } }, due: { displayName: "截止" }, written: { displayName: "时间" }, source: { displayName: "来源" }, asks: { displayName: "类型", values: { true: "提问", false: "汇报" } }, how: { displayName: "处理", values: { answered: "已回答", read: "已完成", dismissed: "已忽略", unanswered: "未作答" } }, doneAt: { displayName: "处理时间" } },
-      en: { title: { displayName: "Title" }, level: { displayName: "Urgency", values: { 1: "Normal", 2: "Urgent", 3: "Critical" } }, due: { displayName: "Due" }, written: { displayName: "Time" }, source: { displayName: "Source" }, asks: { displayName: "Kind", values: { true: "Questions", false: "Reports" } }, how: { displayName: "Handled", values: { answered: "Answered", read: "Done", dismissed: "Dismissed", unanswered: "Not answered" } }, doneAt: { displayName: "Handled at" } },
+      zh: { title: { displayName: "标题" }, level: { displayName: "紧急程度", values: { 1: "常规", 2: "加急", 3: "特急" } }, due: { displayName: "截止" }, written: { displayName: "时间" }, source: { displayName: "来源" }, asks: { displayName: "类型", values: { true: "提问", false: "汇报" } }, how: { displayName: "处理", values: { answered: "已回答", read: "已完成", dismissed: "已忽略", unanswered: "未作答" } }, doneAt: { displayName: "处理时间" }, later: { displayName: "延后到", values: { someday: "以后再谈" } } },
+      en: { title: { displayName: "Title" }, level: { displayName: "Urgency", values: { 1: "Normal", 2: "Urgent", 3: "Critical" } }, due: { displayName: "Due" }, written: { displayName: "Time" }, source: { displayName: "Source" }, asks: { displayName: "Kind", values: { true: "Questions", false: "Reports" } }, how: { displayName: "Handled", values: { answered: "Answered", read: "Done", dismissed: "Dismissed", unanswered: "Not answered" } }, doneAt: { displayName: "Handled at" }, later: { displayName: "Put off to", values: { someday: "Someday" } } },
     };
     static props({ file, modified, text }, beside) {
       reader ??= cxInboxCard({ S: { cards: new Map() }, tab: "inbox", board: window.cxBoard, page: Kit.h("div"), DRAWING: 1, seen: nothing }).readCard;
-      const c = reader(file, modified, text), source = besideOf(beside, NAMED)[c.from];
-      return { title: c.title, asks: c.asks, level: c.level, written: c.at, unread: c.done === undefined && besideOf(beside, OPENED)[file] !== modified, done: c.done !== undefined, how: c.done ?? null, doneAt: c.done === undefined ? null : c.doneAt, source: c.from === "" ? "cx" : (Kit.lang === "zh" ? source?.nameZh : undefined) ?? source?.name ?? c.from };
+      const c = reader(file, modified, text), source = besideOf(beside, NAMED)[c.from], off = isOff(c), day = laterOf(text);
+      return { title: c.title, asks: c.asks, level: c.level, later: off ? day : null, written: !off && day !== undefined && c.done === undefined ? Math.max(c.at, new Date(`${day}T00:00`).getTime()) : c.at, unread: c.done === undefined && !off && besideOf(beside, OPENED)[file] !== modified, done: c.done !== undefined, how: c.done ?? null, doneAt: c.done === undefined ? null : c.doneAt, source: c.from === "" ? "cx" : (Kit.lang === "zh" ? source?.nameZh : undefined) ?? source?.name ?? c.from };
     }
     static headline(rows) {
-      const left = rows.filter((one) => !one.done), unread = left.filter((one) => one.unread), asks = unread.filter((one) => one.asks).length, waits = left.filter((one) => one.asks).length;
+      const left = rows.filter((one) => !one.done && !one.later), unread = left.filter((one) => one.unread), asks = unread.filter((one) => one.asks).length, waits = left.filter((one) => one.asks).length;
       if (unread.length > 0) return word(`${unread.length} unread${asks > 0 ? `, ${asks} waiting for your answer` : ""}`, `${unread.length} 条未读${asks > 0 ? `，其中 ${asks} 条等你回答` : ""}`);
       return waits > 0 ? word(`Nothing unread, ${waits} waiting for your answer`, `没有未读，还有 ${waits} 条等你回答`) : word("All caught up", "都看完了");
     }
-    static calls(row) { return row.asks && !row.done; }
-    static count(rows) { const n = rows.filter((one) => one.asks && !one.done).length; return [n, word(`${n} waiting for your answer`, `${n} 条等你回答`)]; }
+    static calls(row) { return row.asks && !row.done && !row.later; }
+    static count(rows) { const n = rows.filter((one) => one.asks && !one.done && !one.later).length; return [n, word(`${n} waiting for your answer`, `${n} 条等你回答`)]; }
     static observedAttributes = ["as", "tight", "show"];
     #row;
     get row() { return this.#row; }
