@@ -384,6 +384,17 @@ describe("put off", () => {
     expect((await shown("---\ntitle: T\n---\nlater: 2099-01-01\n")).Card.props({ file: "a.md", modified: 1, text: "---\ntitle: T\n---\nlater: 2099-01-01\n" }, {})).toMatchObject({ later: null });
   });
 
+  it("shows the day it comes back and not the day it is due, in a wide line and in a narrow one", async () => {
+    for (const later of [iso(3), "someday"]) for (const tight of [false, true]) {
+      const at = await shown(`---\ntitle: T\nasks: true\ndue: 2030-06-15\nlater: ${later}\n---\nWords.\n`); const given = at.row();
+      // A list hands every field of the card's head.
+      (at.line as unknown as { row: unknown }).row = { ...given, props: { ...given.props, due: "2030-06-15" } };
+      at.line.toggleAttribute("tight", tight); at.line.setAttribute("show", "due"); await settle();
+      const one = new Date(`${iso(3)}T00:00`);
+      expect([at.line.querySelector(".m-due"), at.line.querySelector(".m-when")!.textContent]).toEqual([null, later === "someday" ? "" : expect.stringContaining(String(one.getDate()))]);
+    }
+  });
+
   it("offers a month from tomorrow on, by the arrow keys too, and shuts on Escape", async () => {
     const at = await shown(ASKS); (at.whole as unknown as { key(name: string): boolean }).key("h");
     expect(menu(at)).not.toBeNull();

@@ -1502,7 +1502,8 @@ window.cxInboxCard = (host) => {
       if (c.done !== undefined) return h("div", { class: "m-line" }, nameOf(c, el), h("span", { class: "m-snip" }, c.done === "answered" ? card.words.asked && c.answers !== undefined ? c.answers.form === "comchatx.confirm/1" ? card.words.asked()[c.answers.confirmed ? "yes" : "no"] : c.answers.answers.map(told).join(word(", ", "，")) : saidOf(c.form, c.answer) ?? "" : ""), h("span", { class: "m-about" }, HOW[c.done]()), h("span", { class: "m-when" }, when(c.doneAt)),
         c.done !== "answered" && !c.lent && h("span", { class: "m-acts" }, h("button", { type: "button", class: "m-undo m-hid", onclick: () => void reopen(c.file) }, word("Undo", "撤销"))));
       // In a narrow place a day to be met stands in the time's place.
-      const due = (c.asks || shows(el).includes("due")) && dueOf(el.row.props);
+      // Put off, it tells the day it comes back, and no other.
+      const due = !isOff(c) && (c.asks || shows(el).includes("due")) && dueOf(el.row.props);
       return h("div", { class: "m-line" }, nameOf(c, el), h("span", { class: "m-snip" }, c.asks ? "" : c.ended === undefined ? firstWords(c.body).slice(0, 200) : card.endedWords(c, "").textContent), c.level > 1 && bars(c.level), due, extra(c, el), !(due && el.hasAttribute("tight")) && h("span", { class: "m-when" }, !isOff(c) ? when(c.at) : laterOf(c.text) === "someday" ? "" : dayWords(laterOf(c.text))),
         h("span", { class: "m-acts" }, laterKey(c, "m-key m-hid"), c.asks ? key("out", card.words.dismiss(), card.words.dismissIt(c.title), () => (c.lent ? void declining(c) : void settle(c, "dismissed"))) : key("tick", card.words.tick(), card.words.tickIt(c.title), () => void settle(c, "read"))));
     }
