@@ -81,7 +81,7 @@ The Inbox writes into the card's own front matter where it stands:
 - `written`, the time the card had before the Inbox first wrote it, so it keeps its place and its time;
 - `answers`, on a card that asks with options, what the seller chose, in the platform's form: `{"form":"comchatx.options/1","answers":[...]}`, an answer a question in order, `{"chosen":[names],"own":"their words"}`, or `null` for one skipped; `{"form":"comchatx.confirm/1","confirmed":true}` for a yes or a no.
 
-A card with none of these waits for the seller. Nothing in the Inbox is deleted.
+A question the seller has answered in the chat is finished by the same lines, `done: answered`, `doneAt` and their own words as `answer`. A card with none of these waits for the seller. Nothing in the Inbox is deleted.
 
 A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `inbox/` for the organisation board's `inbox/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `inbox/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
 

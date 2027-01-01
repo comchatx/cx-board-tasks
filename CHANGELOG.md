@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.2
+
+- The skill for cx says how a question you answered in the chat is finished on its card: marked as answered, with your own words, and so under 已处理 / Done.
+
 ## 0.16.1
 
 - On another page that places many of the Inbox's cards, every card is drawn. From about 33 cards on, some stood empty, since each asked the board for the whole list by itself; now they ask together, a few files at a time.
