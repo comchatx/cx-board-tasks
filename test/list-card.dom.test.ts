@@ -408,6 +408,14 @@ describe("put off", () => {
   });
 });
 
+it("leaves the keys of a word still being composed in the line to the input method", async () => {
+  const at = await shown('---\ntitle: "T"\nasks: true\n---\nWords.\n'), input = at.line.querySelector(".m-own > input") as HTMLInputElement;
+  input.focus(); input.value = "ni"; input.dispatchEvent(new at.window.Event("input", { bubbles: true }) as never);
+  const press = (key: string, more: object) => { const event = new at.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }); for (const [name, value] of Object.entries(more)) Object.defineProperty(event, name, { value }); input.dispatchEvent(event as never); };
+  for (const more of [{ isComposing: true }, { keyCode: 229 }]) for (const key of ["Escape", "Enter"]) { press(key, more); await settle(); expect([at.window.document.activeElement === (input as unknown), at.states.at(-1) ?? "waits"]).toEqual([true, "waits"]); }
+  press("Escape", {}); expect(at.window.document.activeElement === (input as unknown)).toBe(false);
+});
+
 it("keeps a multiplication in a line's words, and shows no line of indented code", async () => {
   const snip = async (body: string) => (await shown(`---\ntitle: T\nwritten: 2026-12-31T10:00:00Z\n---\n${body}`)).line.querySelector(".m-snip")?.textContent;
   expect([await snip("A box of 3 * 4 * 5, *small*.\n"), await snip("    const x = 1;\n")]).toEqual(["A box of 3 * 4 * 5, small.", ""]);

@@ -1596,7 +1596,9 @@ window.cxInboxCard = (host) => {
         onkeydown: (event) => {
           event.stopPropagation();
           const text = input.value.trim();
-          if (event.key === "Enter" && !event.isComposing && text !== "") { if (options(c)) inLine(c, (draft) => draft.on()); else pick(c, { own: text }); }
+          // A key of a word still being composed is the input method's.
+          if (event.isComposing || event.keyCode === 229) return;
+          if (event.key === "Enter" && text !== "") { if (options(c)) inLine(c, (draft) => draft.on()); else pick(c, { own: text }); }
           if (event.key === "Escape") input.blur();
         } });
       return h("span", { class: "m-own" }, input);
