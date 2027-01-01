@@ -81,7 +81,7 @@ it("bounds only a card's file name, by bytes, with room for its number and endin
   expect(settle([[user("?"), said(long)]])).toEqual([`---\nasked: ["?"]\ntitle: "${long}"\n---\n`]);
   expect(readdirSync(join(person, TAB))).toEqual([`20261203-090507-${"a".repeat(64)}.md`]);
   rmSync(join(person, TAB), { recursive: true });
-  expect(settle([[user(long), said("Half", "aborted")]], true)).toEqual([`---\nasked: ["${long}"]\nended: "stopped"\ntitle: "${long}"\n---\n`]);
+  expect(settle([[user(long), said("Half", "error")]])).toEqual([`---\nasked: ["${long}"]\nended: "error"\ntitle: "${long}"\n---\n`]);
 });
 
 it("keeps the answer as it was under a title that does not say its words as they draw: a link's address, emphasis in a name, a picture", () => {
@@ -201,8 +201,45 @@ it("names a file by its name, in the line the chat sends now and in the one it s
     rmSync(join(person, TAB), { recursive: true });
   }
 });
-it("leaves a card for a run the seller stopped: the question its title, and how it ended", () => {
-  expect(settle([[user("How many are left?"), said("Half an answer.", "aborted")]], true)).toEqual(["---\nasked: [\"How many are left?\"]\nended: \"stopped\"\ntitle: \"How many are left?\"\n---\n"]);
+it("a plugin wake between a question tool and the reply does not create a second card", () => {
+  const file = join(person, TAB, "choice.md"), text = '---\ntitle: "How low?"\nasks: true\nquestions: {"form":"comchatx.options/1","ask":"a1","questions":[]}\n---\n';
+  const letter = { role: "custom", customType: "notice", content: "A notification" };
+  const question = { role: "toolResult", toolCallId: "q", details: { ask: "a1", file } };
+  const cards = settle([[user("Which?"), question, letter, said("Pick the floor.")]], false, () => {
+    mkdirSync(join(person, TAB), { recursive: true }); writeFileSync(file, text);
+  });
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toContain("Pick the floor.");
+});
+
+it.each([
+  ["helper_start", { run: "h1" }, "subagent-notify", { run: "h1" }],
+  ["bg_run", { id: "bg2" }, "background-job", { headline: "bg2 exited 0 · 1s" }],
+  ["bash", { "comchatx.work": { running: "bg2" } }, "background-job", { headline: "bg2 exited 0 · 1s" }],
+] as const)("keeps an identified completion of %s with its request", (toolName, details, customType, end) => {
+  const start = { role: "toolResult", toolName, details }, done = { role: "custom", customType, details: end };
+  const cards = settle([[user("Count"), start, said("Started."), done, said("Six.")]]);
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toContain("Six.");
+});
+
+it("keeps the seller's answer apart from a schedule and a command limit before settling", () => {
+  const answer = "上周广告花了 $312。";
+  const cards = settle([[user("上周广告花了多少？"), said(answer), scheduled("每小时看一次 Buy Box"), said("没有新的。"),
+    { role: "custom", customType: "cx-background.limit", content: "a command reached its limit" }, said("没有新的。")]]);
+  const own = cards.filter(text => text.includes(answer));
+  expect(own).toHaveLength(1);
+  expect(own[0]).not.toMatch(/没有新的。|^from:/m);
+});
+
+it.each(['<file name="/tenant/uploads/截图 2027-01-01.png"/>', '/var/folders/example/T/截图 2027-01-01.png'])("names just the file in the error title for %s", (message) => {
+  const cards = settle([[user(message), said("", "error")]]);
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toContain('title: "截图 2027-01-01.png"\n');
+});
+
+it.each(['How many are left?', '<file name="/tenant/uploads/截图 2027-01-01.png"/>'])("leaves no card when the seller stops %s", (message) => {
+  expect(settle([[user(message), said("Half an answer.", "aborted")]], true)).toEqual([]);
   expect(labels).toEqual([]);
 });
 

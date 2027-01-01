@@ -71,16 +71,34 @@ export function asSent(messages: readonly Message[], inputs: readonly string[] =
   });
 }
 
-/**
- * A settle's messages, a request at a time: what the seller writes after cx has finished an answer is a request of its own, with its own
- * card. What else wakes cx then, a helper's end or a plugin's message, stays with the request before it.
- */
+/** Only a completion naming work started here can carry on an already answered request. */
+function follows(request: readonly Message[], wake: Message): boolean {
+  if (wake.customType === HELPER_END) {
+    const [run] = runsOf([wake]);
+    return run !== undefined && runsOf(request.filter((m) => m.role === "toolResult" && HELPER_TOOLS.has(m.toolName))).includes(run);
+  }
+  const headline = (wake.details as { headline?: unknown } | undefined)?.headline;
+  const id = wake.customType === "background-job" && typeof headline === "string" ? /^(bg\d+) (?:exited|killed|failed)\b/.exec(headline)?.[1]
+    : wake.customType === "cx-background.limit" ? /^Background job (bg\d+) /.exec(wordsOf(wake))?.[1] : undefined;
+  return id !== undefined && request.some((m) => {
+    if (m.role !== "toolResult") return false;
+    const details = m.details as { id?: unknown; "comchatx.work"?: { running?: unknown } } | undefined;
+    return (m.toolName === "bg_run" && details?.id === id) || (m.toolName === "bash" && details?.["comchatx.work"]?.running === id);
+  });
+}
+
+/** A letter during a tool call does not end the question. A new wake after the answer does. */
 export function requestsOf(messages: readonly Message[]): Message[][] {
   const out: Message[][] = [[]];
   let answered = false;
   for (const one of messages) {
-    if (one.role === "user" && answered) { out.push([]); answered = false; }
-    answered ||= one.role === "assistant" && one.stopReason === "stop" && wordsOf(one) !== "";
+    const request = out.at(-1)!;
+    // A mixed batch of helper notices without a seller remains one independent report, not several inferred attributions.
+    if (answered && (one.role === "user" || (one.role === "custom" &&
+      (request.some((m) => m.role === "user") || scheduledRun(request) || one.customType === RUN_TYPE) && !follows(request, one)))) {
+      out.push([]); answered = false;
+    }
+    answered ||= one.role === "assistant" && ["stop", "aborted", "length", "error"].includes(one.stopReason ?? "");
     out.at(-1)!.push(one);
   }
   return out;
@@ -198,7 +216,9 @@ export function endedOf(messages: readonly Message[], aborted: boolean, tooLong:
  * and its head says how the run ended where the chat says so.
  */
 export function endedCard(asked: Asked, ended?: Ended, model?: string): { readonly title: string; readonly text: string } {
-  const title = askedTitle(asked);
+  const [sent] = asked.sent;
+  const fileOnly = asked.sent.length === 1 && sent !== undefined && !sent.includes("\n") && (FILE_LINE.test(sent) || /^\/[^\n]+\.\w+$/u.test(sent));
+  const title = fileOnly ? basename(askedTitle(asked)) : askedTitle(asked);
   const how = ended === undefined ? "" : `ended: ${JSON.stringify(ended)}\n${ended === "tooLong" && model !== undefined ? `model: ${JSON.stringify(model)}\n` : ""}`;
   return { title, text: `---\n${askedHead(ended === undefined || asked.again === undefined ? asked : { ...asked, about: asked.again })}${how}title: ${JSON.stringify(title)}\n---\n` };
 }
@@ -375,7 +395,7 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
  * meanwhile has an answer of its own, and none where the file holds another asking by now.
  */
 function wordsOnAsking(messages: readonly Message[], person: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
-  const from = messages.findLastIndex((one) => one.role === "user" || one.role === "custom") + 1, since = messages.slice(from);
+  const from = messages.findLastIndex((one) => one.role === "user") + 1, since = messages.slice(from);
   const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
   if (at < 0) return undefined;
   const on = askedOn(since[at]!)!;
@@ -462,6 +482,11 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   pi.on("agent_start", (_event, ctx) => { before ??= cardsIn(boards(ctx.cwd)); });
   /** pi's own word in the run that it gave up on a conversation too long for its model. */
   let tooLong = false;
+  // Use the same quiet end as Helpers. Keep thinking, usage and every ordinary mention of the word.
+  pi.on("message_end", ({ message }) => {
+    if (message.role !== "assistant" || message.stopReason !== "stop" || wordsOf(message).trim() !== "NO_REPLY") return;
+    return { message: { ...message, content: message.content.filter((part) => part.type !== "text") } };
+  });
   pi.on("agent_end", (event) => { run.push(...(event.messages as readonly Message[])); });
   pi.on("session_compact_failed", (event) => { if (event.reason === "overflow" && !event.aborted) tooLong = true; });
   pi.on("agent_settled", (event, ctx) => {
@@ -479,7 +504,7 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
   const settled = (messages: readonly Message[], aborted: boolean, long: boolean, began: ReadonlySet<string> | undefined, person: string, ctx: ExtensionContext): void => {
     const asked = askedOf(messages);
     const ended = endedOf(messages, aborted, long);
-    if (ended !== undefined && asked.shown.length > 0) {
+    if (ended !== undefined && ended !== "stopped" && asked.shown.length > 0) {
       const last = messages.findLast((one) => one.role === "assistant");
       const model = last?.model === undefined ? undefined : ctx.modelRegistry.find(last.provider ?? "", last.model)?.name || last.model;
       writeCard(person, endedCard(asked, ended, model), now());
@@ -492,8 +517,8 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
       for (const one of new Set(runsOf(helped))) if (sellerWrote || !worksFor.has(one)) worksFor.set(one, worksFor.has(one) ? undefined : request);
       for (const one of runsOf(ends)) worksFor.set(one, undefined);
     };
-    if (aborted) { keep(); return; }
-    const from = scheduledRun(messages) ? SCHEDULE : undefined;
+    if (ended === "stopped") { keep(); return; }
+    const from = !sellerWrote && scheduledRun(messages) ? SCHEDULE : undefined;
     // What stays of the Inbox's look before and after: a scheduled run's own cards are said to be its.
     if (from !== undefined && began !== undefined) {
       for (const file of cardsWritten(messages, ctx.cwd, began, cardsIn(boards(ctx.cwd)))) {

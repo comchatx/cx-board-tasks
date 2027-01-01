@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.4
+
+- Unrelated notices no longer attach their replies or source to your answer or split a question into two cards. A quiet `NO_REPLY` ends without adding words.
+- Stopping a run no longer adds a retry card. If a file sent alone encounters an error, the card title shows the file name without its folders.
+
 ## 0.16.3
 
 - Under 已处理 / Done, a question you answered in the chat shows its words once. Until now they stood there twice.
