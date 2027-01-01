@@ -248,6 +248,26 @@ it("a matched helper's question with its own body keeps the finished answer, eve
   expect(cards[0]).not.toMatch(/Your pick\.|^from:/m);
 });
 
+it.each(["Your pick.", ""])("keeps a matched helper result after a question with a body and reply '%s'", (reply) => {
+  const file = join(person, TAB, "choice.md"), details = { run: "h1" };
+  const cards = settle([[user("Check ads"), { role: "toolResult", toolName: "helper_start", details },
+    { role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: "q", arguments: { body: "Pick." } }] },
+    { role: "toolResult", toolCallId: "q", details: { ask: "a1", file } }, said(reply),
+    { role: "custom", customType: "subagent-notify", details }, said("The ads are read: 12% ACOS.")]], false, () => {
+      mkdirSync(join(person, TAB), { recursive: true }); writeFileSync(file, '---\ntitle: "How low?"\nquestions: {"ask":"a1"}\n---\n\nPick.\n');
+    });
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toContain("Pick.\n\nThe ads are read: 12% ACOS.");
+  expect(cards[0]).not.toContain("Your pick.");
+});
+
+it("two scheduled shells agree on the source of a new file", () => {
+  const cards = settle([[scheduled("First"), shellCall, said(""), scheduled("Second"), shellCall, said("")]], false, () => {
+    mkdirSync(join(person, TAB), { recursive: true }); writeFileSync(join(person, TAB, "check.md"), '---\ntitle: "Check"\n---\n');
+  });
+  expect(cards[0]).toContain('from: "@comchatx/cx-schedule"');
+});
+
 it("keeps the seller's answer apart from a schedule and a command limit before settling", () => {
   const answer = "上周广告花了 $312。";
   const cards = settle([[user("上周广告花了多少？"), said(answer), scheduled("每小时看一次 Buy Box"), said("没有新的。"),

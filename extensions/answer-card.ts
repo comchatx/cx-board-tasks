@@ -400,9 +400,9 @@ function wordsOnAsking(messages: readonly Message[], person: string, asked: Aske
   if (at < 0) return undefined;
   const on = askedOn(since[at]!)!;
   const own = since.flatMap(parts).some((one) => one.type === "toolCall" && one.id === since[at]!.toolCallId && typeof (one.arguments as { body?: unknown } | undefined)?.body === "string");
-  // What cx had finished before it was woken anew is no word about this question: it stays on the card in either case.
-  const wake = messages.findLastIndex((one) => one.role === "user" || one.role === "custom");
-  const words = finished(own ? messages.slice(0, wake + 1) : messages).join("\n\n");
+  // A body replaces only the question's own reply, even if empty. Earlier answers and later helper news stay.
+  const reply = own ? messages.findIndex((one, i) => i > from + at && one.role === "assistant" && one.stopReason === "stop") : -1;
+  const words = finished(messages.filter((_, i) => i !== reply)).join("\n\n");
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
     const held = readFileSync(on.file, "utf8"), text = words === "" && !own && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
@@ -501,9 +501,9 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     // Attribute tool files before writing any answer cards. A shell cannot claim another request's question or named file.
     if (began !== undefined && requests.some(scheduledRun)) {
       const now = cardsIn(boards(ctx.cwd));
-      for (const one of requests) {
-        if (!scheduledRun(one) || one.some(m => m.role === "user")) continue;
-        const others = toolsWrote(requests.filter(r => r !== one).flat(), ctx.cwd);
+      const scheduleOnly = (r: readonly Message[]) => scheduledRun(r) && !r.some(m => m.role === "user");
+      const others = toolsWrote(requests.filter(r => !scheduleOnly(r)).flat(), ctx.cwd);
+      for (const one of requests.filter(scheduleOnly)) {
         const { named } = toolsWrote(one, ctx.cwd);
         for (const file of cardsWritten(one, ctx.cwd, began, now)) {
           if (others.named.has(file) || (others.shell && !named.has(file))) continue;
