@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.5
+
+- If cx asks a question with its own body while working on your request, the Inbox now keeps the final answer on a separate card. Previously that answer could appear only in chat, and your request could appear on the wrong question.
+
 ## 0.16.4
 
 - Unrelated notices no longer attach their replies or source to your answer or split a question into two cards. A quiet `NO_REPLY` ends without adding words.

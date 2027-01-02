@@ -387,25 +387,30 @@ function askedOn(message: Message): { readonly ask: string; readonly file: strin
   return typeof details?.ask === "string" && typeof details.file === "string" ? { ask: details.ask, file: details.file } : undefined;
 }
 
-/**
- * Puts the words a run ends with on the last card of the person's Inbox it asked the seller on, with what the seller had asked, and gives
- * that card: what cx says about a question stands under it, and no second card is left. They go under the words cx wrote beside
- * the call; where cx gave the call a `body` of its own, the card keeps that, and the words cx ends with, which mostly say it again, stay in
- * the chat. With no words at all it is the card as it stands, which is then the run's one card. None where nothing was asked since the last message cx was given, as a message queued
- * meanwhile has an answer of its own, and none where the file holds another asking by now.
- */
-function wordsOnAsking(messages: readonly Message[], person: string, asked: Asked): { readonly file: string; readonly text: string } | undefined {
+/** A question with its own body may be unrelated to the request. It carries neither the seller's words nor the answer. */
+function withBodies(messages: readonly Message[]): Set<string> {
+  const calls = new Set(messages.flatMap(parts).filter((one) => one.type === "toolCall" && typeof (one.arguments as { body?: unknown } | undefined)?.body === "string").map((one) => one.id));
+  const files = new Set<string>();
+  for (const one of messages) {
+    const on = askedOn(one);
+    if (!on) continue;
+    if (one.toolCallId !== undefined && calls.has(one.toolCallId)) files.add(on.file);
+    else files.delete(on.file);
+  }
+  return files;
+}
+
+/** Put the answer on the last question since the seller wrote, unless it stands alone. A silent finish still leaves just the question. */
+function wordsOnAsking(messages: readonly Message[], person: string, asked: Asked, bodies: ReadonlySet<string>): { readonly file: string; readonly text: string } | undefined {
   const from = messages.findLastIndex((one) => one.role === "user") + 1, since = messages.slice(from);
   const at = since.findLastIndex((one) => askedOn(one)?.file.startsWith(join(person, TAB) + sep));
   if (at < 0) return undefined;
   const on = askedOn(since[at]!)!;
-  const own = since.flatMap(parts).some((one) => one.type === "toolCall" && one.id === since[at]!.toolCallId && typeof (one.arguments as { body?: unknown } | undefined)?.body === "string");
-  // A body replaces only the question's own reply, even if empty. Earlier answers and later helper news stay.
-  const reply = own ? messages.findIndex((one, i) => i > from + at && one.role === "assistant" && one.stopReason === "stop") : -1;
-  const words = finished(messages.filter((_, i) => i !== reply)).join("\n\n");
+  const words = finished(messages).join("\n\n");
+  if (bodies.has(on.file) && words !== "") return undefined;
   try {
     // A question alone, with no word of cx's, has only the page it came from noted; with none it stands as it is.
-    const held = readFileSync(on.file, "utf8"), text = words === "" && !own && asked.about === undefined ? held : withWords(held, askedHead(asked), words);
+    const held = readFileSync(on.file, "utf8"), text = words === "" && (bodies.has(on.file) || asked.about === undefined) ? held : withWords(held, askedHead(asked), words);
     if (text === undefined || (JSON.parse(/^questions: (.*)$/m.exec(held)![1]!) as { ask?: unknown }).ask !== on.ask) return undefined;
     if (text !== held) writeWhole(on.file, text);
     return { file: on.file, text };
@@ -533,8 +538,8 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     };
     if (ended === "stopped") { keep(); return; }
     const from = !sellerWrote && scheduledRun(messages) ? SCHEDULE : undefined;
-    const answer = answerOf(messages);
-    const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, asked) : undefined;
+    const answer = answerOf(messages), bodies = withBodies(messages);
+    const onAsking = answer !== undefined || emptyAnswer(messages) ? wordsOnAsking(messages, person, asked, bodies) : undefined;
     // An answer with no words leaves the question's card, as the chat leaves the question with nothing under it.
     if (answer === undefined && onAsking === undefined && asked.shown.length > 0 && emptyAnswer(messages)) writeCard(person, endedCard(asked), now());
     let card: Left | undefined;
@@ -554,7 +559,12 @@ export function answerCards(pi: ExtensionAPI, options: { readonly now?: () => nu
     keep(card);
     // A card that asks and that cx wrote itself, by its path, names the page as one a tool asked on does. One of a helper's, new in the same time, is not named by cx's calls.
     const { named } = toolsWrote(messages, ctx.cwd), own = asked.about === undefined ? [] : [...cardsIn([person])].filter((file) => began?.has(file) === false && named.has(file));
-    for (const file of own) try { const text = withAsked(readFileSync(file, "utf8"), askedHead(asked)); if (text !== undefined) writeWhole(file, text); } catch { /* moved or gone since */ }
+    for (const file of own) try {
+      if (bodies.has(file) && !asked.about) continue;
+      const head = bodies.has(file) ? `about: ${JSON.stringify(asked.about)}` : askedHead(asked);
+      const text = withAsked(readFileSync(file, "utf8"), head);
+      if (text !== undefined) writeWhole(file, text);
+    } catch { /* moved or gone since */ }
   };
 }
 
