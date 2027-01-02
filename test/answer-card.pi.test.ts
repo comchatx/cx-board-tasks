@@ -710,3 +710,22 @@ it("on pi, a helper started where the seller's words were not all that woke cx, 
     pi.dispose();
   }
 });
+
+it("marks a card answered when cx has the message, and not while it waits in pi's queue: one cleared there leaves the card asking", async () => {
+  const file = join(inbox, "q.md"), asks = '---\ntitle: "T"\nasks: true\n---\nWords.\n', answer = 'Do it\n\n<board from="inbox" card="q.md"></board>';
+  mkdirSync(inbox, { recursive: true }); writeFileSync(file, asks);
+  const pi = await session();
+  try {
+    let cleared: readonly string[] = [];
+    const off = pi.subscribe((event) => { if (event.type === "tool_execution_start") void pi.prompt(answer, { streamingBehavior: "followUp" }).then(() => { cleared = pi.clearQueue().followUp; }); });
+    faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "sleep 0.5" })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Done.")])]);
+    await pi.prompt("wait a little");
+    off();
+    expect([cleared, readFileSync(file, "utf8")]).toEqual([[answer], asks]);
+    faux.setResponses([fauxAssistantMessage([fauxText("Done.")])]);
+    await pi.prompt(answer);
+    expect(readFileSync(file, "utf8")).toMatch(/done: answered\ndoneAt: .*\nanswer: "Do it"\n---\nWords\.\n$/);
+  } finally {
+    pi.dispose();
+  }
+});

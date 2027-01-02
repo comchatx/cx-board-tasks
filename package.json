@@ -53,7 +53,7 @@
     "order": 111,
     "board": {
       "tab": "inbox",
-      "page": "page/inbox.html",
+      "page": "page/list.html",
       "name": {
         "zh": "收件箱",
         "en": "Inbox"

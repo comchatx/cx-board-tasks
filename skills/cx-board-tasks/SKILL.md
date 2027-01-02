@@ -32,6 +32,8 @@ The margin stands on that number, and **no file here holds it**:
 - The seller may dismiss a card that asks, 忽略 / Dismiss.
 - `level` says how urgent the card is, as the `cx-board` skill says: the Inbox marks each card by it, a card without it is 常规 / Routine, and the seller may change it.
 - `from` names the plugin that wrote the card, by its package name, as `from: "@comchatx/cx-featured-offer"`: the Inbox shows the card as that plugin's, with its name and mark. A card without it is yours.
+- `group` names what the card belongs to, in one or two words: 分栏 / Columns can group by it.
+- `later` is the seller's: the day they put the card off to, as `later: 2027-01-04`, or `later: someday`. Until that day the Inbox keeps the card apart, under 已延后 / Put off, neither unread nor counted; on that day it stands with the others again, unread. Write it only when the seller asks for it. A group of your own takes these cards by `"later"`.
 - `questions` makes the card one that asks with options, in place of a field: one line of JSON in the form the platform's option card takes, `comchatx.options/1`, one question or several, or `comchatx.confirm/1` for a yes or a no. Under 已处理 / Done an answered card shows its title and, opened, its words, its questions and the seller's answers.
 
 ```markdown
@@ -61,13 +63,35 @@ It sells **6 a day** and 40 are left:
 - at $26.99, about 9 days
 ```
 
-- The cards stand as the seller groups and orders them with 分组 / Grouping and 排序 / Ordering, by kind, by urgency, by time or by whether they have opened the card. Until the seller picks, the cards that ask stand before those that tell, the more urgent first in each and then the newest. The seller reads each card on its own.
+- The Inbox lists the cards in groups, with one open beside them: 未读 / Unread, then 看过没回答 / Read, not answered, then 已读 / Read, the newest first in each, and 已处理 / Done folded away. The seller reads each card on its own, and can turn to the same cards in columns, by `group` or else by the plugin they are from, or one at a time.
+- When the seller wants them otherwise, by project, by date, urgent ones first, as a table, write `inbox/arrangement.json`, as the board's skill (`cx-board`) says under “Lists the user arranges by a sentence”, in the seller's language. Beside every key of a card's head, its fields are `title`, `asks`, `level` (1 to 3), `due` (a day, as `due: 2027-01-03` in the head), `written`, `unread`, `done`, `how` (`answered`, `read`, `dismissed`), `doneAt` and `source`, the plugin the card is from. As it stands with no file:
+
+```json
+{ "views": [ { "name": "列表", "open": "unread && asks", "groups": [
+  { "name": "未读", "filters": "!done && unread", "sort": [{ "property": "written", "direction": "DESC" }] },
+  { "name": "看过没回答", "filters": "!done && asks", "brief": true, "sort": [{ "property": "written", "direction": "DESC" }] },
+  { "name": "已读", "filters": "!done", "sort": [{ "property": "written", "direction": "DESC" }] },
+  { "name": "已处理", "filters": "done && doneAt >= today() - '7d'", "folded": true, "sort": [{ "property": "doneAt", "direction": "DESC" }] }
+] },
+{ "name": "分栏", "type": "columns", "groups": [
+  { "groupBy": { "property": ["group", "source"] }, "filters": "!done", "sort": [{ "property": "asks", "direction": "DESC" }, { "property": "written", "direction": "DESC" }] },
+  { "name": "已处理", "filters": "done && doneAt >= today() - '7d'", "folded": true, "sort": [{ "property": "doneAt", "direction": "DESC" }] }
+] },
+{ "name": "逐条", "type": "one", "groups": [
+  { "name": "等你回答", "filters": "!done && asks", "sort": [{ "property": "due", "direction": "ASC" }, { "property": "written", "direction": "DESC" }] },
+  { "name": "未读", "filters": "!done && unread", "sort": [{ "property": "written", "direction": "DESC" }] }
+] } ] }
+```
+
+  `分栏` / Columns and `逐条` / One by one are the two other ways the seller can turn to. Keep them where you change the list, unless the seller wants them gone.
+
+- For up to ten seconds after the press the seller can take an answer back with 撤销 / Undo. Its message comes to you after that, so words the seller types meanwhile may reach you first. Where you are at work or your conversation is closed, it comes once you are free or it is opened again. As it reaches you, its card is marked `done: answered`; until then the card asks still, and you mark no answer yourself.
 - A card does not hold your turn. You go on, and the seller answers when they come to it.
 - When a new card that asks lands, the Inbox asks for the board to be shown: the column opens on the Inbox, waits while the seller is typing where it would cover the chat, and stays shut once the seller has closed what such an ask opened.
 
 ## The page's names
 
-Call the Inbox's parts by the names the seller sees, in the seller's language: 收件箱 / Inbox, 已处理 / Done, 完成 / Mark as done for the tick, 忽略 / Dismiss, 分组 / Grouping, 排序 / Ordering.
+Call the Inbox's parts by the names the seller sees, in the seller's language: 收件箱 / Inbox, 已处理 / Done, 完成 / Mark as done for the tick, 忽略 / Dismiss, 撤销 / Undo.
 
 ## Where a card stands
 
@@ -85,7 +109,7 @@ A question the seller has answered in the chat is finished by the same lines, `d
 
 A member of an organisation moves a card of their own Inbox to the organisation's with the card's move key. The card leaves their `inbox/` for the organisation board's `inbox/`, under its own name, and its head says who moved it, `addedBy`, with its `written` taken out, so it is dated when it came. A card you write for the organisation goes in the organisation board's `inbox/` from the start. A card done or dismissed is not told to you; it is in the file when you next read it.
 
-How the seller groups and orders the cards is kept in `inbox/inbox.json`, which cards they have opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin a card's `from` names in `inbox/inbox-sources.json`. None is a card: leave them as they are.
+How the cards are arranged is kept in `inbox/arrangement.json`, yours to write; which cards the seller has opened in `inbox/inbox-opened.json`: a card you write again shows as unread again, and the name and mark of each plugin a card's `from` names in `inbox/inbox-sources.json`. None is a card; but for `arrangement.json`, leave them as they are.
 
 Files from before 0.3.0, under `inbox/todo/` and `inbox/done/`, are cards too. A `kind` of `proposal`, `choice` or `input` asks, and `finding` or `change` tells.
 
