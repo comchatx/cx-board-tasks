@@ -243,9 +243,12 @@ it("a matched helper's question with its own body keeps the finished answer, eve
     { role: "toolResult", toolCallId: "q", details: { ask: "a1", file } }, said("Your pick."), scheduled("Price?"), shellCall, said("")]], false, () => {
       mkdirSync(join(person, TAB), { recursive: true }); writeFileSync(file, '---\ntitle: "How low?"\nquestions: {"ask":"a1"}\n---\n\nPick.\n');
     });
-  expect(cards).toHaveLength(1);
-  expect(cards[0]).toContain("40 blue.");
-  expect(cards[0]).not.toMatch(/Your pick\.|^from:/m);
+  expect(cards).toHaveLength(2);
+  const answer = cards.find((card) => card.includes("40 blue."));
+  expect(answer).toContain("Your pick.");
+  expect(answer).toContain('asked: ["Count"]');
+  expect(cards.join("\n")).not.toMatch(/^from:/m);
+  expect(readFileSync(file, "utf8")).toBe('---\ntitle: "How low?"\nquestions: {"ask":"a1"}\n---\n\nPick.\n');
 });
 
 it.each(["Your pick.", ""])("keeps a matched helper result after a question with a body and reply '%s'", (reply) => {
@@ -256,9 +259,11 @@ it.each(["Your pick.", ""])("keeps a matched helper result after a question with
     { role: "custom", customType: "subagent-notify", details }, said("The ads are read: 12% ACOS.")]], false, () => {
       mkdirSync(join(person, TAB), { recursive: true }); writeFileSync(file, '---\ntitle: "How low?"\nquestions: {"ask":"a1"}\n---\n\nPick.\n');
     });
-  expect(cards).toHaveLength(1);
-  expect(cards[0]).toContain("Pick.\n\nThe ads are read: 12% ACOS.");
-  expect(cards[0]).not.toContain("Your pick.");
+  expect(cards).toHaveLength(2);
+  const answer = cards.find((card) => card.includes("The ads are read: 12% ACOS."));
+  expect(answer).toContain('asked: ["Check ads"]');
+  expect(answer?.includes("Your pick.")).toBe(Boolean(reply));
+  expect(readFileSync(file, "utf8")).toBe('---\ntitle: "How low?"\nquestions: {"ask":"a1"}\n---\n\nPick.\n');
 });
 
 it("two scheduled shells agree on the source of a new file", () => {
