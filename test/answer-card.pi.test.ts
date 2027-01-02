@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { createAgentSession, DefaultResourceLoader, type ExtensionAPI, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { answerCards, askedOf, ASKING, CHILD, endedCard, moveCommand, PERSON_FACTS, placeAskings } from "../extensions/answer-card.js";
+import { answerCards, ASKING, CHILD, moveCommand, PERSON_FACTS, placeAskings } from "../extensions/answer-card.js";
 
 type Entry = { readonly id: string; readonly type: string; readonly targetId?: string; readonly label?: string; readonly message?: { readonly role: string; readonly stopReason?: string } };
 /** The session's labels, each as the role and the end of the entry it names, and its words. */
@@ -174,7 +174,24 @@ it("on pi, labels the answer's own entry with its card's path, and no entry wher
   }
 });
 
-it("on pi, a run the seller stops leaves a card of the question, saying it was stopped", async () => {
+it("on pi, a quiet end is empty in the saved chat, but a seller's question still has its empty-answer card", async () => {
+  const pi = await session();
+  try {
+    const quiet = () => fauxAssistantMessage([fauxText(" NO_"), fauxText("REPLY\n")]);
+    faux.setResponses([quiet(), quiet(), fauxAssistantMessage([fauxText("Use NO_REPLY here.")])]);
+    await pi.sendCustomMessage({ customType: "notice", content: "Status?", display: true }, { triggerTurn: true });
+    await pi.waitForIdle();
+    expect(cards()).toEqual([]);
+    await pi.prompt("Any news?");
+    expect(cards()).toEqual(['---\nasked: ["Any news?"]\ntitle: "Any news?"\n---\n']);
+    const replies = pi.sessionManager.getBranch().flatMap(e => e.type === "message" && e.message.role === "assistant" ? [e.message.content] : []);
+    expect(replies).toEqual([[], []]);
+    await pi.prompt("Which word?");
+    expect(cards().some(c => c.includes("Use NO_REPLY here."))).toBe(true);
+  } finally { pi.dispose(); }
+});
+
+it("on pi, a run the seller stops leaves no card", async () => {
   const pi = await session();
   try {
     faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "sleep 5" })], { stopReason: "toolUse" })]);
@@ -183,7 +200,7 @@ it("on pi, a run the seller stops leaves a card of the question, saying it was s
     await pi.abort();
     await running;
     await pi.waitForIdle();
-    expect(cards()).toEqual(["---\nasked: [\"count the red kettles\"]\nended: \"stopped\"\ntitle: \"count the red kettles\"\n---\n"]);
+    expect(cards()).toEqual([]);
     expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
   } finally {
     pi.dispose();
@@ -191,7 +208,7 @@ it("on pi, a run the seller stops leaves a card of the question, saying it was s
 });
 
 const SENT = "£20\n\n<board from=\"inbox\" card=\"floor.md\"></board>";
-it("on pi, an answer sent from a card, stopped by the seller, leaves a card that holds which card it answered, as the part's test has it", async () => {
+it("on pi, stopping a run from a board answer leaves no extra card", async () => {
   const pi = await session();
   try {
     faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: "sleep 5" })], { stopReason: "toolUse" })]);
@@ -200,8 +217,7 @@ it("on pi, an answer sent from a card, stopped by the seller, leaves a card that
     await pi.abort();
     await running;
     await pi.waitForIdle();
-    expect(cards()).toEqual([endedCard(askedOf([{ role: "user", content: [{ type: "text", text: SENT }] }]), "stopped").text]);
-    expect(cards()[0]).toContain("\nabout: {\"tab\":\"inbox\",\"card\":\"floor.md\"}\n");
+    expect(cards()).toEqual([]);
     expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
   } finally {
     pi.dispose();
@@ -285,7 +301,7 @@ it("on pi, each queued message stands on the card of its own answer, in whatever
   }
 });
 
-it("on pi, a helper's end that comes in while cx answers leaves the answer on the card, with what cx says of the end under it, if anything", async () => {
+it("on pi, a helper's end without a matching run does not take the seller's card", async () => {
   let api!: ExtensionAPI;
   const pi = await session([(one) => { api = one; }]);
   const ends = () => { api.sendMessage({ customType: "subagent-notify", content: "Ads helper ended.", display: true }, { triggerTurn: true, deliverAs: "steer" }); return fauxAssistantMessage([fauxText("40 blue.")]); };
@@ -293,18 +309,17 @@ it("on pi, a helper's end that comes in while cx answers leaves the answer on th
     const one = join(inbox, "one.md");
     faux.setResponses([ends, fauxAssistantMessage([fauxText("The ads are read.")])]);
     await pi.prompt("how many blue?"); await pi.waitForIdle();
-    expect(cards()).toEqual(['---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n\nThe ads are read.\n']);
+    expect(cards()).toEqual(['---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n', '---\ntitle: "The ads are read."\n---\n']);
     rmSync(inbox, { recursive: true });
     faux.setResponses([ends, fauxAssistantMessage([])]);
     await pi.prompt("how many blue?"); await pi.waitForIdle();
     expect(cards()).toEqual(['---\nasked: ["how many blue?"]\ntitle: "40 blue."\n---\n']);
-    // The chat shows the first answer where it stands, so no card takes a later one's place.
-    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toEqual([]);
+    expect(labelled(pi.sessionManager.getEntries() as unknown as Entry[])).toHaveLength(3);
     rmSync(inbox, { recursive: true });
     faux.setResponses([ends, fauxAssistantMessage([fauxToolCall("ask", { file: one, body: "The ads cost more." })], { stopReason: "toolUse" }), fauxAssistantMessage([fauxText("Your pick.")])]);
     await pi.prompt("how many blue?"); await pi.waitForIdle();
-    expect(cards()).toHaveLength(1);
-    expect(readFileSync(one, "utf8")).toMatch(/\n\nThe ads cost more\.\n\n40 blue\.\n$/);
+    expect(cards()).toHaveLength(2);
+    expect(readFileSync(one, "utf8")).toMatch(/\n\nThe ads cost more\.\n$/);
   } finally {
     pi.dispose();
   }
